@@ -135,6 +135,39 @@ private slots:
         }
     }
 
+    void deletingKeepsDaylight()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.openSample();
+        app.setShowsDaylight(true);
+        const auto sentence = [](const AppModel &model) {
+            return model.daylightAnswer(0)[QStringLiteral("sentence")].toString();
+        };
+        QVERIFY(sentence(app).contains(QStringLiteral("mood")));
+
+        // The answer moves to the measure that takes over.
+        app.editData();
+        const int mood = rowNamed(app.columns(), QStringLiteral("Mood"));
+        app.deleteDataSet(app.columns()->index(mood).data(ColumnsModel::KeyRole).toString());
+        QVERIFY(app.showsDaylight());
+        QVERIFY(app.measureName() != QStringLiteral("Mood"));
+        QVERIFY(!sentence(app).isEmpty());
+        QVERIFY(!sentence(app).contains(QStringLiteral("mood")));
+
+        // With nothing left there is no answer, and the city stays for the next file.
+        while (app.columns()->rowCount())
+            app.deleteDataSet(app.columns()->index(0).data(ColumnsModel::KeyRole).toString());
+        QVERIFY(app.daylightAnswer(0).isEmpty());
+        AppModel again(folder.path());
+        again.openProject(again.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QCOMPARE(again.cityName(), QStringLiteral("Oslo, Norway"));
+        again.importFile(write("Date,Mood\n2026-02-01,7\n"));
+        QVERIFY(again.finishTidy());
+        QCOMPARE(again.daylightAnswer(0)[QStringLiteral("verdict")].toString(),
+                 QStringLiteral("Not enough data"));
+    }
+
     void anEmptiedExampleIsFilledAgain()
     {
         QTemporaryDir folder;
