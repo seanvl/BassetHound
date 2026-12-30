@@ -1,0 +1,169 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "check.h"
+#include "daylight.h"
+#include "importer.h"
+#include "link.h"
+
+#include <fstream>
+#include <iterator>
+
+using namespace basset;
+
+static std::vector<Pair> pairsOf(const std::vector<double> &x, const std::vector<double> &y)
+{
+    std::vector<Pair> pairs;
+    for (std::size_t i = 0; i < x.size(); ++i)
+        pairs.push_back({Day(int(i)), x[i], y[i]});
+    return pairs;
+}
+
+// The expected figures come from SciPy 1.x, and have to agree to far more than
+// the 4 decimal places that the requirements ask for.
+static void correlations()
+{
+    std::vector<double> x;
+    std::vector<double> y;
+    for (int i = 0; i < 40; ++i) {
+        x.push_back((i * 37) % 23 + 0.1 * i);
+        y.push_back((i * 17) % 11 + 0.3 * x.back());
+    }
+    NEAR(*pearson(pairsOf(x, y)), 0.6165872171654844, 1e-12);
+    NEAR(*spearman(pairsOf(x, y)), 0.6112570356472796, 1e-12);
+
+    const auto ties = pairsOf({1, 2, 2, 3, 5, 5, 5, 9}, {2, 1, 4, 4, 6, 5, 9, 7});
+    NEAR(*pearson(ties), 0.7487594622209764, 1e-12);
+    NEAR(*spearman(ties), 0.8706358081229184, 1e-12);
+
+    NEAR(*pearson(pairsOf({1, 2, 3}, {6, 4, 2})), -1.0, 1e-12);
+    CHECK(!pearson(pairsOf({1, 2}, {1, 2}))); // too few
+    CHECK(!pearson(pairsOf({1, 2, 3}, {0.1, 0.1, 0.1}))); // never changes
+    CHECK(!spearman(pairsOf({4, 4, 4}, {1, 2, 3})));
+    CHECK(!pearson({}));
+}
+
+static void matching()
+{
+    const DailyValues a{{Day(1), 1}, {Day(2), 2}, {Day(4), 4}, {Day(9), 9}};
+    const DailyValues b{{Day(1), 10}, {Day(3), 30}, {Day(4), 40}};
+    auto matched = match(a, b, Day(1), Day(5));
+    SAME(matched.pairs.size(), 2u); // a gap in either set is left out, never filled
+    SAME(matched.leftOut, 3);
+    SAME(matched.pairs[1].second, 40.0);
+
+    matched = match(a, b, Day(1), Day(5), 1); // against the day before
+    SAME(matched.pairs.size(), 2u);
+    SAME(matched.pairs[0].first, 2.0);
+    SAME(matched.pairs[0].second, 10.0);
+    SAME(matched.pairs[1].first, 4.0);
+    SAME(matched.pairs[1].second, 30.0);
+}
+
+static void answers()
+{
+    std::vector<double> days;
+    std::vector<double> follows;
+    std::vector<double> unrelated;
+    for (int i = 0; i < 100; ++i) {
+        days.push_back(i);
+        follows.push_back(i + (i * 37) % 23);
+        unrelated.push_back((i * 37) % 23);
+    }
+    const auto verdict = [](const std::vector<Pair> &pairs) { return answer(pairs, pearson(pairs)); };
+    CHECK(verdict(pairsOf(days, follows)).verdict == Verdict::StrongLink);
+    CHECK(verdict(pairsOf(days, unrelated)).verdict == Verdict::NoClearLink);
+    days.resize(12);
+    const auto few = verdict(pairsOf(days, days));
+    CHECK(few.verdict == Verdict::NotEnoughData); // however strong it looks
+    SAME(few.moreNeeded, 18);
+    NEAR(*few.correlation, 1.0, 1e-12); // the figure is still there
+    const auto none = verdict(pairsOf(std::vector<double>(40, 5.0), std::vector<double>(40, 1.0)));
+    CHECK(none.verdict == Verdict::NotEnoughData);
+    CHECK(!none.correlation);
+
+    const auto groups = thirds(pairsOf({1, 2, 3, 4, 5, 6}, {10, 20, 30, 40, 50, 60}));
+    SAME(groups[0].average, 1.5);
+    SAME(groups[1].average, 3.5);
+    SAME(groups[2].average, 5.5);
+    SAME(groups[2].days, 2);
+}
+
+// The expected times come from PyEphem, which works them out another way. They
+// are minutes after midnight UTC.
+static void sunTimes()
+{
+    const struct { const char *place; double latitude, longitude; int year, month, day; double rise, set; } cases[] = {
+        {"Oslo", 59.91, 10.75, 2025, 1, 15, 483.62, 889.87},
+        {"Oslo", 59.91, 10.75, 2025, 3, 20, 318.24, 1051.88},
+        {"Oslo", 59.91, 10.75, 2025, 6, 21, 113.83, 1243.84},
+        {"Oslo", 59.91, 10.75, 2025, 10, 5, 332.32, 997.16},
+        {"Oslo", 59.91, 10.75, 2025, 12, 21, 498.23, 852.11},
+        {"Quito", -0.18, -78.47, 2025, 1, 15, 679.52, 1407.36},
+        {"Quito", -0.18, -78.47, 2025, 3, 20, 677.93, 1404.42},
+        {"Quito", -0.18, -78.47, 2025, 6, 21, 672.42, 1399.15},
+        {"Quito", -0.18, -78.47, 2025, 10, 5, 658.84, 1385.49},
+        {"Quito", -0.18, -78.47, 2025, 12, 21, 668.11, 1396.23},
+        {"Sydney", -33.87, 151.21, 2025, 1, 15, -300.28, 548.92},
+        {"Sydney", -33.87, 151.21, 2025, 3, 20, -241.86, 486.61},
+        {"Sydney", -33.87, 151.21, 2025, 6, 21, -180.00, 413.85},
+        {"Sydney", -33.87, 151.21, 2025, 10, 5, -272.90, 480.72},
+        {"Sydney", -33.87, 151.21, 2025, 12, 21, -319.25, 545.52},
+        {"Tromso", 69.65, 18.96, 2025, 3, 20, 282.82, 1022.44},
+        {"Tromso", 69.65, 18.96, 2025, 10, 5, 315.51, 947.68},
+        {"Anchorage", 61.22, -149.9, 2025, 1, 15, 1136.05, 1522.97},
+        {"Anchorage", 61.22, -149.9, 2025, 3, 20, 959.18, 1695.97},
+        {"Anchorage", 61.22, -149.9, 2025, 6, 21, 740.30, 1902.73},
+        {"Anchorage", 61.22, -149.9, 2025, 10, 5, 977.63, 1636.72},
+        {"Anchorage", 61.22, -149.9, 2025, 12, 21, 1154.53, 1481.46},
+    };
+    for (const auto &c : cases) {
+        const auto light = daylightOn(*Day::from(c.year, c.month, c.day), {c.latitude, c.longitude});
+        CHECK(light.sunrise && light.sunset);
+        if (!light.sunrise || !light.sunset)
+            continue;
+        NEAR(*light.sunrise, c.rise, 0.5);
+        NEAR(*light.sunset, c.set, 0.5);
+        NEAR(light.hours, (c.set - c.rise) / 60, 0.01);
+    }
+    // Far north, the sun stays up in June and down in December.
+    const Place tromso{69.65, 18.96};
+    const auto june = daylightOn(*Day::from(2025, 6, 21), tromso);
+    SAME(june.hours, 24.0);
+    CHECK(!june.sunrise && !june.sunset);
+    SAME(daylightOn(*Day::from(2025, 12, 21), tromso).hours, 0.0);
+    CHECK(std::isfinite(daylightOn(*Day::from(2025, 6, 21), {90, 0}).hours));
+}
+
+// The first test that the requirements agree on (D1): mood against daylight, on
+// made-up data that has a real link in it.
+static void moodAgainstDaylight()
+{
+    std::ifstream file(SAMPLES "mood-and-sleep.csv", std::ios::binary);
+    FileError error;
+    const auto sets = ImportDraft::read(std::string(std::istreambuf_iterator<char>(file), {}), error).dataSets();
+    SAME(error.title, "");
+    const auto mood = daily(sets[0].records, sets[0].reading);
+    const Day first = mood.begin()->first;
+    const Day last = mood.rbegin()->first;
+    const auto matched = match(mood, daylightHours(first, last, {59.91, 10.75}), first, last);
+    SAME(matched.pairs.size(), mood.size());
+    SAME(int(matched.pairs.size()) + matched.leftOut, last.number() - first.number() + 1);
+    const auto result = answer(matched.pairs, pearson(matched.pairs));
+    CHECK(result.verdict == Verdict::Link || result.verdict == Verdict::StrongLink);
+    CHECK(*result.correlation > 0);
+    const auto groups = thirds(matched.pairs);
+    CHECK(groups[2].average > groups[0].average);
+    std::cout << "Mood against daylight: " << *result.correlation << " over " << result.days << " days\n";
+}
+
+int main()
+{
+    correlations();
+    matching();
+    answers();
+    sunTimes();
+    moodAgainstDaylight();
+    return report();
+}

@@ -92,6 +92,9 @@ pictures of the app, listed under "Artifacts" on the run's page.
 
 ## Rules for the code
 
+- `src/engine` reads and checks files, makes the guesses, and works out links and
+  daylight. It is standard C++17 and uses no Qt and no other library. `make
+  engine-test` builds and tests it by itself. The app does not use it yet.
 - Use only Qt modules that free Qt offers under the LGPL. Qt Graphs, Qt Charts
   and Qt Data Visualization are GPL-only, so the app draws its own charts.
 - `src/core` holds data and calculations, and uses Qt Core only. `src/app` holds
