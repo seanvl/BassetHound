@@ -1,2 +1,20 @@
-# BassetHound
+# Basset Hound
+
 Data simplification, correlation and visualization app.
+
+Basset Hound will bring together records that have a date or time, tidy them up,
+and show them on one chart so you can see what goes with what. It is free and
+open source.
+
+**Status:** early. The app shows one test chart of made-up data.
+
+## Build it
+
+On Linux, install Qt 6 and type `make run`. [BUILDING.md](BUILDING.md) has the
+details for Linux, Mac, iPhone and iPad.
+
+## License
+
+Basset Hound is under the [Mozilla Public License 2.0](LICENSE). It uses the
+free version of [Qt](https://www.qt.io/) under the
+[LGPL version 3](https://doc.qt.io/qt-6/lgpl.html).

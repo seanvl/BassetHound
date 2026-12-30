@@ -1,0 +1,82 @@
+# Building Basset Hound
+
+The build uses CMake, with a small `Makefile` on top. `make help` lists the
+commands.
+
+## Linux
+
+You need Qt 6.4 or newer, CMake 3.21 or newer, and a C++ compiler.
+
+Ubuntu 24.04, Kubuntu 24.04 and other systems based on them:
+
+```
+sudo apt install build-essential cmake libgl1-mesa-dev \
+  qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
+  qml6-module-qtquick qml6-module-qtquick-window \
+  qml6-module-qtqml qml6-module-qtqml-workerscript
+```
+
+On other systems, install the development packages for Qt Base and Qt
+Declarative. The automatic builds only check Ubuntu 24.04. These should work:
+
+```
+sudo dnf install gcc-c++ make cmake qt6-qtbase-devel qt6-qtdeclarative-devel   # Fedora
+sudo pacman -S base-devel cmake qt6-base qt6-declarative                       # Arch
+```
+
+Then:
+
+```
+git clone https://github.com/seanvl/BassetHound.git
+cd BassetHound
+make        # build
+make run    # build and start the app
+make test   # build and run the tests
+```
+
+The app ends up at `build/linux/src/app/bassethound`. `make clean` deletes
+everything that was built.
+
+To use a Qt that is not the system one, add its folder:
+`make QT=~/Qt/6.11.3/gcc_64`.
+
+## Mac
+
+Install Xcode, CMake and Qt 6.11.3 for macOS, then:
+
+```
+make mac QT=~/Qt/6.11.3/macos
+make run QT=~/Qt/6.11.3/macos
+```
+
+## iPhone and iPad
+
+This needs a Mac with Xcode, CMake, and Qt 6.11.3 for both macOS and iOS:
+
+```
+make ios QT=~/Qt/6.11.3/macos QT_IOS=~/Qt/6.11.3/ios
+```
+
+Qt writes the Xcode project into `build/ios`, so nobody edits or keeps one by
+hand. The result is unsigned, which proves that the app builds but can't be put
+on a phone yet.
+
+`make ios-sim` builds for the iPhone simulator. Qt's simulator libraries are
+Intel only, so a Mac with Apple silicon also needs Rosetta and
+[Apple's universal simulator](https://doc.qt.io/qt-6/ios.html).
+
+## Automatic builds
+
+GitHub builds every pull request, and every change to `main`, for Linux, Mac,
+iPhone and iPad. It also starts the app on a simulated iPhone. Each run keeps
+pictures of the app, listed under "Artifacts" on the run's page.
+
+## Rules for the code
+
+- Use only Qt modules that free Qt offers under the LGPL. Qt Graphs, Qt Charts
+  and Qt Data Visualization are GPL-only, so the app draws its own charts.
+- `src/core` holds data and calculations, and uses Qt Core only. `src/app` holds
+  the screens and the chart.
+- Keep Apple-only code and settings separate, so that Windows and Android stay
+  possible.
+- The repository is public. Use made-up data only.
