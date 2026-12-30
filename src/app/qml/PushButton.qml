@@ -13,25 +13,43 @@ Button {
     // is quieter still.
     property string look: "plain"
     property bool chosen: false
+    property string hint: "" // a quieter second line
 
     readonly property color ink: look === "main" ? Theme.upText
         : chosen ? Theme.back : look === "link" ? Theme.muted : Theme.ink
 
-    implicitHeight: look === "main" ? 54 : 46
+    implicitHeight: hint !== "" ? 58 : look === "main" ? 54 : 46
+    topPadding: 0
+    bottomPadding: 0
     leftPadding: look === "link" ? 0 : 18
     rightPadding: leftPadding
     font { pixelSize: look === "main" ? 18 : 16; weight: look === "main" ? Font.ExtraBold : Font.DemiBold }
     opacity: enabled ? 1 : 0.45
 
-    contentItem: Text {
-        text: button.text
-        color: button.ink
-        font.pixelSize: button.font.pixelSize
-        font.weight: button.font.weight
-        font.underline: button.look === "link"
-        horizontalAlignment: button.look === "link" ? Text.AlignLeft : Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    contentItem: Item {
+        implicitWidth: Math.max(label.implicitWidth, second.implicitWidth)
+        Text {
+            id: label
+            width: parent.width
+            y: (parent.height - height - (second.visible ? second.height : 0)) / 2
+            text: button.text
+            color: button.ink
+            font.pixelSize: button.font.pixelSize
+            font.weight: button.font.weight
+            font.underline: button.look === "link"
+            horizontalAlignment: button.look === "link" || button.hint !== "" ? Text.AlignLeft : Text.AlignHCenter
+            elide: Text.ElideRight
+        }
+        Text {
+            id: second
+            anchors.top: label.bottom
+            visible: button.hint !== ""
+            width: parent.width
+            text: button.hint
+            color: Theme.muted
+            font.pixelSize: 13
+            elide: Text.ElideRight
+        }
     }
     background: Rectangle {
         radius: 14

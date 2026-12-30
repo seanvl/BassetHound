@@ -7,6 +7,7 @@
 #include "importer.h"
 #include "link.h"
 #include "series.h"
+#include "words.h"
 
 #include <fstream>
 #include <iterator>
@@ -157,6 +158,52 @@ static void sunTimes()
     CHECK(std::isfinite(daylightOn(*Day::from(2025, 6, 21), {90, 0}).hours));
 }
 
+static void cities()
+{
+    // Git writes Windows line ends on Windows.
+    SAME(Cities("Oslo\t\tNorway\t59.91\t10.75\r\nBergen\t\tNorway\t60.39\t5.33\r\n").size(), size_t(2));
+    std::ifstream file(CITIES, std::ios::binary);
+    const Cities list(std::string(std::istreambuf_iterator<char>(file), {}));
+    CHECK(list.size() > 30000);
+    const auto first = [&](const char *typed) {
+        const auto found = list.find(typed, 6);
+        return found.empty() ? std::string() : found[0].name;
+    };
+    SAME(first("oslo"), "Oslo, Norway");
+    SAME(first("  MALMO "), "Malm\u00f6, Sweden");
+    SAME(first("Malm\u00f6"), "Malm\u00f6, Sweden");
+    SAME(first("portland"), "Portland, Oregon, United States");
+    SAME(first("portland, maine"), "Portland, Maine, United States");
+    SAME(first("portland me"), "");
+    SAME(first("zzzz"), "");
+    SAME(first(""), "");
+    SAME(first(","), "");
+    SAME(list.find("san", 6).size(), 6u);
+    NEAR(list.find("oslo", 1)[0].place.latitude, 59.91, 0.05);
+    SAME(folded("\u00c5lesund \u0141\u00f3d\u017a"), "alesund lodz");
+}
+
+static void words()
+{
+    Reading mood;
+    mood.kind = Kind::Mood;
+    Reading steps;
+    steps.name = "Steps";
+    const auto say = [](Verdict verdict, double figure, const Reading &measure) {
+        return inWords({verdict, figure, 100, 0}, measure, daylightWords());
+    };
+    SAME(say(Verdict::Link, 0.4, mood).sentence, "Longer days went with a better mood.");
+    SAME(say(Verdict::Link, -0.4, mood).sentence, "Shorter days went with a better mood.");
+    SAME(say(Verdict::StrongLink, 0.7, steps).verdict, "There is a strong link");
+    SAME(say(Verdict::StrongLink, 0.7, steps).sentence, "Longer days went with higher Steps.");
+    SAME(say(Verdict::NoClearLink, 0.1, mood).sentence, "No clear link between daylight and your mood.");
+    const auto few = inWords({Verdict::NotEnoughData, 0.9, 12, 18}, mood, daylightWords());
+    SAME(few.verdict, "Not enough data");
+    CHECK(few.more.find("About 18 more") != std::string::npos);
+    const auto flat = inWords({Verdict::NotEnoughData, {}, 40, 0}, mood, daylightWords());
+    CHECK(flat.sentence.find("Nothing changed") != std::string::npos);
+}
+
 // The first test that the requirements agree on (D1): mood against daylight, on
 // made-up data that has a real link in it.
 static void moodAgainstDaylight()
@@ -186,6 +233,8 @@ int main()
     answers();
     series();
     sunTimes();
+    cities();
+    words();
     moodAgainstDaylight();
     return report();
 }

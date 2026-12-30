@@ -101,6 +101,17 @@ std::string Project::write() const
     json.set("main", mainSet);
     json.set("created", created);
     json.set("dataSets", std::move(sets));
+    if (city) {
+        Json place = Json::object();
+        place.set("name", city->name);
+        place.set("latitude", city->place.latitude);
+        place.set("longitude", city->place.longitude);
+        json.set("city", std::move(place));
+    }
+    Json layers = Json::list();
+    if (showsDaylight)
+        layers.add("daylight");
+    json.set("layers", std::move(layers));
     return json.write();
 }
 
@@ -111,7 +122,7 @@ std::optional<Project> Project::read(std::string_view text)
         return std::nullopt;
     const double format = (*json)["format"].toNumber();
     Project project{(*json)["id"].toText(), (*json)["name"].toText(), (*json)["main"].toText(),
-                    (*json)["created"].toText(), {}};
+                    (*json)["created"].toText(), {}, {}, false};
     if (format < 1 || format > FileFormat || project.id.empty())
         return std::nullopt;
     for (const Json &item : (*json)["dataSets"].items()) {
@@ -120,6 +131,11 @@ std::optional<Project> Project::read(std::string_view text)
             return std::nullopt;
         project.dataSets.push_back(std::move(*set));
     }
+    const Json &city = (*json)["city"];
+    if (city.type() == Json::Object)
+        project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()}};
+    for (const Json &layer : (*json)["layers"].items())
+        project.showsDaylight = project.showsDaylight || (layer.toText() == "daylight" && project.city);
     return project;
 }
 

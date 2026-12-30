@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "column.h"
+#include "cities.h"
 
 namespace basset {
 
@@ -24,6 +24,8 @@ struct Project
     std::string mainSet; // the id of the data set that the chart opens on
     std::string created; // date and time, for putting projects in order
     std::vector<DataSet> dataSets;
+    std::optional<City> city; // where the user is, for daylight
+    bool showsDaylight = false; // only with a city
 
     // The chosen one, or the first mood, or the first that can be charted. Null if
     // there is none.

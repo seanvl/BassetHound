@@ -1,0 +1,41 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "words.h"
+
+namespace basset {
+
+LayerWords daylightWords()
+{
+    return {"daylight", "Longer days", "Shorter days",
+            "Daylight follows the seasons, so something else that changes with them could be behind it."};
+}
+
+AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWords &layer)
+{
+    const bool isMood = measure.kind == Kind::Mood;
+    const std::string measured = isMood ? "your mood" : measure.name;
+
+    if (answer.moreNeeded > 0) {
+        const std::string days = std::to_string(answer.days) + (answer.days == 1 ? " day" : " days");
+        return {"Not enough data", "Not enough days to say yet.",
+                "These dates have " + days + " with a record. About " + std::to_string(answer.moreNeeded)
+                    + " more are needed. Try a longer time range, or keep recording."};
+    }
+    if (!answer.correlation)
+        return {"Not enough data", "Nothing changed, so there is nothing to compare.",
+                "Either " + measured + " or " + layer.name + " was the same on every one of these days."};
+    if (answer.verdict == Verdict::NoClearLink)
+        return {"No clear link", "No clear link between " + layer.name + " and " + measured + ".",
+                "That is worth knowing too: in these dates, one did not move with the other."};
+
+    const std::string better = isMood ? "a better mood" : "higher " + measure.name;
+    std::string more = "They moved together in your records. That does not prove that one caused the other.";
+    if (!layer.caution.empty())
+        more += ' ' + layer.caution;
+    return {answer.verdict == Verdict::StrongLink ? "There is a strong link" : "There is a link",
+            (*answer.correlation > 0 ? layer.more : layer.less) + " went with " + better + '.', more};
+}
+
+}

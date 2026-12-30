@@ -26,59 +26,76 @@ Page {
                  + "that has one, or change how your data is read.")
     }
 
-    Row {
-        id: ranges
-        property int days: 182
+    Grid {
+        id: split
         visible: !page.empty
-        spacing: 6
-        Repeater {
-            model: [[7, qsTr("Week")], [30, qsTr("Month")], [182, page.width < 520 ? qsTr("6 mo.") : qsTr("6 months")],
-                [365, qsTr("Year")], [0, qsTr("All")]]
-            PushButton {
-                required property var modelData
-                text: modelData[1]
-                chosen: ranges.days === modelData[0]
-                leftPadding: page.width < 520 ? 9 : 16
-                font.pixelSize: page.width < 520 ? 15 : 16
-                onClicked: ranges.days = modelData[0]
+        width: parent.width
+        columns: page.width >= 1000 ? 2 : 1
+        columnSpacing: 44
+        rowSpacing: 24
+        readonly property real chartWidth: columns === 2 ? (width - 44) * 0.62 : width
+
+        Column {
+            width: split.chartWidth
+            spacing: 14
+
+            Row {
+                id: ranges
+                property int days: 182
+                spacing: 6
+                Repeater {
+                    model: [[7, qsTr("Week")], [30, qsTr("Month")], [182, page.width < 520 ? qsTr("6 mo.") : qsTr("6 months")],
+                        [365, qsTr("Year")], [0, qsTr("All")]]
+                    PushButton {
+                        required property var modelData
+                        text: modelData[1]
+                        chosen: ranges.days === modelData[0]
+                        leftPadding: page.width < 520 ? 9 : 16
+                        font.pixelSize: page.width < 520 ? 15 : 16
+                        onClicked: ranges.days = modelData[0]
+                    }
+                }
+            }
+            Column {
+                width: parent.width
+                Words {
+                    text: chart.heading
+                    font { pixelSize: 20; weight: Font.Bold }
+                }
+                Words {
+                    quiet: true
+                    text: chart.detail
+                    font.pixelSize: 15
+                }
+            }
+            MeasureChart {
+                id: chart
+                width: parent.width
+                height: Math.max(290, Math.min(440, page.height - 390)) + (App.showsDaylight ? 76 : 0)
+                source: App
+                days: ranges.days
+                focus: true
+                activeFocusOnTab: true
+                ink: Theme.ink
+                muted: Theme.muted
+                gridLine: Theme.line
+                pleasant: Theme.up
+                unpleasant: Theme.down
+                daylight: Theme.daylight
+                Accessible.role: Accessible.Chart
+                Accessible.name: App.measureName + ". " + chart.heading + ". " + chart.detail
+            }
+            Words {
+                quiet: true
+                text: chart.key
+                font.pixelSize: 14
             }
         }
-    }
-    Column {
-        visible: !page.empty
-        width: parent.width
-        Words {
-            text: chart.heading
-            font { pixelSize: 20; weight: Font.Bold }
+        AnswerPanel {
+            width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
+            days: ranges.days
+            onAddLayer: layers.open()
         }
-        Words {
-            quiet: true
-            text: chart.detail
-            font.pixelSize: 15
-        }
-    }
-    MeasureChart {
-        id: chart
-        visible: !page.empty
-        width: parent.width
-        height: Math.max(290, Math.min(440, page.height - 390))
-        source: App
-        days: ranges.days
-        focus: true
-        activeFocusOnTab: true
-        ink: Theme.ink
-        muted: Theme.muted
-        gridLine: Theme.line
-        pleasant: Theme.up
-        unpleasant: Theme.down
-        Accessible.role: Accessible.Chart
-        Accessible.name: App.measureName + ". " + chart.heading + ". " + chart.detail
-    }
-    Words {
-        visible: !page.empty
-        quiet: true
-        text: chart.key
-        font.pixelSize: 14
     }
     Flow {
         width: parent.width
@@ -93,4 +110,6 @@ Page {
             onClicked: App.editData()
         }
     }
+
+    LayerDialog { id: layers }
 }

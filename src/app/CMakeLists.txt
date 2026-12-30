@@ -9,6 +9,7 @@ qt_add_qml_module(bassethound
     RESOURCE_PREFIX /qt/qml
     QML_FILES
         Main.qml
+        qml/AnswerPanel.qml
         qml/AskDialog.qml
         qml/Card.qml
         qml/ChartPage.qml
@@ -18,6 +19,7 @@ qt_add_qml_module(bassethound
         qml/Field.qml
         qml/ImportPage.qml
         qml/Page.qml
+        qml/LayerDialog.qml
         qml/ProblemDialog.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml
@@ -41,6 +43,11 @@ qt_add_resources(bassethound samples
     PREFIX /samples
     BASE ${PROJECT_SOURCE_DIR}/samples
     FILES ${PROJECT_SOURCE_DIR}/samples/mood-and-sleep.csv
+)
+qt_add_resources(bassethound cities
+    PREFIX /data
+    BASE ${PROJECT_SOURCE_DIR}/data
+    FILES ${PROJECT_SOURCE_DIR}/data/cities.txt
 )
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

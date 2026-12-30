@@ -18,6 +18,8 @@ namespace {
 using namespace basset;
 
 constexpr int TrendReach = 3; // three days either side makes a 7-day average
+constexpr double DatesHeight = 28;
+constexpr double StripHeight = 76; // for a layer, with the space above it
 constexpr int ShortRange = 45; // up to this many days, the line joins the dots
 
 QFont labelFont(bool strong = false)
@@ -89,6 +91,17 @@ void MeasureChart::setRange()
     m_trend = m_allTrend.last(wanted);
     m_selected = -1;
 
+    m_light.clear();
+    if (const Place *place = m_source ? m_source->daylightPlace() : nullptr) {
+        for (size_t i = 0; i < m_series.values.size(); ++i)
+            m_light.push_back(daylightOn(m_series.dayAt(i), *place).hours);
+        if (!m_light.empty()) {
+            const auto [least, most] = std::minmax_element(m_light.begin(), m_light.end());
+            m_leastLight = std::floor(*least);
+            m_mostLight = std::max(m_leastLight + 1, std::ceil(*most));
+        }
+    }
+
     // A scale of round numbers that fits every value.
     double low = 0;
     double high = 0;
@@ -150,8 +163,11 @@ QString MeasureChart::detail() const
 {
     if (m_series.values.empty())
         return {};
-    if (m_selected >= 0)
-        return QLocale().toString(dateAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
+    if (m_selected >= 0) {
+        const QString date = QLocale().toString(dateAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
+        return m_light.empty() ? date
+            : tr("%1. Daylight: %2 hours.").arg(date, QLocale().toString(m_light[size_t(m_selected)], 'f', 1));
+    }
     const QDate last = dateAt(count() - 1);
     return tr("%1 to %2. Touch the chart to see a day.")
         .arg(shortDate(dateAt(0), dateAt(0).year() != last.year()), shortDate(last, true));
@@ -174,9 +190,17 @@ QRectF MeasureChart::plotArea() const
                                       QLocale().toString(value, 'f', decimalsFor(m_step))));
         left += 14;
     }
+    if (!m_light.empty()) // room for the name of the layer
+        left = std::max(left, 72.0);
     // Numbers sit on the lines at the very top and bottom, so they need room.
     const double top = m_isMood ? 0 : 10;
-    return QRectF(left, top, std::max(0.0, width() - left - 4), std::max(0.0, height() - 28 - 1.4 * top));
+    return QRectF(left, top, std::max(0.0, width() - left - 4), std::max(0.0, height() - DatesHeight - (m_light.empty() ? 0 : StripHeight) - 1.4 * top));
+}
+
+QRectF MeasureChart::daylightArea() const
+{
+    const QRectF plot = plotArea();
+    return QRectF(plot.left(), height() - DatesHeight - StripHeight + 24, plot.width(), StripHeight - 32);
 }
 
 double MeasureChart::xOf(qsizetype day) const
@@ -215,6 +239,7 @@ void MeasureChart::paint(QPainter *painter)
         paintNumbers(painter);
     paintDates(painter);
     paintDays(painter);
+    paintDaylight(painter);
     paintSelection(painter);
 }
 
@@ -314,6 +339,40 @@ void MeasureChart::paintDays(QPainter *painter) const
     painter->drawPath(line);
 }
 
+void MeasureChart::paintDaylight(QPainter *painter) const
+{
+    if (m_light.empty())
+        return;
+    const QRectF strip = daylightArea();
+    const QLocale locale;
+    painter->setFont(labelFont());
+    for (const double hours : {m_mostLight, m_leastLight}) {
+        const double y = hours == m_mostLight ? strip.top() : strip.bottom();
+        painter->setPen(QPen(m_gridLine, 1));
+        painter->drawLine(QPointF(strip.left(), y), QPointF(strip.right(), y));
+        painter->setPen(m_muted);
+        painter->drawText(QRectF(0, y - 10, strip.left() - 10, 20), Qt::AlignRight | Qt::AlignVCenter,
+                          tr("%1 h").arg(locale.toString(hours, 'f', 0)));
+    }
+    painter->setFont(labelFont(true));
+    painter->setPen(m_ink);
+    painter->drawText(QRectF(0, strip.center().y() - 10, strip.left() - 10, 20),
+                      Qt::AlignRight | Qt::AlignVCenter, tr("Daylight"));
+
+    QPainterPath line;
+    for (size_t i = 0; i < m_light.size(); ++i) {
+        const double share = (m_light[i] - m_leastLight) / (m_mostLight - m_leastLight);
+        const QPointF point(xOf(qsizetype(i)), strip.bottom() - share * strip.height());
+        if (i == 0)
+            line.moveTo(point);
+        else
+            line.lineTo(point);
+    }
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(m_daylight, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->drawPath(line);
+}
+
 void MeasureChart::paintSelection(QPainter *painter) const
 {
     if (m_selected < 0)
@@ -321,7 +380,7 @@ void MeasureChart::paintSelection(QPainter *painter) const
     const QRectF plot = plotArea();
     const double x = xOf(m_selected);
     painter->setPen(QPen(m_ink, 1.5));
-    painter->drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
+    painter->drawLine(QPointF(x, plot.top()), QPointF(x, m_light.empty() ? plot.bottom() : daylightArea().bottom()));
     if (const auto value = valueAt(m_selected)) {
         painter->setBrush(dotColor(*value));
         painter->drawEllipse(QPointF(x, yOf(dotValue(*value))), 6, 6);
