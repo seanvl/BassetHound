@@ -1,0 +1,51 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import QtQuick
+import QtQuick.Dialogs
+import BassetHound
+
+Page {
+    id: page
+
+    TopBar { stage: 0 }
+    Title {
+        text: qsTr("Bring in your data")
+        topPadding: 12
+    }
+    Words {
+        quiet: true
+        font.pixelSize: 18
+        text: qsTr("Start with a file you already have. Every record needs a date, and that is all.")
+    }
+    Card {
+        Words {
+            text: qsTr("A CSV file")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: qsTr("The first line names the columns, and each line after it is one record. Most "
+                     + "spreadsheets and apps can save one.")
+        }
+        PushButton {
+            look: "main"
+            text: qsTr("Choose a file")
+            onClicked: files.open()
+        }
+    }
+    PushButton {
+        look: "link"
+        visible: App.hasData
+        text: qsTr("Back to the chart")
+        onClicked: App.showChart()
+    }
+
+    FileDialog {
+        id: files
+        title: qsTr("Choose a CSV file")
+        nameFilters: [qsTr("CSV and text files (*.csv *.tsv *.txt)"), qsTr("All files (*)")]
+        onAccepted: App.importFile(selectedFile)
+    }
+}

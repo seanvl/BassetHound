@@ -30,13 +30,16 @@ jobs:
           sudo apt-get install -y build-essential cmake libgl1-mesa-dev \
             qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
             qml6-module-qtquick qml6-module-qtquick-window \
+            qml6-module-qtquick-controls qml6-module-qtquick-templates \
+            qml6-module-qtquick-layouts qml6-module-qtquick-dialogs \
+            qml6-module-qt-labs-folderlistmodel \
             qml6-module-qtqml qml6-module-qtqml-workerscript
       - run: make linux
       - run: make test
       - uses: actions/upload-artifact@v7
         with:
           name: picture-linux
-          path: build/linux/tests/window.png
+          path: build/linux/tests/*.png
 
   mac:
     name: Mac
@@ -51,7 +54,7 @@ jobs:
       - run: make mac QT="$QT_ROOT_DIR"
       - run: make test QT="$QT_ROOT_DIR"
       - name: Take a picture of the app
-        run: build/mac/src/app/bassethound.app/Contents/MacOS/bassethound --screenshot "$PWD/mac.png"
+        run: build/mac/src/app/bassethound.app/Contents/MacOS/bassethound --data "$RUNNER_TEMP/basset" --sample --screenshot "$PWD/mac.png"
       - uses: actions/upload-artifact@v7
         with:
           name: picture-mac
@@ -93,11 +96,14 @@ jobs:
           xcrun simctl install "iPhone 17" "$app"
           xcrun simctl launch "iPhone 17" io.github.seanvl.bassethound
           sleep 20
-          xcrun simctl io "iPhone 17" screenshot iphone.png
+          xcrun simctl io "iPhone 17" screenshot iphone-start.png
+          xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --sample
+          sleep 10
+          xcrun simctl io "iPhone 17" screenshot iphone-chart.png
           # Fails if the app has crashed since it started.
           xcrun simctl spawn "iPhone 17" launchctl list | grep io.github.seanvl.bassethound
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: picture-iphone
-          path: iphone.png
+          path: iphone-*.png

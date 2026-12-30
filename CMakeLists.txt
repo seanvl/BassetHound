@@ -11,7 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Free Qt only, used under the LGPL. Do not add modules that are GPL-only in
 # free Qt, such as Qt Graphs, Qt Charts or Qt Data Visualization.
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick)
 qt_standard_project_setup()
 
 if(NOT MSVC)

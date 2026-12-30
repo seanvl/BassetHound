@@ -6,7 +6,8 @@ Basset Hound will bring together records that have a date or time, tidy them up,
 and show them on one chart so you can see what goes with what. It is free and
 open source.
 
-**Status:** early. The app shows one test chart of made-up data.
+**Status:** early. You can create a project, import a CSV file, check how the app
+reads it, and see it on a chart. Projects stay on your device.
 
 ## Build it
 

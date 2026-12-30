@@ -1,0 +1,21 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+pragma Singleton
+import QtQuick
+
+QtObject {
+    property bool dark: false
+
+    readonly property color back: dark ? "#16131c" : "#ffffff"
+    readonly property color ink: dark ? "#f3f0f7" : "#1d1828"
+    readonly property color muted: dark ? "#aaa3b5" : "#625c6e"
+    readonly property color line: dark ? "#332e3c" : "#e6e3ea"
+    readonly property color soft: dark ? "#231f2b" : "#f4f2f6"
+    readonly property color up: dark ? "#e76624" : "#f47230"
+    readonly property color down: dark ? "#338ced" : "#257de0"
+    readonly property color upText: "#1d1005"
+    readonly property color error: dark ? "#ff9d94" : "#b3261e"
+    readonly property color focus: dark ? "#9887ef" : "#6a4ce2"
+}

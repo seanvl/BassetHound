@@ -1,11 +1,36 @@
-qt_add_executable(test_core test_core.cpp)
-target_link_libraries(test_core PRIVATE bassethound_core Qt6::Test)
-add_test(NAME core COMMAND test_core)
+foreach(name core import)
+    qt_add_executable(test_${name} test_${name}.cpp)
+    target_link_libraries(test_${name} PRIVATE bassethound_core Qt6::Test)
+    add_test(NAME ${name} COMMAND test_${name})
+endforeach()
 
-# Starts the real app without a display and checks that it can draw its window.
-add_test(NAME app_draws
-    COMMAND bassethound --screenshot ${CMAKE_CURRENT_BINARY_DIR}/window.png)
-set_tests_properties(app_draws PROPERTIES
-    TIMEOUT 60
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+qt_add_executable(test_app test_app.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/appmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/appmodel.h
+    ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.h
 )
+target_include_directories(test_app PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+target_link_libraries(test_app PRIVATE bassethound_core Qt6::Qml Qt6::Test)
+add_test(NAME app COMMAND test_app)
+
+# Starts the real app without a display and checks that each screen draws. A
+# mistake in a screen's QML makes the app print a warning, which fails the test.
+set(samples ${PROJECT_SOURCE_DIR}/samples)
+function(add_screen_test name)
+    set(data ${CMAKE_CURRENT_BINARY_DIR}/data-${name})
+    add_test(NAME clear_${name} COMMAND ${CMAKE_COMMAND} -E rm -rf ${data})
+    add_test(NAME screen_${name}
+        COMMAND bassethound --data ${data} ${ARGN} --screenshot ${CMAKE_CURRENT_BINARY_DIR}/${name}.png)
+    set_tests_properties(clear_${name} PROPERTIES FIXTURES_SETUP ${name})
+    set_tests_properties(screen_${name} PROPERTIES
+        FIXTURES_REQUIRED ${name}
+        TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+        FAIL_REGULAR_EXPRESSION "qrc:/;Could not;QML;Unable"
+    )
+endfunction()
+add_screen_test(start)
+add_screen_test(chart --sample)
+add_screen_test(tidy --import ${samples}/house-log.csv)
+add_screen_test(numbers --import ${samples}/house-log.csv --accept)
+add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
+add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)

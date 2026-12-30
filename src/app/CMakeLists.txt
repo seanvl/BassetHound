@@ -2,12 +2,43 @@ qt_add_executable(bassethound
     main.cpp
 )
 
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(bassethound
     URI BassetHound
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    QML_FILES Main.qml
-    SOURCES moodchart.cpp moodchart.h
+    QML_FILES
+        Main.qml
+        qml/AskDialog.qml
+        qml/Card.qml
+        qml/ChartPage.qml
+        qml/Choice.qml
+        qml/ColumnCard.qml
+        qml/ErrorText.qml
+        qml/Field.qml
+        qml/ImportPage.qml
+        qml/Page.qml
+        qml/ProblemDialog.qml
+        qml/ProjectsPage.qml
+        qml/PushButton.qml
+        qml/Sheet.qml
+        qml/Theme.qml
+        qml/TidyPage.qml
+        qml/Title.qml
+        qml/TopBar.qml
+        qml/Words.qml
+    SOURCES
+        appmodel.cpp appmodel.h
+        columnsmodel.cpp columnsmodel.h
+        measurechart.cpp measurechart.h
+        windowedges.h
+)
+
+# The made-up example that opens with one click.
+qt_add_resources(bassethound samples
+    PREFIX /samples
+    BASE ${PROJECT_SOURCE_DIR}/samples
+    FILES ${PROJECT_SOURCE_DIR}/samples/mood-and-sleep.csv
 )
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

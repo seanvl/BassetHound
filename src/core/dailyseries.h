@@ -10,7 +10,7 @@
 
 #include <optional>
 
-// One value per day, from -1 (very unpleasant) to 1 (very pleasant).
+// One value per day. Mood goes from -1 (very unpleasant) to 1 (very pleasant).
 // A day without a record has no value; it is never treated as zero.
 struct DailySeries
 {
@@ -19,6 +19,10 @@ struct DailySeries
 
     QDate dayAt(qsizetype index) const { return firstDay.addDays(index); }
     std::optional<double> average() const;
+
+    // The usual number of days from one record to the next: 1 for a daily
+    // record, about 30 for a monthly one.
+    int usualGap() const;
 
     // The average of the recorded days within `reach` days either side of each
     // day. Days without a record of their own stay empty.

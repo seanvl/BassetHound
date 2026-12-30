@@ -3,7 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "dailyseries.h"
-#include "samplemood.h"
 
 #include <QTest>
 
@@ -46,16 +45,13 @@ private slots:
         QCOMPARE(*trend[3], 0.9);
     }
 
-    void sampleIsRepeatableAndInRange()
+    void usualGap()
     {
-        const QDate last(2026, 6, 30);
-        const DailySeries a = sampleMood(last, 182);
-        const DailySeries b = sampleMood(last, 182);
-        QCOMPARE(a.values.size(), 182);
-        QCOMPARE(a.dayAt(181), last);
-        QVERIFY(a.values == b.values);
-        for (const auto &value : a.values)
-            QVERIFY(!value || (*value >= -1 && *value <= 1));
+        const DailySeries daily{QDate(2026, 1, 1), {1.0, std::nullopt, 2.0, 3.0, 4.0}};
+        QCOMPARE(daily.usualGap(), 1);
+        const DailySeries weekly{QDate(2026, 1, 1), {1.0, {}, {}, {}, {}, {}, {}, 2.0}};
+        QCOMPARE(weekly.usualGap(), 7);
+        QCOMPARE(DailySeries{}.usualGap(), 1);
     }
 };
 

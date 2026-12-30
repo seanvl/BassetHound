@@ -1,0 +1,132 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "columnsmodel.h"
+#include "project.h"
+
+#include <QObject>
+#include <QUrl>
+#include <QVariant>
+#include <QtQml/qqmlregistration.h>
+
+#include <memory>
+
+class QJSEngine;
+class QQmlEngine;
+
+// What the screens show and do. There is one, and QML calls it App.
+class AppModel : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(App)
+    QML_SINGLETON
+
+    // "projects", "import", "tidy" or "chart"
+    Q_PROPERTY(QString page READ page NOTIFY pageChanged)
+    Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    Q_PROPERTY(QString projectName READ projectName NOTIFY projectChanged)
+    Q_PROPERTY(bool hasData READ hasData NOTIFY projectChanged)
+
+    Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
+    Q_PROPERTY(bool importing READ isImporting NOTIFY tidyChanged)
+    Q_PROPERTY(QString tidyText READ tidyText NOTIFY tidyChanged)
+    Q_PROPERTY(QStringList dateColumns READ dateColumns NOTIFY tidyChanged)
+    Q_PROPERTY(int dateColumn READ dateColumn WRITE setDateColumn NOTIFY tidyChanged)
+    Q_PROPERTY(QString dateText READ dateText NOTIFY tidyChanged)
+    Q_PROPERTY(QStringList dateOrders READ dateOrders NOTIFY tidyChanged)
+    Q_PROPERTY(int dateOrder READ dateOrder WRITE setDateOrder NOTIFY tidyChanged)
+    Q_PROPERTY(QString tidyError READ tidyError NOTIFY tidyChanged)
+    Q_PROPERTY(QVariantList mainChoices READ mainChoices NOTIFY tidyChanged)
+    Q_PROPERTY(QString mainKey READ mainKey WRITE setMainKey NOTIFY tidyChanged)
+
+    Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
+    Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
+    Q_PROPERTY(int windowFlags READ windowFlags CONSTANT)
+
+public:
+    explicit AppModel(const QString &folder, QObject *parent = nullptr);
+    ~AppModel() override;
+    static AppModel *create(QQmlEngine *, QJSEngine *);
+
+    QString page() const { return m_page; }
+    QVariantList projects() const;
+    QString notice() const { return m_notice; }
+    QString projectName() const;
+    bool hasData() const;
+    ColumnsModel *columns() { return &m_columns; }
+    bool isImporting() const { return bool(m_draft); }
+    QString tidyText() const;
+    QStringList dateColumns() const;
+    int dateColumn() const;
+    void setDateColumn(int column);
+    QString dateText() const;
+    QStringList dateOrders() const;
+    int dateOrder() const;
+    void setDateOrder(int order);
+    QString tidyError() const { return m_tidyError; }
+    QVariantList mainChoices() const;
+    QString mainKey() const;
+    void setMainKey(const QString &key);
+    QVariantMap problem() const { return m_problem; }
+    QString measureName() const;
+    static int windowFlags();
+
+    // The data set that the chart opens on, or null.
+    const DataSet *mainMeasure() const;
+
+    // Creates a project and opens it. Returns what is wrong with the name, if
+    // anything is.
+    Q_INVOKABLE QString createProject(const QString &name);
+    Q_INVOKABLE void openProject(const QString &id);
+    Q_INVOKABLE void deleteProject(const QString &id);
+    Q_INVOKABLE void openSample();
+    Q_INVOKABLE void showProjects();
+    Q_INVOKABLE void showImport();
+    Q_INVOKABLE void showChart();
+
+    Q_INVOKABLE void importFile(const QUrl &file);
+    Q_INVOKABLE void editData();
+    Q_INVOKABLE void cancelTidy();
+    // Saves what is on the tidy-up screen. Returns false if something there or
+    // in the file has to be corrected first.
+    Q_INVOKABLE bool finishTidy();
+    Q_INVOKABLE void adjustColumns();
+    Q_INVOKABLE void closeProblem();
+
+signals:
+    void pageChanged();
+    void projectsChanged();
+    void noticeChanged();
+    void projectChanged();
+    void tidyChanged();
+    void problemChanged();
+    void measureChanged();
+
+private:
+    Project *current();
+    const Project *current() const;
+    QStringList takenNames() const;
+    void setPage(const QString &page);
+    void setNotice(const QString &notice);
+    void setTidyError(const QString &error);
+    void showDraft();
+    void reject(const QString &fileName, const QString &title, const QString &fix);
+    void reject(const ImportDraft &draft, const QList<Problem> &problems);
+    // Swaps in a changed project if it can be saved.
+    bool keep(const Project &project);
+
+    ProjectStore m_store;
+    QList<Project> m_projects;
+    QString m_current;
+    QString m_page = QStringLiteral("projects");
+    QString m_notice;
+    ColumnsModel m_columns;
+    std::unique_ptr<ImportDraft> m_draft;
+    QString m_tidyError;
+    QString m_mainKey;
+    QVariantMap m_problem;
+};

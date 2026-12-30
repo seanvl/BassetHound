@@ -4,19 +4,24 @@
 
 #pragma once
 
+#include "appmodel.h"
 #include "dailyseries.h"
 
 #include <QColor>
 #include <QQuickPaintedItem>
 #include <QtQml/qqmlregistration.h>
 
-// Basset Hound's own mood chart, drawn with QPainter: a dot for each day on
-// seven named levels, and a line for the 7-day average. Touch, hover or use the
-// left and right arrow keys to read a day.
-class MoodChart : public QQuickPaintedItem
+// Basset Hound's own chart of the main measure, drawn with QPainter: a dot for
+// each day and a line. Mood sits on its seven named levels, and any other number
+// has a plain scale. Touch, hover or use the left and right arrow keys to read a
+// day.
+class MeasureChart : public QQuickPaintedItem
 {
     Q_OBJECT
     QML_ELEMENT
+    Q_PROPERTY(AppModel *source READ source WRITE setSource NOTIFY sourceChanged)
+    // How many days to show, ending on the last one recorded. 0 shows them all.
+    Q_PROPERTY(int days READ days WRITE setDays NOTIFY readingChanged)
     Q_PROPERTY(QColor ink MEMBER m_ink NOTIFY styleChanged)
     Q_PROPERTY(QColor muted MEMBER m_muted NOTIFY styleChanged)
     Q_PROPERTY(QColor gridLine MEMBER m_gridLine NOTIFY styleChanged)
@@ -24,16 +29,24 @@ class MoodChart : public QQuickPaintedItem
     Q_PROPERTY(QColor unpleasant MEMBER m_unpleasant NOTIFY styleChanged)
     Q_PROPERTY(QString heading READ heading NOTIFY readingChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY readingChanged)
+    Q_PROPERTY(QString key READ key NOTIFY readingChanged)
 
 public:
-    explicit MoodChart(QQuickItem *parent = nullptr);
+    explicit MeasureChart(QQuickItem *parent = nullptr);
+
+    AppModel *source() const { return m_source; }
+    void setSource(AppModel *source);
+    int days() const { return m_days; }
+    void setDays(int days);
 
     QString heading() const;
     QString detail() const;
+    QString key() const;
 
     void paint(QPainter *painter) override;
 
 signals:
+    void sourceChanged();
     void styleChanged();
     void readingChanged();
 
@@ -45,20 +58,40 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    void readSource();
+    void setRange();
+
     bool isNarrow() const { return width() < 560; }
+    bool isSmoothed() const;
     QRectF plotArea() const;
     double xOf(qsizetype day) const;
-    double yOf(double level) const;
+    double yOf(double value) const; // a mood level or a number
+    double dotValue(double value) const;
+    QColor dotColor(double value) const;
+    QString words(double value, bool exact) const;
     void select(qsizetype day);
     void selectAt(double x);
 
     void paintLevels(QPainter *painter) const;
-    void paintMonths(QPainter *painter) const;
+    void paintNumbers(QPainter *painter) const;
+    void paintDates(QPainter *painter) const;
     void paintDays(QPainter *painter) const;
     void paintSelection(QPainter *painter) const;
 
-    DailySeries m_series;
+    AppModel *m_source = nullptr;
+    int m_days = 182;
+
+    bool m_isMood = true;
+    QString m_unit;
+    DailySeries m_all; // everything recorded
+    QList<std::optional<double>> m_allTrend;
+    int m_gap = 1;
+
+    DailySeries m_series; // the days on the chart
     QList<std::optional<double>> m_trend;
+    double m_bottom = 0; // the scale, when the measure is not mood
+    double m_top = 1;
+    double m_step = 1;
     qsizetype m_selected = -1; // -1 when no day is selected
 
     QColor m_ink = Qt::black;

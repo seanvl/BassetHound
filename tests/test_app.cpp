@@ -1,0 +1,181 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "appmodel.h"
+
+#include <QTemporaryDir>
+#include <QTest>
+
+// Goes through the app's own steps, without the screens.
+class TestApp : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir m_files;
+
+    QUrl write(const QByteArray &text, const QString &name = QStringLiteral("test.csv"))
+    {
+        QFile file(m_files.filePath(name));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(text);
+        return QUrl::fromLocalFile(file.fileName());
+    }
+    static int rowNamed(ColumnsModel *columns, const QString &name)
+    {
+        for (int row = 0; row < columns->rowCount(); ++row) {
+            if (columns->index(row).data(ColumnsModel::NameRole) == name)
+                return row;
+        }
+        return -1;
+    }
+
+private slots:
+    void importsAndReopens()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            QVERIFY(!app.createProject(QStringLiteral("  ")).isEmpty());
+            QCOMPARE(app.page(), QStringLiteral("projects"));
+            QCOMPARE(app.createProject(QStringLiteral("Mine")), QString());
+            QCOMPARE(app.page(), QStringLiteral("import"));
+            QVERIFY(!app.createProject(QStringLiteral("mine")).isEmpty()); // the name is taken
+
+            app.importFile(write("Date,Sleep,Mood\n2026-01-01,7,5\n2026-01-02,8,6\n"));
+            QCOMPARE(app.page(), QStringLiteral("tidy"));
+            QVERIFY(!app.hasData()); // nothing is saved before the user says so
+            QVERIFY(app.finishTidy());
+            QCOMPARE(app.page(), QStringLiteral("chart"));
+            QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+        }
+        AppModel app(folder.path());
+        QCOMPARE(app.projects().size(), 1);
+        app.openProject(app.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+
+        // Later changes keep the records and are saved too.
+        app.editData();
+        app.columns()->setName(rowNamed(app.columns(), QStringLiteral("Sleep")), QStringLiteral("Rest"));
+        for (const QVariant &choice : app.mainChoices()) {
+            if (choice.toMap()[QStringLiteral("name")] == QStringLiteral("Rest"))
+                app.setMainKey(choice.toMap()[QStringLiteral("key")].toString());
+        }
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.measureName(), QStringLiteral("Rest"));
+        QCOMPARE(app.mainMeasure()->records.size(), 2);
+
+        // A second file gets names that are free, and the main measure stays.
+        app.importFile(write("Date,Mood\n2026-02-01,7\n"));
+        QCOMPARE(rowNamed(app.columns(), QStringLiteral("Mood 2")), 0);
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.measureName(), QStringLiteral("Rest"));
+
+        app.deleteProject(app.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QCOMPARE(AppModel(folder.path()).projects().size(), 0);
+    }
+
+    void rejectsTheWholeFile()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood\n2026-01-01,5\n,secret\n2026-01-03,x,y\n"));
+        QCOMPARE(app.page(), QStringLiteral("import"));
+        QVERIFY(!app.hasData());
+        QCOMPARE(app.problem()[QStringLiteral("first")].toString(), QStringLiteral("Line 3 has no date"));
+        QCOMPARE(app.problem()[QStringLiteral("others")].toList().size(), 1);
+        QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
+
+        // The log says where and why, and never holds what was in the file.
+        QFile log(folder.filePath(QStringLiteral("import-log.txt")));
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const QByteArray text = log.readAll();
+        QVERIFY(text.contains("test.csv"));
+        QVERIFY(text.contains("Line 3 has no date"));
+        QVERIFY(text.contains("Line 4 has too many columns"));
+        QVERIFY(!text.contains("secret"));
+
+        app.importFile(QUrl::fromLocalFile(QStringLiteral("/nowhere/gone.csv")));
+        QVERIFY(app.problem()[QStringLiteral("title")].toString().contains(QStringLiteral("gone.csv")));
+    }
+
+    void aColumnCanBeReadAnotherWay()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Score\n2026-01-01,5,1\n2026-01-02,6,2\n2026-01-03,7,none\n"));
+        QVERIFY(app.problem()[QStringLiteral("canAdjust")].toBool());
+        app.adjustColumns();
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QVERIFY(!app.finishTidy()); // the same problem as before
+        app.closeProblem();
+        app.columns()->setKind(rowNamed(app.columns(), QStringLiteral("Score")), int(Kind::Note));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+    }
+
+    void asksForCorrections()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Steps\n03/04/2026,5,10\n05/04/2026,6,20\n"));
+        QCOMPARE(app.dateOrders().size(), 2);
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidyError().isEmpty());
+        app.setDateOrder(int(DateOrder::DayFirst));
+        QCOMPARE(app.tidyError(), QString());
+
+        ColumnsModel *columns = app.columns();
+        const auto errorAt = [&](int row, ColumnsModel::Role role) {
+            return columns->index(row).data(role).toString();
+        };
+        columns->setName(1, QStringLiteral(" "));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!errorAt(1, ColumnsModel::NameErrorRole).isEmpty());
+        columns->setName(1, QStringLiteral("mood"));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!errorAt(1, ColumnsModel::NameErrorRole).isEmpty());
+        columns->setName(1, QStringLiteral("Walked"));
+
+        for (const auto &[low, high] : QList<QPair<QString, QString>>{
+                 {"", "10"}, {"10", "1"}, {"1", "5"}}) { // blank, backward, too short for a 6
+            columns->setScale(0, low, high);
+            QVERIFY(!errorAt(0, ColumnsModel::ScaleErrorRole).isEmpty());
+            QVERIFY(!app.finishTidy());
+        }
+        columns->setScale(0, QStringLiteral("0"), QStringLiteral("10"));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.mainMeasure()->records[0].when.day, QDate(2026, 4, 3));
+        QCOMPARE(*app.mainMeasure()->daily().values[0], 0.0);
+    }
+
+    void leavingEverythingOutIsRefused()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+        app.columns()->setKind(0, int(Kind::LeaveOut));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidyError().isEmpty());
+        app.cancelTidy();
+        QCOMPARE(app.page(), QStringLiteral("import"));
+        QVERIFY(!app.hasData());
+    }
+
+    void failedSaveIsReported()
+    {
+        // A file where the folder should be, so that saving can't work.
+        AppModel app(write("x", QStringLiteral("blocked")).toLocalFile());
+        app.createProject(QStringLiteral("Mine"));
+        QCOMPARE(app.page(), QStringLiteral("projects"));
+        QVERIFY(!app.problem().isEmpty());
+        QCOMPARE(app.projects().size(), 0);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestApp)
+#include "test_app.moc"

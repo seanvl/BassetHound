@@ -30,6 +30,24 @@ std::optional<double> DailySeries::average() const
     return averageOf(values, 0, values.size() - 1);
 }
 
+int DailySeries::usualGap() const
+{
+    QList<int> gaps;
+    qsizetype previous = -1;
+    for (qsizetype i = 0; i < values.size(); ++i) {
+        if (!values[i])
+            continue;
+        if (previous >= 0)
+            gaps.append(int(i - previous));
+        previous = i;
+    }
+    if (gaps.isEmpty())
+        return 1;
+    const auto middle = gaps.begin() + gaps.size() / 2;
+    std::nth_element(gaps.begin(), middle, gaps.end());
+    return *middle;
+}
+
 QList<std::optional<double>> DailySeries::movingAverage(int reach) const
 {
     QList<std::optional<double>> result(values.size());

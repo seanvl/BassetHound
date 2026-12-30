@@ -1,0 +1,62 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "importer.h"
+
+#include <QAbstractListModel>
+#include <QtQml/qqmlregistration.h>
+
+// The columns on the tidy-up screen: what the app guessed for each one, and
+// what the user made of it.
+class ColumnsModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Part of AppModel")
+
+public:
+    struct Column
+    {
+        QString key; // the id of a saved data set, or one made up for this screen
+        Reading reading;
+        ColumnFacts facts;
+        QString nameError;
+        QString scaleError;
+        bool shown = true; // false for the column that holds the dates
+    };
+
+    enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
+                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole };
+
+    using QAbstractListModel::QAbstractListModel;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    Q_INVOKABLE void setName(int row, const QString &name);
+    Q_INVOKABLE void setUnit(int row, const QString &unit);
+    Q_INVOKABLE void setKind(int row, int kind);
+    Q_INVOKABLE void setCombine(int row, int combine);
+    Q_INVOKABLE void setScale(int row, const QString &low, const QString &high);
+
+    const QList<Column> &columns() const { return m_columns; }
+    void setColumns(const QList<Column> &columns);
+
+    // Marks every input that needs correcting. `taken` holds names already used
+    // in the project. Returns true if nothing is wrong.
+    bool validate(const QStringList &taken);
+
+signals:
+    void edited();
+
+private:
+    Column *at(int row);
+    void changed(int row);
+
+    QList<Column> m_columns;
+    QList<int> m_shown; // the position in m_columns of each row
+};
