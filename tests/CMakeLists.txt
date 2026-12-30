@@ -6,6 +6,11 @@ qt_add_executable(test_app test_app.cpp
 )
 target_include_directories(test_app PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(test_app PRIVATE basset_engine Qt6::Qml Qt6::Test)
+qt_add_resources(test_app samples
+    PREFIX /samples
+    BASE ${PROJECT_SOURCE_DIR}/samples
+    FILES ${PROJECT_SOURCE_DIR}/samples/mood-and-sleep.csv
+)
 add_test(NAME app COMMAND test_app)
 
 # Starts the real app without a display and checks that each screen draws. A
@@ -26,6 +31,7 @@ function(add_screen_test name)
 endfunction()
 add_screen_test(start)
 add_screen_test(chart --sample)
+add_screen_test(data --sample --edit)
 add_screen_test(tidy --import ${samples}/house-log.csv)
 add_screen_test(numbers --import ${samples}/house-log.csv --accept)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
