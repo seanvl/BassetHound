@@ -1,0 +1,36 @@
+qt_add_executable(bassethound
+    main.cpp
+)
+
+qt_add_qml_module(bassethound
+    URI BassetHound
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    QML_FILES Main.qml
+    SOURCES moodchart.cpp moodchart.h
+)
+
+target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(bassethound PRIVATE BASSETHOUND_VERSION="${PROJECT_VERSION}")
+target_link_libraries(bassethound PRIVATE bassethound_core Qt6::Gui Qt6::Quick)
+
+# Settings each platform needs. Apple-only settings belong inside this block.
+if(APPLE)
+    set_target_properties(bassethound PROPERTIES
+        MACOSX_BUNDLE ON
+        MACOSX_BUNDLE_BUNDLE_NAME "Basset Hound"
+        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.seanvl.bassethound
+        MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER io.github.seanvl.bassethound
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2" # iPhone and iPad
+    )
+elseif(WIN32)
+    set_target_properties(bassethound PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS bassethound
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
