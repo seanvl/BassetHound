@@ -12,6 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(basset_engine STATIC
+    cities.cpp cities.h
     column.cpp column.h
     csv.cpp csv.h
     dates.cpp dates.h
@@ -22,6 +23,7 @@ add_library(basset_engine STATIC
     project.cpp project.h
     series.cpp series.h
     text.cpp text.h
+    words.cpp words.h
 )
 target_include_directories(basset_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(MSVC)
@@ -42,5 +44,7 @@ foreach(name import numbers)
     add_test(NAME engine_${name} COMMAND engine_${name})
 endforeach()
 foreach(name import numbers)
-    target_compile_definitions(engine_${name} PRIVATE SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../../samples/")
+    target_compile_definitions(engine_${name} PRIVATE
+        SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../../samples/"
+        CITIES="${CMAKE_CURRENT_SOURCE_DIR}/../../data/cities.txt")
 endforeach()

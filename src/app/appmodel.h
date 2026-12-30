@@ -7,6 +7,7 @@
 #include "columnsmodel.h"
 #include "importer.h"
 #include "projectstore.h"
+#include "series.h"
 
 #include <QObject>
 #include <QUrl>
@@ -46,6 +47,8 @@ class AppModel : public QObject
 
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
+    Q_PROPERTY(bool showsDaylight READ showsDaylight NOTIFY measureChanged)
+    Q_PROPERTY(QString cityName READ cityName NOTIFY measureChanged)
     Q_PROPERTY(int windowFlags READ windowFlags CONSTANT)
 
 public:
@@ -74,10 +77,16 @@ public:
     void setMainKey(const QString &key);
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
+    bool showsDaylight() const;
+    QString cityName() const;
     static int windowFlags();
 
     // The data set that the chart opens on, or null.
     const basset::DataSet *mainMeasure() const;
+    // The last `days` days of it, or all of them if `days` is 0.
+    basset::Series measureSeries(int days) const;
+    // Where to work out daylight for, or null when it is not on the chart.
+    const basset::Place *daylightPlace() const;
 
     // Creates a project and opens it. Returns what is wrong with the name, if
     // anything is.
@@ -88,6 +97,16 @@ public:
     Q_INVOKABLE void showProjects();
     Q_INVOKABLE void showImport();
     Q_INVOKABLE void showChart();
+
+    // The largest cities that match what was typed, as name and where.
+    Q_INVOKABLE QVariantList findCities(const QString &typed);
+    // Puts daylight on the chart, for one of the cities found last.
+    Q_INVOKABLE void chooseCity(int index);
+    // Shows daylight for the city the project already has.
+    Q_INVOKABLE void setShowsDaylight(bool shows);
+    // Whether the measure goes with daylight, in words and figures, over the last
+    // `days` days.
+    Q_INVOKABLE QVariantMap daylightAnswer(int days) const;
 
     Q_INVOKABLE void importFile(const QUrl &file);
     Q_INVOKABLE void editData();
@@ -121,6 +140,8 @@ private:
     bool keep(const basset::Project &project);
 
     ProjectStore m_store;
+    std::unique_ptr<basset::Cities> m_cities; // read when first needed
+    std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;
     QString m_current;
     QString m_page = QStringLiteral("projects");

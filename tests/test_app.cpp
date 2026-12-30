@@ -9,6 +9,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cmath>
+
 // Goes through the app's own steps, without the screens.
 using namespace basset;
 
@@ -182,6 +184,50 @@ private slots:
         QCOMPARE(app.projects().size(), 0);
         QVERIFY(!app.notice().isEmpty());
         QVERIFY(newer.exists());
+    }
+
+    void daylightIsOneLayer()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+            QByteArray text("Date,Mood\n");
+            // Best in June and worst in December.
+            for (QDate day(2025, 1, 1); day.year() == 2025; day = day.addDays(1)) {
+                text += day.toString(Qt::ISODate).toUtf8() + ','
+                    + QByteArray::number(4 + qRound(3 * std::cos((day.dayOfYear() - 172) / 58.1))) + '\n';
+            }
+            app.importFile(write(text));
+            QVERIFY(app.finishTidy());
+            QVERIFY(!app.showsDaylight());
+            QVERIFY(app.daylightAnswer(0).isEmpty());
+
+            QVERIFY(app.findCities(QStringLiteral("no such city")).isEmpty());
+            app.chooseCity(0); // nothing was found, so nothing happens
+            QVERIFY(!app.showsDaylight());
+            const QVariantList found = app.findCities(QStringLiteral("paris"));
+            QVERIFY(!found.isEmpty());
+            QCOMPARE(found[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("Paris, France"));
+            app.chooseCity(0);
+            QVERIFY(app.showsDaylight());
+
+            const QVariantMap answer = app.daylightAnswer(0);
+            QCOMPARE(answer[QStringLiteral("sentence")].toString(),
+                     QStringLiteral("Longer days went with a better mood."));
+            QCOMPARE(answer[QStringLiteral("groups")].toList().size(), 3);
+            QVERIFY(answer[QStringLiteral("how")].toString().contains(QStringLiteral("365 days")));
+            // A week is too short to say anything.
+            QCOMPARE(app.daylightAnswer(7)[QStringLiteral("verdict")].toString(),
+                     QStringLiteral("Not enough data"));
+            QVERIFY(app.daylightAnswer(7)[QStringLiteral("groups")].toList().isEmpty());
+        }
+        AppModel app(folder.path());
+        app.openProject(app.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QVERIFY(app.showsDaylight());
+        app.setShowsDaylight(false);
+        QVERIFY(!app.showsDaylight());
+        QCOMPARE(app.cityName(), QStringLiteral("Paris, France")); // for next time
     }
 
     void failedSaveIsReported()

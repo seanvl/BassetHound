@@ -33,17 +33,21 @@ int main(int argc, char *argv[])
         QStringLiteral("Keep projects in <folder> instead of the usual place."), QStringLiteral("folder"));
     const QCommandLineOption sample(QStringLiteral("sample"),
         QStringLiteral("Open the made-up example."));
+    const QCommandLineOption daylight(QStringLiteral("daylight"),
+        QStringLiteral("With --sample, add daylight to the chart."));
     const QCommandLineOption import(QStringLiteral("import"),
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
         QStringLiteral("With --import, accept what the app guessed and show the chart."));
-    parser.addOptions({screenshot, size, theme, folder, sample, import, accept});
+    parser.addOptions({screenshot, size, theme, folder, sample, daylight, import, accept});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
         ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     if (parser.isSet(sample))
         model.openSample();
+    if (parser.isSet(daylight))
+        model.setShowsDaylight(true);
     if (parser.isSet(import)) {
         const QFileInfo file(parser.value(import));
         const QString problem = model.createProject(file.completeBaseName());

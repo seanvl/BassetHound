@@ -13,7 +13,8 @@
 
 // Basset Hound's own chart of the main measure, drawn with QPainter: a dot for
 // each day and a line. Mood sits on its seven named levels, and any other number
-// has a plain scale. Touch, hover or use the left and right arrow keys to read a
+// has a plain scale. Daylight, when it is on, gets a strip of its own below with
+// its own scale. Touch, hover or use the left and right arrow keys to read a
 // day.
 class MeasureChart : public QQuickPaintedItem
 {
@@ -27,6 +28,7 @@ class MeasureChart : public QQuickPaintedItem
     Q_PROPERTY(QColor gridLine MEMBER m_gridLine NOTIFY styleChanged)
     Q_PROPERTY(QColor pleasant MEMBER m_pleasant NOTIFY styleChanged)
     Q_PROPERTY(QColor unpleasant MEMBER m_unpleasant NOTIFY styleChanged)
+    Q_PROPERTY(QColor daylight MEMBER m_daylight NOTIFY styleChanged)
     Q_PROPERTY(QString heading READ heading NOTIFY readingChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY readingChanged)
     Q_PROPERTY(QString key READ key NOTIFY readingChanged)
@@ -67,6 +69,7 @@ private:
     bool isNarrow() const { return width() < 560; }
     bool isSmoothed() const;
     QRectF plotArea() const;
+    QRectF daylightArea() const;
     double xOf(qsizetype day) const;
     double yOf(double value) const; // a mood level or a number
     double dotValue(double value) const;
@@ -79,6 +82,7 @@ private:
     void paintNumbers(QPainter *painter) const;
     void paintDates(QPainter *painter) const;
     void paintDays(QPainter *painter) const;
+    void paintDaylight(QPainter *painter) const;
     void paintSelection(QPainter *painter) const;
 
     AppModel *m_source = nullptr;
@@ -92,6 +96,9 @@ private:
 
     basset::Series m_series; // the days on the chart
     basset::Series m_trend;
+    std::vector<double> m_light; // hours of daylight on those days, if shown
+    double m_leastLight = 0; // the ends of its scale
+    double m_mostLight = 24;
     double m_bottom = 0; // the scale, when the measure is not mood
     double m_top = 1;
     double m_step = 1;
@@ -102,4 +109,5 @@ private:
     QColor m_gridLine = Qt::lightGray;
     QColor m_pleasant = Qt::red;
     QColor m_unpleasant = Qt::blue;
+    QColor m_daylight = Qt::darkGreen;
 };

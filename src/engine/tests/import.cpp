@@ -215,14 +215,21 @@ static void json()
 static void projects()
 {
     Project project{"p1", "Caf\u00e9 \"one\"", "d1", "2026-01-01T00:00:00",
-                    readFile("Date,Mood,Note\n2026-01-01 08:00,5,\"a, b\nc\"\n2026-01-02,,d\n").dataSets()};
+                    readFile("Date,Mood,Note\n2026-01-01 08:00,5,\"a, b\nc\"\n2026-01-02,,d\n").dataSets(), {}, false};
     project.dataSets[0].id = "d1";
     project.dataSets[1].id = "d2";
     project.dataSets[1].source = "x.csv";
+    project.city = City{"Oslo, Norway", {59.91, 10.75}};
+    project.showsDaylight = true;
     const auto loaded = Project::read(project.write());
     CHECK(loaded.has_value());
     SAME(loaded->write(), project.write());
     SAME(loaded->name, project.name);
+    SAME(loaded->city->place.latitude, 59.91);
+    CHECK(loaded->showsDaylight);
+    // A file from before there were cities and layers.
+    const auto older = Project::read(R"({"format": 1, "id": "x", "dataSets": []})");
+    CHECK(older && !older->city && !older->showsDaylight);
     SAME(loaded->mainMeasure()->id, "d1");
     SAME(loaded->dataSets[1].records[0].text, "a, b\nc");
     SAME(loaded->dataSets[0].records[0].when.toString(), "2026-01-01T08:00:00.000");

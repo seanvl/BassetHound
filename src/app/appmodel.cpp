@@ -5,7 +5,9 @@
 #include "appmodel.h"
 
 #include "convert.h"
+#include "link.h"
 #include "text.h"
+#include "words.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -16,6 +18,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace basset;
 
@@ -163,6 +166,150 @@ QString AppModel::measureName() const
     return set ? toQt(set->reading.name) : QString();
 }
 
+Series AppModel::measureSeries(int days) const
+{
+    const DataSet *set = mainMeasure();
+    const Series all = set ? Series::from(daily(set->records, set->reading)) : Series();
+    return days > 0 ? all.last(size_t(days)) : all;
+}
+
+bool AppModel::showsDaylight() const
+{
+    return daylightPlace() != nullptr;
+}
+
+QString AppModel::cityName() const
+{
+    const Project *project = current();
+    return project && project->city ? toQt(project->city->name) : QString();
+}
+
+const Place *AppModel::daylightPlace() const
+{
+    const Project *project = current();
+    return project && project->showsDaylight && project->city ? &project->city->place : nullptr;
+}
+
+QVariantList AppModel::findCities(const QString &typed)
+{
+    constexpr size_t MostShown = 6;
+    if (!m_cities) {
+        QFile file(QStringLiteral(":/data/cities.txt"));
+        const QByteArray bytes = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        m_cities = std::make_unique<Cities>(std::string_view(bytes.constData(), size_t(bytes.size())));
+    }
+    m_foundCities = m_cities->find(typed.toStdString(), MostShown);
+    QVariantList list;
+    const QLocale locale;
+    for (const City &city : m_foundCities) {
+        // Tells apart two places with the same name.
+        const double latitude = city.place.latitude;
+        const double longitude = city.place.longitude;
+        list.append(QVariantMap{
+            {QStringLiteral("name"), toQt(city.name)},
+            {QStringLiteral("where"),
+             (latitude < 0 ? tr("%1\u00b0 south") : tr("%1\u00b0 north")).arg(locale.toString(std::abs(latitude), 'f', 1))
+                 + QStringLiteral(", ")
+                 + (longitude < 0 ? tr("%1\u00b0 west") : tr("%1\u00b0 east"))
+                       .arg(locale.toString(std::abs(longitude), 'f', 1))}});
+    }
+    return list;
+}
+
+void AppModel::chooseCity(int index)
+{
+    if (!current() || index < 0 || size_t(index) >= m_foundCities.size())
+        return;
+    Project project = *current();
+    project.city = m_foundCities[size_t(index)];
+    project.showsDaylight = true;
+    keep(project);
+}
+
+void AppModel::setShowsDaylight(bool shows)
+{
+    if (!current())
+        return;
+    Project project = *current();
+    project.showsDaylight = shows && project.city;
+    keep(project);
+}
+
+QVariantMap AppModel::daylightAnswer(int days) const
+{
+    const DataSet *set = mainMeasure();
+    const Place *place = daylightPlace();
+    const Series series = measureSeries(days);
+    if (!set || !place || series.values.empty())
+        return {};
+
+    const Day from = series.firstDay;
+    const Day to = series.dayAt(series.values.size() - 1);
+    const Matched matched =
+        match(daily(set->records, set->reading), daylightHours(from, to, *place), from, to);
+    const Answer result = answer(matched.pairs, pearson(matched.pairs));
+    const AnswerWords words = inWords(result, set->reading, daylightWords());
+
+    const bool isMood = set->reading.kind == Kind::Mood;
+    const QLocale locale;
+    const QString name = toQt(set->reading.name);
+
+    const auto inDays = [](int count) {
+        return count == 1 ? tr("1 day") : tr("%1 days").arg(count);
+    };
+
+    // How the measure was on the shortest, middle and longest days.
+    QVariantList groups;
+    if (result.moreNeeded == 0 && result.correlation) {
+        const auto thirdsOfDays = thirds(matched.pairs);
+        const QString names[] = {tr("Shortest days"), tr("In between"), tr("Longest days")};
+        double largest = isMood ? 1 : 0;
+        for (const Group &group : thirdsOfDays)
+            largest = std::max(largest, std::abs(group.average));
+        for (size_t i = thirdsOfDays.size(); i-- > 0;) {
+            const Group &group = thirdsOfDays[i];
+            if (group.days == 0)
+                continue;
+            const QString number = locale.toString(group.average, 'g', 3);
+            const QString unit = toQt(set->reading.unit);
+            groups.append(QVariantMap{
+                {QStringLiteral("name"), names[i]},
+                {QStringLiteral("days"), inDays(group.days)},
+                {QStringLiteral("value"), isMood ? toQt(moodLevelName(moodLevel(group.average)))
+                                                 : unit.isEmpty() ? number : number + u' ' + unit},
+                {QStringLiteral("share"), largest > 0 ? group.average / largest : 0.0}});
+        }
+    }
+
+    static const QString combined[] = {tr("their average"), tr("their total"), tr("the first one"),
+                                       tr("the last one"), tr("the highest"), tr("the lowest")};
+    const auto date = [&locale](Day day) {
+        return locale.toString(toQt(day), QStringLiteral("MMM d, yyyy"));
+    };
+    QStringList how;
+    if (result.correlation)
+        how.append(tr("Correlation (Pearson, day by day): %1, where 0 is no link and 1 or \u22121 is a "
+                      "perfect one.").arg(locale.toString(*result.correlation, 'f', 2).replace(u'-', QChar(0x2212))));
+    how.append(tr("Based on %1 from %2 to %3.").arg(inDays(result.days), date(from), date(to)));
+    if (matched.leftOut) {
+        how.append(tr("Left out: %1 with no record. Days you skipped may have been different from the "
+                      "ones you recorded.").arg(inDays(matched.leftOut)));
+    }
+    how.append(tr("When %1 was recorded several times in a day, the app used %2.")
+                   .arg(name, combined[int(set->reading.combine)]));
+    if (isMood)
+        how.append(tr("The exact values were compared, not the seven names."));
+    how.append(tr("Daylight is from sunrise to sunset in %1, worked out on this device.").arg(cityName()));
+
+    return {{QStringLiteral("verdict"), toQt(words.verdict)},
+            {QStringLiteral("sentence"), toQt(words.sentence)},
+            {QStringLiteral("more"), toQt(words.more)},
+            {QStringLiteral("groupsTitle"), tr("%1 by length of day").arg(name)},
+            {QStringLiteral("groups"), groups},
+            {QStringLiteral("fromMiddle"), isMood},
+            {QStringLiteral("how"), how.join(u' ')}};
+}
+
 bool AppModel::keep(const Project &project)
 {
     const QString error = m_store.save(project);
@@ -193,7 +340,7 @@ QString AppModel::createProject(const QString &name)
                 .arg(toQt(project.name));
     }
     m_current.clear();
-    if (keep({newId(), wanted.toStdString(), {}, now(), {}}))
+    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false}))
         setPage(QStringLiteral("import"));
     return {};
 }
@@ -231,7 +378,8 @@ void AppModel::openSample()
         return;
     const auto draft = readDraft(file.readAll(), error);
     Project project{newId(), name.toStdString(), {}, now(),
-                    finished(draft, QFileInfo(file).fileName())};
+                    finished(draft, QFileInfo(file).fileName()),
+                    City{"Oslo, Norway", {59.91, 10.75}}, false}; // as in tools/make_samples.py
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
     m_current.clear();
