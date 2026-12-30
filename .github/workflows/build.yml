@@ -117,6 +117,12 @@ jobs:
           xcrun simctl io "iPhone 17" screenshot iphone-chart.png
           # Fails if the app has crashed since it started.
           xcrun simctl spawn "iPhone 17" launchctl list | grep io.github.seanvl.bassethound
+      - name: Check that the app fills the screen
+        run: |
+          for name in iphone-start iphone-chart; do
+            sips -s format bmp "$name.png" --out "$name.bmp"
+          done
+          python3 tools/check_edges.py iphone-start.bmp iphone-chart.bmp
       - uses: actions/upload-artifact@v7
         if: always()
         with:
