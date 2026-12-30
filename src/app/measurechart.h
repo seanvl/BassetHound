@@ -5,7 +5,7 @@
 #pragma once
 
 #include "appmodel.h"
-#include "dailyseries.h"
+#include "series.h"
 
 #include <QColor>
 #include <QQuickPaintedItem>
@@ -61,6 +61,9 @@ private:
     void readSource();
     void setRange();
 
+    qsizetype count() const { return qsizetype(m_series.values.size()); }
+    std::optional<double> valueAt(qsizetype day) const { return m_series.values[size_t(day)]; }
+    QDate dateAt(qsizetype day) const;
     bool isNarrow() const { return width() < 560; }
     bool isSmoothed() const;
     QRectF plotArea() const;
@@ -83,12 +86,12 @@ private:
 
     bool m_isMood = true;
     QString m_unit;
-    DailySeries m_all; // everything recorded
-    QList<std::optional<double>> m_allTrend;
+    basset::Series m_all; // everything recorded
+    basset::Series m_allTrend;
     int m_gap = 1;
 
-    DailySeries m_series; // the days on the chart
-    QList<std::optional<double>> m_trend;
+    basset::Series m_series; // the days on the chart
+    basset::Series m_trend;
     double m_bottom = 0; // the scale, when the measure is not mood
     double m_top = 1;
     double m_step = 1;

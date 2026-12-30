@@ -5,7 +5,8 @@
 #pragma once
 
 #include "columnsmodel.h"
-#include "project.h"
+#include "importer.h"
+#include "projectstore.h"
 
 #include <QObject>
 #include <QUrl>
@@ -76,7 +77,7 @@ public:
     static int windowFlags();
 
     // The data set that the chart opens on, or null.
-    const DataSet *mainMeasure() const;
+    const basset::DataSet *mainMeasure() const;
 
     // Creates a project and opens it. Returns what is wrong with the name, if
     // anything is.
@@ -107,25 +108,26 @@ signals:
     void measureChanged();
 
 private:
-    Project *current();
-    const Project *current() const;
+    basset::Project *current();
+    const basset::Project *current() const;
     QStringList takenNames() const;
     void setPage(const QString &page);
     void setNotice(const QString &notice);
     void setTidyError(const QString &error);
     void showDraft();
     void reject(const QString &fileName, const QString &title, const QString &fix);
-    void reject(const ImportDraft &draft, const QList<Problem> &problems);
+    void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
     // Swaps in a changed project if it can be saved.
-    bool keep(const Project &project);
+    bool keep(const basset::Project &project);
 
     ProjectStore m_store;
-    QList<Project> m_projects;
+    QList<basset::Project> m_projects;
     QString m_current;
     QString m_page = QStringLiteral("projects");
     QString m_notice;
     ColumnsModel m_columns;
-    std::unique_ptr<ImportDraft> m_draft;
+    std::unique_ptr<basset::ImportDraft> m_draft;
+    QString m_fileName; // of the draft
     QString m_tidyError;
     QString m_mainKey;
     QVariantMap m_problem;

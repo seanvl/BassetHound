@@ -4,6 +4,7 @@
 
 #include "check.h"
 #include "importer.h"
+#include "json.h"
 #include "text.h"
 
 #include <chrono>
@@ -180,6 +181,55 @@ static void guesses()
     SAME(sets[0].records[2].when.toString(), "2026-01-02");
 }
 
+static void combining()
+{
+    auto draft = readFile("Date,Value\n2026-01-01 08:00,2\n2026-01-01 20:00,6\n2026-01-03 09:00,5\n");
+    const auto firstDay = [&](Combine combine) {
+        draft.readings[1].combine = combine;
+        const auto set = draft.dataSets()[0];
+        const auto days = daily(set.records, set.reading);
+        SAME(days.size(), 2u);
+        return days.begin()->second;
+    };
+    SAME(firstDay(Combine::Average), 4.0);
+    SAME(firstDay(Combine::Total), 8.0);
+    SAME(firstDay(Combine::First), 2.0);
+    SAME(firstDay(Combine::Last), 6.0);
+    SAME(firstDay(Combine::Highest), 6.0);
+    SAME(firstDay(Combine::Lowest), 2.0);
+}
+
+static void json()
+{
+    const auto read = Json::read(R"( {"a": [1, -2.5e1, true, null], "b\n": "\u00e9\ud83d\ude00\"" , "c": {}} )");
+    CHECK(read.has_value());
+    SAME((*read)["a"].at(1).toNumber(), -25.0);
+    SAME((*read)["b\n"].toText(), "\u00e9\U0001F600\"");
+    SAME(Json::read(read->write())->write(), read->write());
+    SAME(Json(0.1).write(), "0.10000000000000001");
+    for (const auto text : {"", "{", "[1,]", "{\"a\"}", "\"open", "1 2", "nul", "\"\\x\"", "{1:2}"})
+        CHECK(!Json::read(text));
+    CHECK(!Json::read(std::string(100000, '['))); // never runs out of stack
+}
+
+static void projects()
+{
+    Project project{"p1", "Caf\u00e9 \"one\"", "d1", "2026-01-01T00:00:00",
+                    readFile("Date,Mood,Note\n2026-01-01 08:00,5,\"a, b\nc\"\n2026-01-02,,d\n").dataSets()};
+    project.dataSets[0].id = "d1";
+    project.dataSets[1].id = "d2";
+    project.dataSets[1].source = "x.csv";
+    const auto loaded = Project::read(project.write());
+    CHECK(loaded.has_value());
+    SAME(loaded->write(), project.write());
+    SAME(loaded->name, project.name);
+    SAME(loaded->mainMeasure()->id, "d1");
+    SAME(loaded->dataSets[1].records[0].text, "a, b\nc");
+    SAME(loaded->dataSets[0].records[0].when.toString(), "2026-01-01T08:00:00.000");
+    CHECK(!Project::read(project.write().substr(0, 100))); // cut short
+    CHECK(!Project::read(R"({"format": 99, "id": "x"})")); // from a newer app
+}
+
 static void badFiles()
 {
     const struct { std::string bytes; const char *says; } cases[] = {
@@ -260,6 +310,9 @@ int main()
     dateOrder();
     values();
     guesses();
+    combining();
+    json();
+    projects();
     badFiles();
     badRows();
     samples();

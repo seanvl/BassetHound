@@ -30,7 +30,9 @@ qt_add_qml_module(bassethound
     SOURCES
         appmodel.cpp appmodel.h
         columnsmodel.cpp columnsmodel.h
+        convert.h
         measurechart.cpp measurechart.h
+        projectstore.cpp projectstore.h
         windowedges.h
 )
 
@@ -43,7 +45,7 @@ qt_add_resources(bassethound samples
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(bassethound PRIVATE BASSETHOUND_VERSION="${PROJECT_VERSION}")
-target_link_libraries(bassethound PRIVATE bassethound_core Qt6::Gui Qt6::Quick)
+target_link_libraries(bassethound PRIVATE basset_engine Qt6::Gui Qt6::Quick)
 
 # Settings each platform needs. Apple-only settings belong inside this block.
 if(APPLE)

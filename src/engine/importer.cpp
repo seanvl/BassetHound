@@ -309,7 +309,8 @@ std::vector<DataSet> ImportDraft::dataSets() const
     for (std::size_t i = 0; i < m_names.size(); ++i) {
         if (isDateOrTime(i) || readings[i].kind == Kind::LeaveOut)
             continue;
-        DataSet set{readings[i], {}};
+        DataSet set;
+        set.reading = readings[i];
         for (std::size_t r = 0; r < m_table.rows.size(); ++r) {
             const std::string_view cell = m_table.rows[r].cell(i);
             if (!cell.empty())

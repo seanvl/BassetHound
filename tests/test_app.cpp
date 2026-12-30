@@ -4,10 +4,14 @@
 
 #include "appmodel.h"
 
+#include "convert.h"
+
 #include <QTemporaryDir>
 #include <QTest>
 
 // Goes through the app's own steps, without the screens.
+using namespace basset;
+
 class TestApp : public QObject
 {
     Q_OBJECT
@@ -63,7 +67,7 @@ private slots:
         }
         QVERIFY(app.finishTidy());
         QCOMPARE(app.measureName(), QStringLiteral("Rest"));
-        QCOMPARE(app.mainMeasure()->records.size(), 2);
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(2));
 
         // A second file gets names that are free, and the main measure stays.
         app.importFile(write("Date,Mood\n2026-02-01,7\n"));
@@ -148,8 +152,8 @@ private slots:
         }
         columns->setScale(0, QStringLiteral("0"), QStringLiteral("10"));
         QVERIFY(app.finishTidy());
-        QCOMPARE(app.mainMeasure()->records[0].when.day, QDate(2026, 4, 3));
-        QCOMPARE(*app.mainMeasure()->daily().values[0], 0.0);
+        QCOMPARE(toQt(app.mainMeasure()->records[0].when.day), QDate(2026, 4, 3));
+        QCOMPARE(daily(app.mainMeasure()->records, app.mainMeasure()->reading).begin()->second, 0.0);
     }
 
     void leavingEverythingOutIsRefused()
@@ -164,6 +168,20 @@ private slots:
         app.cancelTidy();
         QCOMPARE(app.page(), QStringLiteral("import"));
         QVERIFY(!app.hasData());
+    }
+
+    void unreadableProjectsAreLeftAlone()
+    {
+        QTemporaryDir folder;
+        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
+        QFile newer(folder.filePath(QStringLiteral("projects/x.json")));
+        QVERIFY(newer.open(QIODevice::WriteOnly));
+        newer.write("{\"format\": 99, \"id\": \"x\"}");
+        newer.close();
+        AppModel app(folder.path());
+        QCOMPARE(app.projects().size(), 0);
+        QVERIFY(!app.notice().isEmpty());
+        QVERIFY(newer.exists());
     }
 
     void failedSaveIsReported()

@@ -92,12 +92,12 @@ pictures of the app, listed under "Artifacts" on the run's page.
 
 ## Rules for the code
 
-- `src/engine` reads and checks files, makes the guesses, and works out links and
-  daylight. It is standard C++17 and uses no Qt and no other library. `make
-  engine-test` builds and tests it by itself. The app does not use it yet.
 - Use only Qt modules that free Qt offers under the LGPL. Qt Graphs, Qt Charts
   and Qt Data Visualization are GPL-only, so the app draws its own charts.
-- `src/core` holds data and calculations, and uses Qt Core only. `src/app` holds
+- `src/engine` holds everything that is not a screen: reading and checking files,
+  the format of a project file, and all calculations. It is standard C++17 and uses
+  no Qt and no other library, so it could move to another toolkit unchanged. `make
+  engine-test` builds and tests it by itself. `src/app` holds
   the chart and what the screens do, and `src/app/qml` holds the screens.
 - A project file keeps every value as it was written in the imported file. How a
   value is read can change later, but the value itself never does.

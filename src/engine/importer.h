@@ -6,6 +6,7 @@
 
 #include "column.h"
 #include "csv.h"
+#include "project.h"
 
 namespace basset {
 
@@ -24,12 +25,6 @@ struct Problem
     std::string fix;
     std::string original; // the row as it was written
     bool aboutValue = false; // reading the column as something else may solve it
-};
-
-struct DataSet
-{
-    Reading reading;
-    std::vector<Record> records; // in order of time
 };
 
 // A file that has been read but not saved. The user can correct the guesses.
@@ -67,7 +62,8 @@ public:
 
     // Every problem in the file, in order.
     std::vector<Problem> check() const;
-    // The data sets to save. Only use this when check() finds nothing.
+    // The data sets to save, without ids or a source. Only use this when check()
+    // finds nothing.
     std::vector<DataSet> dataSets() const;
 
 private:

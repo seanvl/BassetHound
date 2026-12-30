@@ -18,7 +18,7 @@ if(NOT MSVC)
     add_compile_options(-Wall -Wextra)
 endif()
 
-add_subdirectory(src/core)
+add_subdirectory(src/engine)
 add_subdirectory(src/app)
 
 # Tests run on the computer that builds them, so phones are left out.

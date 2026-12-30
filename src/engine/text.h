@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -20,8 +22,13 @@ bool startsWith(std::string_view text, std::string_view start);
 bool containsAny(std::string_view text, std::initializer_list<std::string_view> words);
 // The start of a long text, never cut in the middle of a letter.
 std::string shortened(std::string_view text, std::size_t most);
-// A number as a person would write it: 7.5, not 7.500000.
-std::string plain(double number);
+// A number as a person would write it: 7.5, not 7.500000. Always with a point,
+// whatever the computer's own settings are.
+std::string plain(double number, int digits = 10);
+// Digits with an optional sign, decimal point and exponent, and nothing else.
+std::optional<double> readPlainNumber(std::string_view text);
+// Adds one letter, given by its Unicode number.
+void appendLetter(std::string &out, std::uint32_t letter);
 
 // Turns the bytes of a file into UTF-8. Understands UTF-8, UTF-16 with its usual
 // mark at the start and, for older files, Latin-1.

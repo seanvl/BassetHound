@@ -17,7 +17,10 @@ add_library(basset_engine STATIC
     dates.cpp dates.h
     daylight.cpp daylight.h
     importer.cpp importer.h
+    json.cpp json.h
     link.cpp link.h
+    project.cpp project.h
+    series.cpp series.h
     text.cpp text.h
 )
 target_include_directories(basset_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -28,7 +31,11 @@ else()
     target_compile_options(basset_engine PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion)
 endif()
 
-enable_testing()
+# Tests run on the computer that builds them, so phones are left out.
+include(CTest)
+if(NOT BUILD_TESTING OR IOS OR ANDROID)
+    return()
+endif()
 foreach(name import numbers)
     add_executable(engine_${name} tests/${name}.cpp tests/check.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)

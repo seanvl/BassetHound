@@ -9,9 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <locale>
 #include <set>
-#include <sstream>
 
 namespace basset {
 namespace {
@@ -47,31 +45,6 @@ bool isGrouped(std::string_view text, char mark, char point)
         }
     }
     return marked && digits == 3;
-}
-
-// Digits with an optional sign, decimal point and exponent, and nothing else.
-bool isPlainNumber(std::string_view text)
-{
-    std::size_t i = 0;
-    const auto digits = [&] {
-        const std::size_t start = i;
-        while (i < text.size() && isDigit(text[i]))
-            ++i;
-        return i > start;
-    };
-    const auto sign = [&] { i += i < text.size() && (text[i] == '-' || text[i] == '+'); };
-    sign();
-    bool any = digits();
-    if (i < text.size() && text[i] == '.') {
-        ++i;
-        any = digits() || any;
-    }
-    if (any && i < text.size() && (text[i] == 'e' || text[i] == 'E')) {
-        ++i;
-        sign();
-        any = digits();
-    }
-    return any && i == text.size();
 }
 
 void guessMoodScale(Reading &reading, const ColumnFacts &facts)
@@ -128,16 +101,7 @@ std::optional<double> Reading::number(std::string_view text) const
         digits.erase(std::remove(digits.begin(), digits.end(), mark), digits.end());
     if (decimalComma && usesPoint)
         std::replace(digits.begin(), digits.end(), ',', '.');
-    if (!isPlainNumber(digits))
-        return std::nullopt;
-    // A stream with the plain locale reads a point as a point on every computer.
-    std::istringstream stream(digits);
-    stream.imbue(std::locale::classic());
-    double value = 0;
-    stream >> value;
-    if (stream.fail() || !std::isfinite(value))
-        return std::nullopt;
-    return value;
+    return readPlainNumber(digits);
 }
 
 std::optional<double> Reading::mood(std::string_view text) const

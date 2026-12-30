@@ -4,9 +4,10 @@
 
 #pragma once
 
-#include "importer.h"
+#include "column.h"
 
 #include <QAbstractListModel>
+#include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
 // The columns on the tidy-up screen: what the app guessed for each one, and
@@ -21,8 +22,8 @@ public:
     struct Column
     {
         QString key; // the id of a saved data set, or one made up for this screen
-        Reading reading;
-        ColumnFacts facts;
+        basset::Reading reading;
+        basset::ColumnFacts facts;
         QString nameError;
         QString scaleError;
         bool shown = true; // false for the column that holds the dates

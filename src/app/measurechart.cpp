@@ -4,6 +4,8 @@
 
 #include "measurechart.h"
 
+#include "convert.h"
+
 #include <QKeyEvent>
 #include <QLocale>
 #include <QPainter>
@@ -13,6 +15,8 @@
 #include <cmath>
 
 namespace {
+using namespace basset;
+
 constexpr int TrendReach = 3; // three days either side makes a 7-day average
 constexpr int ShortRange = 45; // up to this many days, the line joins the dots
 
@@ -70,21 +74,19 @@ void MeasureChart::setDays(int days)
 void MeasureChart::readSource()
 {
     const DataSet *set = m_source ? m_source->mainMeasure() : nullptr;
-    m_all = set ? set->daily() : DailySeries();
+    m_all = set ? Series::from(daily(set->records, set->reading)) : Series();
     m_allTrend = m_all.movingAverage(TrendReach);
     m_gap = m_all.usualGap();
     m_isMood = !set || set->reading.kind == Kind::Mood;
-    m_unit = set && !m_isMood ? set->reading.unit : QString();
+    m_unit = set && !m_isMood ? toQt(set->reading.unit) : QString();
     setRange();
 }
 
 void MeasureChart::setRange()
 {
-    const qsizetype count = m_days > 0 ? std::min<qsizetype>(m_days, m_all.values.size())
-                                       : m_all.values.size();
-    const qsizetype from = m_all.values.size() - count;
-    m_series = {m_all.firstDay.addDays(from), m_all.values.mid(from)};
-    m_trend = m_allTrend.mid(from);
+    const size_t wanted = m_days > 0 ? size_t(m_days) : m_all.values.size();
+    m_series = m_all.last(wanted);
+    m_trend = m_allTrend.last(wanted);
     m_selected = -1;
 
     // A scale of round numbers that fits every value.
@@ -114,15 +116,20 @@ void MeasureChart::setRange()
     update();
 }
 
+QDate MeasureChart::dateAt(qsizetype day) const
+{
+    return toQt(m_series.dayAt(size_t(day)));
+}
+
 bool MeasureChart::isSmoothed() const
 {
-    return m_series.values.size() > ShortRange && m_gap <= 2;
+    return count() > ShortRange && m_gap <= 2;
 }
 
 QString MeasureChart::words(double value, bool exact) const
 {
     if (m_isMood)
-        return moodLevelName(moodLevel(value));
+        return toQt(moodLevelName(moodLevel(value)));
     const QLocale locale;
     const QString number = exact ? locale.toString(value, 'g', 10)
                                  : locale.toString(value, 'f', decimalsFor(m_step / 5));
@@ -135,19 +142,19 @@ QString MeasureChart::heading() const
         const auto average = m_series.average();
         return average ? tr("Average: %1").arg(words(*average, false)) : tr("No records");
     }
-    const auto value = m_series.values[m_selected];
+    const auto value = valueAt(m_selected);
     return value ? words(*value, true) : tr("Nothing recorded");
 }
 
 QString MeasureChart::detail() const
 {
-    if (m_series.values.isEmpty())
+    if (m_series.values.empty())
         return {};
     if (m_selected >= 0)
-        return QLocale().toString(m_series.dayAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
-    const QDate last = m_series.dayAt(m_series.values.size() - 1);
+        return QLocale().toString(dateAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
+    const QDate last = dateAt(count() - 1);
     return tr("%1 to %2. Touch the chart to see a day.")
-        .arg(shortDate(m_series.firstDay, m_series.firstDay.year() != last.year()), shortDate(last, true));
+        .arg(shortDate(dateAt(0), dateAt(0).year() != last.year()), shortDate(last, true));
 }
 
 QString MeasureChart::key() const
@@ -175,7 +182,7 @@ QRectF MeasureChart::plotArea() const
 double MeasureChart::xOf(qsizetype day) const
 {
     const QRectF plot = plotArea();
-    return plot.left() + (day + 0.5) * plot.width() / m_series.values.size();
+    return plot.left() + (day + 0.5) * plot.width() / count();
 }
 
 double MeasureChart::yOf(double value) const
@@ -200,7 +207,7 @@ QColor MeasureChart::dotColor(double value) const
 
 void MeasureChart::paint(QPainter *painter)
 {
-    if (m_series.values.isEmpty())
+    if (m_series.values.empty())
         return;
     if (m_isMood)
         paintLevels(painter);
@@ -224,7 +231,7 @@ void MeasureChart::paintLevels(QPainter *painter) const
         painter->setFont(labelFont(neutral));
         const QRectF label(0, y - 20, plot.left() - 10, 40);
         painter->drawText(label, Qt::AlignRight | Qt::AlignVCenter | Qt::TextWordWrap,
-                          moodLevelName(level));
+                          toQt(moodLevelName(level)));
     }
 }
 
@@ -247,7 +254,7 @@ void MeasureChart::paintNumbers(QPainter *painter) const
 void MeasureChart::paintDates(QPainter *painter) const
 {
     const QRectF plot = plotArea();
-    const qsizetype count = m_series.values.size();
+    const qsizetype count = this->count();
     painter->setPen(m_muted);
     painter->setFont(labelFont());
     const QFontMetricsF metrics(painter->font());
@@ -257,7 +264,7 @@ void MeasureChart::paintDates(QPainter *painter) const
     const qsizetype step = std::max<qsizetype>(1, count / 5);
     double freeFrom = plot.left();
     for (qsizetype day = 0; day < count; ++day) {
-        const QDate date = m_series.dayAt(day);
+        const QDate date = dateAt(day);
         if (byDay ? day % step != 0 : date.day() != 1 || (byYear && date.month() != 1))
             continue;
         const QString name = byDay ? shortDate(date, false)
@@ -274,7 +281,7 @@ void MeasureChart::paintDates(QPainter *painter) const
 
 void MeasureChart::paintDays(QPainter *painter) const
 {
-    const qsizetype count = m_series.values.size();
+    const qsizetype count = this->count();
     const bool smoothed = isSmoothed();
     const double radius = count <= ShortRange ? 4 : isNarrow() ? 2.4 : 3;
     // The line bridges a missed day or two, and breaks at a longer gap.
@@ -285,13 +292,13 @@ void MeasureChart::paintDays(QPainter *painter) const
     painter->setPen(Qt::NoPen);
     painter->setOpacity(smoothed ? 0.5 : 1);
     for (qsizetype day = 0; day < count; ++day) {
-        const auto value = m_series.values[day];
+        const auto value = valueAt(day);
         if (!value)
             continue;
         painter->setBrush(dotColor(*value));
         painter->drawEllipse(QPointF(xOf(day), yOf(dotValue(*value))), radius, radius);
 
-        double height = smoothed ? *m_trend[day] : dotValue(*value);
+        double height = smoothed ? *m_trend.values[size_t(day)] : dotValue(*value);
         if (smoothed && m_isMood)
             height = std::clamp(height * 3.5, -3.4, 3.4);
         const QPointF point(xOf(day), yOf(height));
@@ -315,7 +322,7 @@ void MeasureChart::paintSelection(QPainter *painter) const
     const double x = xOf(m_selected);
     painter->setPen(QPen(m_ink, 1.5));
     painter->drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
-    if (const auto value = m_series.values[m_selected]) {
+    if (const auto value = valueAt(m_selected)) {
         painter->setBrush(dotColor(*value));
         painter->drawEllipse(QPointF(x, yOf(dotValue(*value))), 6, 6);
     }
@@ -323,7 +330,7 @@ void MeasureChart::paintSelection(QPainter *painter) const
 
 void MeasureChart::select(qsizetype day)
 {
-    if (day == m_selected || m_series.values.isEmpty())
+    if (day == m_selected || m_series.values.empty())
         return;
     m_selected = day;
     emit readingChanged();
@@ -333,7 +340,7 @@ void MeasureChart::select(qsizetype day)
 void MeasureChart::selectAt(double x)
 {
     const QRectF plot = plotArea();
-    const qsizetype count = m_series.values.size();
+    const qsizetype count = this->count();
     if (plot.width() <= 0 || count == 0)
         return;
     const auto day = qsizetype(std::floor((x - plot.left()) / plot.width() * count));
@@ -363,7 +370,7 @@ void MeasureChart::hoverLeaveEvent(QHoverEvent *)
 
 void MeasureChart::keyPressEvent(QKeyEvent *event)
 {
-    const qsizetype last = m_series.values.size() - 1;
+    const qsizetype last = count() - 1;
     if (last < 0)
         event->ignore();
     else if (event->key() == Qt::Key_Left)

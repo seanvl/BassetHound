@@ -4,14 +4,54 @@
 
 #include "appmodel.h"
 
+#include "convert.h"
+#include "text.h"
+
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QLocale>
+#include <QTimeZone>
+#include <QUuid>
 
 #include <algorithm>
 
+using namespace basset;
+
 static AppModel *theApp = nullptr;
+
+static constexpr qint64 SizeLimit = 100 * 1024 * 1024;
+
+static std::string newId()
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString();
+}
+
+static std::string now()
+{
+    return QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
+}
+
+static ImportDraft readDraft(const QByteArray &bytes, FileError &error)
+{
+    // Looking up the zone is slow on some systems, so it happens once.
+    const QTimeZone zone = QTimeZone::systemTimeZone();
+    return ImportDraft::read({bytes.constData(), size_t(bytes.size())}, error, [zone](std::int64_t utc) {
+        return zone.offsetFromUtc(QDateTime::fromSecsSinceEpoch(utc)) / 60;
+    });
+}
+
+// Gives new data sets what the engine leaves to the app.
+static std::vector<DataSet> finished(const ImportDraft &draft, const QString &fileName)
+{
+    std::vector<DataSet> sets = draft.dataSets();
+    for (DataSet &set : sets) {
+        set.id = newId();
+        set.source = fileName.toStdString();
+    }
+    return sets;
+}
 
 AppModel::AppModel(const QString &folder, QObject *parent)
     : QObject(parent)
@@ -56,7 +96,7 @@ int AppModel::windowFlags()
 Project *AppModel::current()
 {
     const auto it = std::find_if(m_projects.begin(), m_projects.end(),
-                                 [this](const Project &project) { return project.id == m_current; });
+                                 [this](const Project &project) { return toQt(project.id) == m_current; });
     return it == m_projects.end() ? nullptr : &*it;
 }
 
@@ -91,9 +131,9 @@ QVariantList AppModel::projects() const
     for (const Project &project : m_projects) {
         QStringList names;
         for (const DataSet &set : project.dataSets)
-            names.append(set.reading.name);
-        list.append(QVariantMap{{QStringLiteral("id"), project.id},
-                                {QStringLiteral("name"), project.name},
+            names.append(toQt(set.reading.name));
+        list.append(QVariantMap{{QStringLiteral("id"), toQt(project.id)},
+                                {QStringLiteral("name"), toQt(project.name)},
                                 {QStringLiteral("holds"), names.join(QStringLiteral(", "))}});
     }
     return list;
@@ -102,13 +142,13 @@ QVariantList AppModel::projects() const
 QString AppModel::projectName() const
 {
     const Project *project = current();
-    return project ? project->name : QString();
+    return project ? toQt(project->name) : QString();
 }
 
 bool AppModel::hasData() const
 {
     const Project *project = current();
-    return project && !project->dataSets.isEmpty();
+    return project && !project->dataSets.empty();
 }
 
 const DataSet *AppModel::mainMeasure() const
@@ -120,7 +160,7 @@ const DataSet *AppModel::mainMeasure() const
 QString AppModel::measureName() const
 {
     const DataSet *set = mainMeasure();
-    return set ? set->reading.name : QString();
+    return set ? toQt(set->reading.name) : QString();
 }
 
 bool AppModel::keep(const Project &project)
@@ -135,7 +175,7 @@ bool AppModel::keep(const Project &project)
         *old = project;
     else
         m_projects.append(project);
-    m_current = project.id;
+    m_current = toQt(project.id);
     emit projectsChanged();
     emit projectChanged();
     emit measureChanged();
@@ -148,11 +188,12 @@ QString AppModel::createProject(const QString &name)
     if (wanted.isEmpty())
         return tr("Type a name for the project, such as My mood.");
     for (const Project &project : m_projects) {
-        if (project.name.compare(wanted, Qt::CaseInsensitive) == 0)
-            return tr("You already have a project called %1. Type a different name.").arg(project.name);
+        if (toQt(project.name).compare(wanted, Qt::CaseInsensitive) == 0)
+            return tr("You already have a project called %1. Type a different name.")
+                .arg(toQt(project.name));
     }
     m_current.clear();
-    if (keep({newId(), wanted, {}, QDateTime::currentDateTime(), {}}))
+    if (keep({newId(), wanted.toStdString(), {}, now(), {}}))
         setPage(QStringLiteral("import"));
     return {};
 }
@@ -172,7 +213,7 @@ void AppModel::deleteProject(const QString &id)
         return;
     if (m_current == id)
         m_current.clear();
-    m_projects.removeIf([&](const Project &project) { return project.id == id; });
+    m_projects.removeIf([&](const Project &project) { return toQt(project.id) == id; });
     emit projectsChanged();
     emit projectChanged();
 }
@@ -181,15 +222,16 @@ void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
     for (const Project &project : m_projects) {
-        if (project.name == name)
-            return openProject(project.id);
+        if (toQt(project.name) == name)
+            return openProject(toQt(project.id));
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
     if (!file.open(QIODevice::ReadOnly))
         return;
-    const auto draft = ImportDraft::read(file.readAll(), QFileInfo(file).fileName(), &error);
-    Project project{newId(), name, {}, QDateTime::currentDateTime(), draft.dataSets()};
+    const auto draft = readDraft(file.readAll(), error);
+    Project project{newId(), name.toStdString(), {}, now(),
+                    finished(draft, QFileInfo(file).fileName())};
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
     m_current.clear();
@@ -224,37 +266,35 @@ void AppModel::reject(const QString &fileName, const QString &title, const QStri
     emit problemChanged();
 }
 
-void AppModel::reject(const ImportDraft &draft, const QList<Problem> &problems)
+void AppModel::reject(const ImportDraft &draft, const std::vector<Problem> &problems)
 {
     constexpr int MostShown = 50;
     QStringList reasons;
     QVariantList others;
     bool values = true;
-    const auto shorten = [](const QString &text) {
-        return text.size() > 160 ? text.left(159) + QChar(0x2026) : text;
-    };
+    const auto shorten = [](const std::string &text) { return toQt(shortened(text, 160)); };
     for (const Problem &problem : problems) {
-        reasons.append(problem.title);
+        reasons.append(toQt(problem.title));
         values = values && problem.aboutValue;
         if (reasons.size() > 1 && others.size() < MostShown)
-            others.append(QVariantMap{{QStringLiteral("title"), problem.title},
+            others.append(QVariantMap{{QStringLiteral("title"), toQt(problem.title)},
                                       {QStringLiteral("original"), shorten(problem.original)}});
     }
-    m_store.logRejected(draft.fileName, reasons);
+    m_store.logRejected(m_fileName, reasons);
 
-    const Problem &first = problems.first();
+    const Problem &first = problems.front();
     const QLocale locale;
-    const qsizetype more = problems.size() - 1;
+    const qsizetype more = qsizetype(problems.size()) - 1;
     m_problem = {
-        {QStringLiteral("title"), tr("%1 was not imported").arg(draft.fileName)},
+        {QStringLiteral("title"), tr("%1 was not imported").arg(m_fileName)},
         {QStringLiteral("count"),
          more == 0 ? tr("One of its %1 records has a problem. Nothing from the file was saved.")
-                         .arg(locale.toString(draft.rowCount()))
+                         .arg(locale.toString(qulonglong(draft.rowCount())))
                    : tr("The app found %1 problems in its %2 records. Nothing from the file was saved.")
-                         .arg(locale.toString(problems.size()), locale.toString(draft.rowCount()))},
-        {QStringLiteral("first"), first.title},
+                         .arg(locale.toString(qulonglong(problems.size())), locale.toString(qulonglong(draft.rowCount())))},
+        {QStringLiteral("first"), toQt(first.title)},
         {QStringLiteral("original"), shorten(first.original)},
-        {QStringLiteral("text"), first.fix + u' ' + tr("Then import the file again.")},
+        {QStringLiteral("text"), toQt(first.fix) + u' ' + tr("Then import the file again.")},
         {QStringLiteral("others"), others},
         {QStringLiteral("othersTitle"),
          more > MostShown ? tr("See the next %1 of %2 other problems").arg(MostShown).arg(more)
@@ -278,18 +318,19 @@ void AppModel::importFile(const QUrl &url)
                       tr("Check that the file is still there and that you are allowed to open it, "
                          "then choose it again."));
     }
-    if (file.size() > ImportDraft::SizeLimit) {
+    if (file.size() > SizeLimit) {
         return reject(name, tr("This file is larger than 100 MB"),
                       tr("Split it into smaller files, and import them one at a time."));
     }
 
     FileError error;
-    auto draft = std::make_unique<ImportDraft>(ImportDraft::read(file.readAll(), name, &error));
-    if (!error.title.isEmpty())
-        return reject(name, error.title, error.fix);
+    auto draft = std::make_unique<ImportDraft>(readDraft(file.readAll(), error));
+    if (!error.title.empty())
+        return reject(name, toQt(error.title), toQt(error.fix));
+    m_fileName = name;
     m_draft = std::move(draft);
     const auto problems = m_draft->check();
-    if (problems.isEmpty()) {
+    if (problems.empty()) {
         showDraft();
         return setPage(QStringLiteral("tidy"));
     }
@@ -302,7 +343,7 @@ QStringList AppModel::takenNames() const
     const Project *project = current();
     if (project && m_draft) {
         for (const DataSet &set : project->dataSets)
-            names.append(set.reading.name);
+            names.append(toQt(set.reading.name));
     }
     return names;
 }
@@ -312,14 +353,16 @@ void AppModel::showDraft()
     // A name the project already has gets a number, so the guess can be saved.
     QStringList used = takenNames();
     QList<ColumnsModel::Column> columns;
-    for (int i = 0; i < m_draft->readings.size(); ++i) {
-        ColumnsModel::Column column{newId(), m_draft->readings[i], m_draft->facts[i], {}, {},
+    for (size_t i = 0; i < m_draft->readings.size(); ++i) {
+        ColumnsModel::Column column{toQt(newId()), m_draft->readings[i], m_draft->facts[i], {}, {},
                                     !m_draft->isDateOrTime(i)};
         if (column.shown) {
-            const QString wanted = column.reading.name;
-            for (int n = 2; used.contains(column.reading.name, Qt::CaseInsensitive); ++n)
-                column.reading.name = wanted + u' ' + QString::number(n);
-            used.append(column.reading.name);
+            const QString wanted = toQt(column.reading.name);
+            QString name = wanted;
+            for (int n = 2; used.contains(name, Qt::CaseInsensitive); ++n)
+                name = wanted + u' ' + QString::number(n);
+            column.reading.name = name.toStdString();
+            used.append(name);
         }
         columns.append(column);
     }
@@ -335,13 +378,13 @@ void AppModel::editData()
     m_draft.reset();
     QList<ColumnsModel::Column> columns;
     for (const DataSet &set : project->dataSets) {
-        QStringList values;
+        std::vector<std::string_view> values;
         values.reserve(set.records.size());
         for (const Record &record : set.records)
-            values.append(record.text);
-        columns.append({set.id, set.reading, lookAt(values, set.reading), {}, {}, true});
+            values.push_back(record.text);
+        columns.append({toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true});
     }
-    m_mainKey = project->mainSet;
+    m_mainKey = toQt(project->mainSet);
     m_columns.setColumns(columns);
     setPage(QStringLiteral("tidy"));
 }
@@ -377,28 +420,34 @@ QString AppModel::tidyText() const
                   "they are read and shown.");
     return tr("The app looked at the %1 records in %2 and made a guess for each column. Correct "
               "anything it got wrong, or just carry on.")
-        .arg(QLocale().toString(m_draft->rowCount()), m_draft->fileName);
+        .arg(QLocale().toString(qulonglong(m_draft->rowCount())), m_fileName);
 }
 
 QStringList AppModel::dateColumns() const
 {
-    return m_draft ? m_draft->columnNames : QStringList();
+    QStringList names;
+    if (m_draft) {
+        for (const std::string &name : m_draft->columnNames())
+            names.append(toQt(name));
+    }
+    return names;
 }
 
 int AppModel::dateColumn() const
 {
-    return m_draft ? m_draft->dateColumn : -1;
+    return m_draft ? int(m_draft->dateColumn()) : -1;
 }
 
 void AppModel::setDateColumn(int column)
 {
-    if (!m_draft || column == m_draft->dateColumn || column < 0 || column >= m_draft->columnNames.size())
+    if (!m_draft || column < 0 || size_t(column) == m_draft->dateColumn()
+        || size_t(column) >= m_draft->columnNames().size())
         return;
-    m_draft->setDateColumn(column);
+    m_draft->setDateColumn(size_t(column));
     // What the user already chose for the other columns stays.
     auto columns = m_columns.columns();
     for (int i = 0; i < columns.size(); ++i)
-        columns[i].shown = !m_draft->isDateOrTime(i);
+        columns[i].shown = !m_draft->isDateOrTime(size_t(i));
     m_columns.setColumns(columns);
 }
 
@@ -406,19 +455,20 @@ QString AppModel::dateText() const
 {
     if (!m_draft)
         return {};
-    if (m_draft->timeColumn >= 0)
-        return tr("The time of day comes from %1.").arg(m_draft->columnNames[m_draft->timeColumn]);
+    if (m_draft->timeColumn() != ImportDraft::None)
+        return tr("The time of day comes from %1.")
+            .arg(toQt(m_draft->columnNames()[m_draft->timeColumn()]));
     return tr("A date without a time means the whole day.");
 }
 
 QStringList AppModel::dateOrders() const
 {
     // Only asked when every date in the file could be read two ways.
-    if (!m_draft || m_draft->exampleDate().isEmpty())
+    if (!m_draft || m_draft->exampleDate().empty())
         return {};
     QStringList orders;
     for (const DateOrder order : {DateOrder::MonthFirst, DateOrder::DayFirst})
-        orders.append(QLocale().toString(readWhen(m_draft->exampleDate(), order).when.day,
+        orders.append(QLocale().toString(toQt(readWhen(m_draft->exampleDate(), order).when.day),
                                          QLocale::LongFormat));
     return orders;
 }
@@ -441,12 +491,12 @@ QVariantList AppModel::mainChoices() const
     QVariantList choices;
     const auto add = [&](const QString &key, const Reading &reading) {
         if (reading.canBeCharted())
-            choices.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("name"), reading.name},
+            choices.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
                                        {QStringLiteral("mood"), reading.kind == Kind::Mood}});
     };
     if (const Project *project = current(); project && m_draft) {
         for (const DataSet &set : project->dataSets)
-            add(set.id, set.reading);
+            add(toQt(set.id), set.reading);
     }
     for (const auto &column : m_columns.columns()) {
         if (column.shown)
@@ -459,7 +509,7 @@ QString AppModel::mainKey() const
 {
     const QVariantList choices = mainChoices();
     const DataSet *saved = mainMeasure();
-    for (const QString &wanted : {m_mainKey, saved ? saved->id : QString()}) {
+    for (const QString &wanted : {m_mainKey, saved ? toQt(saved->id) : QString()}) {
         for (const QVariant &choice : choices) {
             if (choice.toMap()[QStringLiteral("key")] == wanted)
                 return wanted;
@@ -503,15 +553,15 @@ bool AppModel::finishTidy()
     const QString main = mainKey();
     if (m_draft) {
         for (int i = 0; i < columns.size(); ++i)
-            m_draft->readings[i] = columns[i].reading;
+            m_draft->readings[size_t(i)] = columns[i].reading;
         const auto problems = m_draft->check();
-        if (!problems.isEmpty()) {
+        if (!problems.empty()) {
             reject(*m_draft, problems);
             return false;
         }
-        const QList<DataSet> added = m_draft->dataSets();
-        project.dataSets += added;
-        project.mainSet = main;
+        const std::vector<DataSet> added = finished(*m_draft, m_fileName);
+        project.dataSets.insert(project.dataSets.end(), added.begin(), added.end());
+        project.mainSet = main.toStdString();
         // The choice of main measure was made before the new data sets had ids.
         for (const auto &column : columns) {
             for (const DataSet &set : added) {
@@ -521,8 +571,8 @@ bool AppModel::finishTidy()
         }
     } else {
         for (int i = 0; i < columns.size(); ++i)
-            project.dataSets[i].reading = columns[i].reading;
-        project.mainSet = main;
+            project.dataSets[size_t(i)].reading = columns[i].reading;
+        project.mainSet = main.toStdString();
     }
     if (!keep(project))
         return false;

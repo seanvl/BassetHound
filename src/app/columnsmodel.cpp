@@ -4,7 +4,12 @@
 
 #include "columnsmodel.h"
 
+#include "convert.h"
+#include "text.h"
+
 #include <QLocale>
+
+using namespace basset;
 
 static QString shown(double value)
 {
@@ -16,8 +21,8 @@ static QString why(const ColumnFacts &facts)
     if (facts.filled == 0)
         return ColumnsModel::tr("Nothing in this column.");
     QStringList samples;
-    for (const QString &sample : facts.samples)
-        samples.append(sample.size() > 30 ? sample.left(29) + QChar(0x2026) : sample.simplified());
+    for (const std::string &sample : facts.samples)
+        samples.append(toQt(shortened(simplified(sample), 30)));
     const QString examples = samples.join(QStringLiteral(", "));
     if (facts.numbers == facts.filled) {
         if (facts.lowest == facts.highest)
@@ -53,9 +58,9 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
     const Column &column = m_columns[m_shown[index.row()]];
     switch (role) {
     case NameRole:
-        return column.reading.name;
+        return toQt(column.reading.name);
     case UnitRole:
-        return column.reading.unit;
+        return toQt(column.reading.unit);
     case KindRole:
         return int(column.reading.kind);
     case CombineRole:
@@ -97,7 +102,7 @@ void ColumnsModel::changed(int row)
 void ColumnsModel::setName(int row, const QString &name)
 {
     if (Column *column = at(row)) {
-        column->reading.name = name;
+        column->reading.name = name.toStdString();
         column->nameError.clear();
         changed(row);
     }
@@ -106,7 +111,7 @@ void ColumnsModel::setName(int row, const QString &name)
 void ColumnsModel::setUnit(int row, const QString &unit)
 {
     if (Column *column = at(row)) {
-        column->reading.unit = unit;
+        column->reading.unit = unit.toStdString();
         changed(row);
     }
 }
@@ -137,7 +142,9 @@ void ColumnsModel::setScale(int row, const QString &low, const QString &high)
     if (!column)
         return;
     // Someone may type 0,5 or 0.5, whatever the file uses.
-    const auto read = [](QString text) { return Reading().number(text.replace(u',', u'.')); };
+    const auto read = [](QString text) {
+        return Reading().number(text.replace(u',', u'.').toStdString());
+    };
     const auto from = read(low);
     const auto to = read(high);
     column->scaleError.clear();
@@ -177,13 +184,14 @@ bool ColumnsModel::validate(const QStringList &taken)
         Reading &reading = column.reading;
         column.nameError.clear();
         if (reading.kind != Kind::LeaveOut) {
-            reading.name = reading.name.simplified();
-            if (reading.name.isEmpty())
+            reading.name = simplified(reading.name);
+            const QString name = toQt(reading.name);
+            if (name.isEmpty())
                 column.nameError = tr("Type a name, such as Mood or Steps.");
-            else if (used.contains(reading.name, Qt::CaseInsensitive))
+            else if (used.contains(name, Qt::CaseInsensitive))
                 column.nameError = tr("This project already has something called %1. Type a different name.")
-                    .arg(reading.name);
-            used.append(reading.name);
+                    .arg(name);
+            used.append(name);
             good = good && column.nameError.isEmpty()
                 && (reading.kind != Kind::Mood || column.scaleError.isEmpty());
         }

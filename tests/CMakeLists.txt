@@ -1,15 +1,11 @@
-foreach(name core import)
-    qt_add_executable(test_${name} test_${name}.cpp)
-    target_link_libraries(test_${name} PRIVATE bassethound_core Qt6::Test)
-    add_test(NAME ${name} COMMAND test_${name})
-endforeach()
-
+# The engine has its own tests, in src/engine/tests.
 qt_add_executable(test_app test_app.cpp
     ${PROJECT_SOURCE_DIR}/src/app/appmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/appmodel.h
     ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.h
+    ${PROJECT_SOURCE_DIR}/src/app/projectstore.cpp ${PROJECT_SOURCE_DIR}/src/app/projectstore.h
 )
 target_include_directories(test_app PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(test_app PRIVATE bassethound_core Qt6::Qml Qt6::Test)
+target_link_libraries(test_app PRIVATE basset_engine Qt6::Qml Qt6::Test)
 add_test(NAME app COMMAND test_app)
 
 # Starts the real app without a display and checks that each screen draws. A

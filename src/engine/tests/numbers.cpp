@@ -6,6 +6,7 @@
 #include "daylight.h"
 #include "importer.h"
 #include "link.h"
+#include "series.h"
 
 #include <fstream>
 #include <iterator>
@@ -90,6 +91,26 @@ static void answers()
     SAME(groups[2].days, 2);
 }
 
+static void series()
+{
+    const auto made = Series::from({{Day(10), 0.0}, {Day(11), 0.3}, {Day(13), 0.9}});
+    SAME(made.values.size(), 4u);
+    CHECK(!made.values[2]); // a gap stays a gap
+    NEAR(*made.average(), 0.4, 1e-12);
+    const auto trend = made.movingAverage(1);
+    NEAR(*trend.values[0], 0.15, 1e-12);
+    CHECK(!trend.values[2]);
+    NEAR(*trend.values[3], 0.9, 1e-12);
+    SAME(made.last(2).firstDay.number(), 12);
+    SAME(made.last(2).values.size(), 2u);
+    SAME(made.last(99).values.size(), 4u);
+    SAME(made.usualGap(), 2);
+    SAME(Series::from({{Day(1), 1.0}, {Day(8), 1.0}, {Day(15), 1.0}}).usualGap(), 7);
+    SAME(Series().usualGap(), 1);
+    CHECK(!Series().average());
+    SAME(Series().last(5).values.size(), 0u);
+}
+
 // The expected times come from PyEphem, which works them out another way. They
 // are minutes after midnight UTC.
 static void sunTimes()
@@ -163,6 +184,7 @@ int main()
     correlations();
     matching();
     answers();
+    series();
     sunTimes();
     moodAgainstDaylight();
     return report();

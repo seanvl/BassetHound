@@ -5,34 +5,15 @@
 #include "text.h"
 
 #include <algorithm>
-#include <cstdint>
-#include <cstdio>
+#include <cmath>
+#include <locale>
+#include <sstream>
 
 namespace basset {
 namespace {
 bool isSpace(char c)
 {
     return c == ' ' || (c >= '\t' && c <= '\r');
-}
-
-void append(std::string &out, std::uint32_t letter)
-{
-    const auto add = [&out](std::uint32_t byte) { out += static_cast<char>(byte); };
-    if (letter < 0x80) {
-        add(letter);
-    } else if (letter < 0x800) {
-        add(0xc0 | (letter >> 6));
-        add(0x80 | (letter & 0x3f));
-    } else if (letter < 0x10000) {
-        add(0xe0 | (letter >> 12));
-        add(0x80 | ((letter >> 6) & 0x3f));
-        add(0x80 | (letter & 0x3f));
-    } else {
-        add(0xf0 | (letter >> 18));
-        add(0x80 | ((letter >> 12) & 0x3f));
-        add(0x80 | ((letter >> 6) & 0x3f));
-        add(0x80 | (letter & 0x3f));
-    }
 }
 
 bool isUtf8(std::string_view bytes)
@@ -75,10 +56,30 @@ std::string fromUtf16(std::string_view bytes, bool littleEnd)
                 i += 2;
             }
         }
-        append(out, letter >= 0xd800 && letter < 0xe000 ? 0xfffd : letter);
+        appendLetter(out, letter >= 0xd800 && letter < 0xe000 ? 0xfffd : letter);
     }
     return out;
 }
+}
+
+void appendLetter(std::string &out, std::uint32_t letter)
+{
+    const auto add = [&out](std::uint32_t byte) { out += static_cast<char>(byte); };
+    if (letter < 0x80) {
+        add(letter);
+    } else if (letter < 0x800) {
+        add(0xc0 | (letter >> 6));
+        add(0x80 | (letter & 0x3f));
+    } else if (letter < 0x10000) {
+        add(0xe0 | (letter >> 12));
+        add(0x80 | ((letter >> 6) & 0x3f));
+        add(0x80 | (letter & 0x3f));
+    } else {
+        add(0xf0 | (letter >> 18));
+        add(0x80 | ((letter >> 12) & 0x3f));
+        add(0x80 | ((letter >> 6) & 0x3f));
+        add(0x80 | (letter & 0x3f));
+    }
 }
 
 std::string_view trimmed(std::string_view text)
@@ -133,11 +134,45 @@ std::string shortened(std::string_view text, std::size_t most)
     return std::string(text.substr(0, most)) + "\u2026";
 }
 
-std::string plain(double number)
+std::string plain(double number, int digits)
 {
-    char buffer[40];
-    std::snprintf(buffer, sizeof buffer, "%.10g", number);
-    return buffer;
+    std::ostringstream stream;
+    stream.imbue(std::locale::classic());
+    stream.precision(digits);
+    stream << number;
+    return stream.str();
+}
+
+std::optional<double> readPlainNumber(std::string_view text)
+{
+    const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+    std::size_t i = 0;
+    const auto digits = [&] {
+        const std::size_t start = i;
+        while (i < text.size() && isDigit(text[i]))
+            ++i;
+        return i > start;
+    };
+    const auto sign = [&] { i += i < text.size() && (text[i] == '-' || text[i] == '+'); };
+    sign();
+    bool any = digits();
+    if (i < text.size() && text[i] == '.') {
+        ++i;
+        any = digits() || any;
+    }
+    if (any && i < text.size() && (text[i] == 'e' || text[i] == 'E')) {
+        ++i;
+        sign();
+        any = digits();
+    }
+    if (!any || i != text.size())
+        return std::nullopt;
+    // A stream with the plain locale reads a point as a point on every computer.
+    std::istringstream stream{std::string(text)};
+    stream.imbue(std::locale::classic());
+    double value = 0;
+    stream >> value;
+    return !stream.fail() && std::isfinite(value) ? std::optional(value) : std::nullopt;
 }
 
 std::string decoded(std::string_view bytes)
@@ -152,7 +187,7 @@ std::string decoded(std::string_view bytes)
         return std::string(bytes);
     std::string out;
     for (const char c : bytes)
-        append(out, static_cast<unsigned char>(c));
+        appendLetter(out, static_cast<unsigned char>(c));
     return out;
 }
 
