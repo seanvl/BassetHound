@@ -21,7 +21,10 @@ add_library(basset_engine STATIC
     text.cpp text.h
 )
 target_include_directories(basset_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-if(NOT MSVC)
+if(MSVC)
+    # Without this, letters outside the PC's own code page turn into "?".
+    target_compile_options(basset_engine PUBLIC /utf-8)
+else()
     target_compile_options(basset_engine PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion)
 endif()
 
