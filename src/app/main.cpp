@@ -39,7 +39,10 @@ int main(int argc, char *argv[])
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
         QStringLiteral("With --import, accept what the app guessed and show the chart."));
-    parser.addOptions({screenshot, size, theme, folder, sample, daylight, import, accept});
+    const QCommandLineOption edit(QStringLiteral("edit"),
+        QStringLiteral("With --sample, show how the data is read."));
+    parser.addOptions({screenshot, size, theme, folder, sample, daylight, import, accept,
+                       edit});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -59,6 +62,8 @@ int main(int argc, char *argv[])
         if (parser.isSet(accept))
             model.finishTidy();
     }
+    if (parser.isSet(edit))
+        model.editData();
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)}});

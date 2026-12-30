@@ -368,9 +368,13 @@ void AppModel::deleteProject(const QString &id)
 void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
+    QString emptied; // the example, if everything in it was deleted
     for (const Project &project : m_projects) {
-        if (toQt(project.name) == name)
+        if (toQt(project.name) != name)
+            continue;
+        if (!project.dataSets.empty())
             return openProject(toQt(project.id));
+        emptied = toQt(project.id);
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
@@ -382,7 +386,9 @@ void AppModel::openSample()
                     City{"Oslo, Norway", {59.91, 10.75}}, false}; // as in tools/make_samples.py
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
-    m_current.clear();
+    if (!emptied.isEmpty())
+        project.id = emptied.toStdString();
+    m_current = emptied;
     if (keep(project))
         setPage(QStringLiteral("chart"));
 }
@@ -535,6 +541,27 @@ void AppModel::editData()
     m_mainKey = toQt(project->mainSet);
     m_columns.setColumns(columns);
     setPage(QStringLiteral("tidy"));
+}
+
+void AppModel::deleteDataSet(const QString &id)
+{
+    if (!current() || m_draft)
+        return;
+    Project project = *current();
+    const auto gone = std::remove_if(project.dataSets.begin(), project.dataSets.end(),
+                                     [&](const DataSet &set) { return toQt(set.id) == id; });
+    if (gone == project.dataSets.end())
+        return;
+    project.dataSets.erase(gone, project.dataSets.end());
+    if (toQt(project.mainSet) == id) {
+        const DataSet *next = project.mainMeasure();
+        project.mainSet = next ? next->id : std::string();
+    }
+    if (!keep(project))
+        return;
+    m_columns.remove(id);
+    if (!hasData())
+        setPage(QStringLiteral("import"));
 }
 
 void AppModel::adjustColumns()

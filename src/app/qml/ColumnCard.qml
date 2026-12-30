@@ -20,6 +20,9 @@ Card {
     required property var kinds
     required property string nameError
     required property string scaleError
+    required property string key
+
+    signal deleteAsked()
 
     // These are in the order that the app keeps them in.
     readonly property var kindNames: [qsTr("Mood"), qsTr("Number"), qsTr("Yes or no"),
@@ -94,5 +97,11 @@ Card {
     }
     ErrorText {
         text: card.isMood ? card.scaleError : ""
+    }
+    PushButton {
+        visible: !App.importing // until then, "Leave it out" does the same
+        text: qsTr("Delete")
+        Accessible.name: qsTr("Delete %1").arg(card.name)
+        onClicked: card.deleteAsked()
     }
 }

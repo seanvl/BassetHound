@@ -81,6 +81,76 @@ private slots:
         QCOMPARE(AppModel(folder.path()).projects().size(), 0);
     }
 
+    void deletesOneDataSet()
+    {
+        QTemporaryDir folder;
+        const auto deleteNamed = [](AppModel &app, const QString &name) {
+            const int row = rowNamed(app.columns(), name);
+            app.deleteDataSet(app.columns()->index(row).data(ColumnsModel::KeyRole).toString());
+        };
+        const auto holds = [](const AppModel &app) {
+            return app.projects()[0].toMap()[QStringLiteral("holds")].toString();
+        };
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+            app.importFile(write("Date,Steps,Mood,Sleep\n2026-01-01,10,5,7\n2026-01-02,20,6,8\n"));
+            deleteNamed(app, QStringLiteral("Steps")); // nothing is saved yet, so nothing happens
+            QCOMPARE(app.columns()->rowCount(), 3);
+            QVERIFY(app.finishTidy());
+
+            // Deleting the main measure moves the chart to another one. What was typed
+            // for the others stays, but is not saved yet.
+            app.editData();
+            app.columns()->setName(rowNamed(app.columns(), QStringLiteral("Sleep")), QStringLiteral("Rest"));
+            deleteNamed(app, QStringLiteral("Mood"));
+            QCOMPARE(app.page(), QStringLiteral("tidy"));
+            QCOMPARE(app.measureName(), QStringLiteral("Steps"));
+            QCOMPARE(app.columns()->rowCount(), 2);
+            QCOMPARE(app.mainChoices().size(), 2);
+            QCOMPARE(holds(app), QStringLiteral("Steps, Sleep"));
+            QCOMPARE(holds(AppModel(folder.path())), QStringLiteral("Steps, Sleep"));
+
+            // The changes still reach the right data set.
+            QVERIFY(app.finishTidy());
+            QCOMPARE(holds(app), QStringLiteral("Steps, Rest"));
+            app.deleteDataSet(QStringLiteral("no such id"));
+            QCOMPARE(holds(app), QStringLiteral("Steps, Rest"));
+
+            app.editData();
+            deleteNamed(app, QStringLiteral("Steps"));
+            QCOMPARE(app.mainMeasure()->records[0].text, std::string("7"));
+            deleteNamed(app, QStringLiteral("Rest"));
+            QCOMPARE(app.page(), QStringLiteral("import"));
+            QVERIFY(!app.hasData());
+        }
+        // The project is still there, empty, and its file holds none of the records.
+        AppModel app(folder.path());
+        QCOMPARE(app.projects().size(), 1);
+        QCOMPARE(holds(app), QString());
+        for (const QFileInfo &info : QDir(folder.filePath(QStringLiteral("projects"))).entryInfoList(QDir::Files)) {
+            QFile file(info.filePath());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(!file.readAll().contains("records"));
+        }
+    }
+
+    void anEmptiedExampleIsFilledAgain()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.openSample();
+        app.editData();
+        while (app.columns()->rowCount())
+            app.deleteDataSet(app.columns()->index(0).data(ColumnsModel::KeyRole).toString());
+        QVERIFY(!app.hasData());
+        app.showProjects();
+        app.openSample();
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+        QCOMPARE(app.projects().size(), 1);
+        QCOMPARE(AppModel(folder.path()).projects().size(), 1);
+    }
+
     void rejectsTheWholeFile()
     {
         QTemporaryDir folder;

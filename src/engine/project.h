@@ -27,7 +27,8 @@ struct Project
     std::optional<City> city; // where the user is, for daylight
     bool showsDaylight = false; // only with a city
 
-    // The chosen one, or the first that can be charted. Null if there is none.
+    // The chosen one, or the first mood, or the first that can be charted. Null if
+    // there is none.
     const DataSet *mainMeasure() const;
 
     // The text of a project's file, and back. Nothing if the text is damaged or
