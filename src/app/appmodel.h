@@ -91,6 +91,9 @@ public:
 
     Q_INVOKABLE void importFile(const QUrl &file);
     Q_INVOKABLE void editData();
+    // Deletes a saved data set at once, without saving what else was changed on the
+    // "Your data" screen.
+    Q_INVOKABLE void deleteDataSet(const QString &id);
     Q_INVOKABLE void cancelTidy();
     // Saves what is on the tidy-up screen. Returns false if something there or
     // in the file has to be corrected first.

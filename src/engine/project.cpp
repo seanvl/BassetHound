@@ -83,7 +83,7 @@ const DataSet *Project::mainMeasure() const
             continue;
         if (set.id == mainSet)
             return &set;
-        if (!first)
+        if (!first || (set.reading.kind == Kind::Mood && first->reading.kind != Kind::Mood))
             first = &set;
     }
     return first;

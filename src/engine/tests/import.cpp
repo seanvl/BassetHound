@@ -224,6 +224,9 @@ static void projects()
     SAME(loaded->write(), project.write());
     SAME(loaded->name, project.name);
     SAME(loaded->mainMeasure()->id, "d1");
+    // Without a choice, mood comes before what was there first.
+    Project several{"p2", "Several", "gone", "", readFile("Date,Sleep,Mood\n2026-01-01,7,5\n").dataSets()};
+    SAME(several.mainMeasure()->reading.name, "Mood");
     SAME(loaded->dataSets[1].records[0].text, "a, b\nc");
     SAME(loaded->dataSets[0].records[0].when.toString(), "2026-01-01T08:00:00.000");
     CHECK(!Project::read(project.write().substr(0, 100))); // cut short

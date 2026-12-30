@@ -25,7 +25,8 @@ struct Project
     std::string created; // date and time, for putting projects in order
     std::vector<DataSet> dataSets;
 
-    // The chosen one, or the first that can be charted. Null if there is none.
+    // The chosen one, or the first mood, or the first that can be charted. Null if
+    // there is none.
     const DataSet *mainMeasure() const;
 
     // The text of a project's file, and back. Nothing if the text is damaged or
