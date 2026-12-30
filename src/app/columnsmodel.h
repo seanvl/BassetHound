@@ -30,7 +30,7 @@ public:
     };
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
-                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole };
+                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -46,6 +46,8 @@ public:
 
     const QList<Column> &columns() const { return m_columns; }
     void setColumns(const QList<Column> &columns);
+    // Takes one away. What was typed for the others stays.
+    void remove(const QString &key);
 
     // Marks every input that needs correcting. `taken` holds names already used
     // in the project. Returns true if nothing is wrong.

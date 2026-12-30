@@ -68,7 +68,7 @@ Page {
 
     Repeater {
         model: App.columns
-        ColumnCard {}
+        ColumnCard { onDeleteAsked: remove.ask(key, name) }
     }
 
     Card {
@@ -109,5 +109,22 @@ Page {
             height: 54
             onClicked: App.cancelTidy()
         }
+    }
+
+    AskDialog {
+        id: remove
+        property string key
+        property string name
+        function ask(key, name) {
+            remove.key = key
+            remove.name = name === "" ? qsTr("(no name)") : name
+            open()
+        }
+        heading: qsTr("Delete %1?").arg(name)
+        body: qsTr("This deletes its records from this project right away. It cannot be undone. The "
+                 + "file you imported is not touched. To hide it but keep the records, treat it as "
+                 + "\u201cLeave it out\u201d instead.")
+        action: qsTr("Delete data set")
+        onAgreed: App.deleteDataSet(key)
     }
 }

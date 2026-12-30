@@ -48,7 +48,7 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
 {
     return {{NameRole, "name"}, {UnitRole, "unit"}, {KindRole, "kind"}, {CombineRole, "combine"},
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
-            {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}};
+            {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"}};
 }
 
 QVariant ColumnsModel::data(const QModelIndex &index, int role) const
@@ -84,6 +84,8 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.nameError;
     case ScaleErrorRole:
         return column.scaleError;
+    case KeyRole:
+        return column.key;
     }
     return {};
 }
@@ -173,6 +175,25 @@ void ColumnsModel::setColumns(const QList<Column> &columns)
     }
     endResetModel();
     emit edited();
+}
+
+void ColumnsModel::remove(const QString &key)
+{
+    for (int row = 0; row < m_shown.size(); ++row) {
+        const int position = m_shown[row];
+        if (m_columns[position].key != key)
+            continue;
+        beginRemoveRows({}, row, row);
+        m_columns.removeAt(position);
+        m_shown.removeAt(row);
+        for (int &later : m_shown) {
+            if (later > position)
+                --later;
+        }
+        endRemoveRows();
+        emit edited();
+        return;
+    }
 }
 
 bool ColumnsModel::validate(const QStringList &taken)
