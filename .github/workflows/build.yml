@@ -16,6 +16,21 @@ env:
   QT_VERSION: "6.11.3"
 
 jobs:
+  # Standard C++ alone, checked with three different compilers.
+  engine:
+    name: Engine (${{ matrix.os }})
+    strategy:
+      fail-fast: false # so that each compiler gets its say
+      matrix:
+        os: [ubuntu-24.04, macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S src/engine -B build/engine -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/engine --config Release --parallel
+      - run: ctest --test-dir build/engine -C Release --output-on-failure
+
   # The same steps as BUILDING.md, with the Qt that Ubuntu provides. This keeps
   # the oldest Qt we support (6.4) working.
   linux:
@@ -30,13 +45,16 @@ jobs:
           sudo apt-get install -y build-essential cmake libgl1-mesa-dev \
             qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
             qml6-module-qtquick qml6-module-qtquick-window \
+            qml6-module-qtquick-controls qml6-module-qtquick-templates \
+            qml6-module-qtquick-layouts qml6-module-qtquick-dialogs \
+            qml6-module-qt-labs-folderlistmodel \
             qml6-module-qtqml qml6-module-qtqml-workerscript
       - run: make linux
       - run: make test
       - uses: actions/upload-artifact@v7
         with:
           name: picture-linux
-          path: build/linux/tests/window.png
+          path: build/linux/tests/*.png
 
   mac:
     name: Mac
@@ -51,7 +69,7 @@ jobs:
       - run: make mac QT="$QT_ROOT_DIR"
       - run: make test QT="$QT_ROOT_DIR"
       - name: Take a picture of the app
-        run: build/mac/src/app/bassethound.app/Contents/MacOS/bassethound --screenshot "$PWD/mac.png"
+        run: build/mac/src/app/bassethound.app/Contents/MacOS/bassethound --data "$RUNNER_TEMP/basset" --sample --screenshot "$PWD/mac.png"
       - uses: actions/upload-artifact@v7
         with:
           name: picture-mac
@@ -93,11 +111,20 @@ jobs:
           xcrun simctl install "iPhone 17" "$app"
           xcrun simctl launch "iPhone 17" io.github.seanvl.bassethound
           sleep 20
-          xcrun simctl io "iPhone 17" screenshot iphone.png
+          xcrun simctl io "iPhone 17" screenshot iphone-start.png
+          xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --sample
+          sleep 10
+          xcrun simctl io "iPhone 17" screenshot iphone-chart.png
           # Fails if the app has crashed since it started.
           xcrun simctl spawn "iPhone 17" launchctl list | grep io.github.seanvl.bassethound
+      - name: Check that the app fills the screen
+        run: |
+          for name in iphone-start iphone-chart; do
+            sips -s format bmp "$name.png" --out "$name.bmp"
+          done
+          python3 tools/check_edges.py iphone-start.bmp iphone-chart.bmp
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: picture-iphone
-          path: iphone.png
+          path: iphone-*.png

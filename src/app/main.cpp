@@ -2,11 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "appmodel.h"
+
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QStandardPaths>
 #include <QTimer>
 
 int main(int argc, char *argv[])
@@ -25,8 +29,32 @@ int main(int argc, char *argv[])
         QStringLiteral("Window size, such as 390x844."), QStringLiteral("size"));
     const QCommandLineOption theme(QStringLiteral("theme"),
         QStringLiteral("Use light or dark instead of the system setting."), QStringLiteral("theme"));
-    parser.addOptions({screenshot, size, theme});
+    const QCommandLineOption folder(QStringLiteral("data"),
+        QStringLiteral("Keep projects in <folder> instead of the usual place."), QStringLiteral("folder"));
+    const QCommandLineOption sample(QStringLiteral("sample"),
+        QStringLiteral("Open the made-up example."));
+    const QCommandLineOption import(QStringLiteral("import"),
+        QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
+    const QCommandLineOption accept(QStringLiteral("accept"),
+        QStringLiteral("With --import, accept what the app guessed and show the chart."));
+    parser.addOptions({screenshot, size, theme, folder, sample, import, accept});
     parser.process(app);
+
+    AppModel model(parser.isSet(folder)
+        ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    if (parser.isSet(sample))
+        model.openSample();
+    if (parser.isSet(import)) {
+        const QFileInfo file(parser.value(import));
+        const QString problem = model.createProject(file.completeBaseName());
+        if (!problem.isEmpty()) {
+            qCritical("%s", qPrintable(problem));
+            return 1;
+        }
+        model.importFile(QUrl::fromLocalFile(file.absoluteFilePath()));
+        if (parser.isSet(accept))
+            model.finishTidy();
+    }
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)}});

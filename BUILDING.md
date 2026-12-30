@@ -13,6 +13,9 @@ Ubuntu 24.04, Kubuntu 24.04 and other systems based on them:
 sudo apt install build-essential cmake libgl1-mesa-dev \
   qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
   qml6-module-qtquick qml6-module-qtquick-window \
+  qml6-module-qtquick-controls qml6-module-qtquick-templates \
+  qml6-module-qtquick-layouts qml6-module-qtquick-dialogs \
+  qml6-module-qt-labs-folderlistmodel \
   qml6-module-qtqml qml6-module-qtqml-workerscript
 ```
 
@@ -39,6 +42,22 @@ everything that was built.
 
 To use a Qt that is not the system one, add its folder:
 `make QT=~/Qt/6.11.3/gcc_64`.
+
+## Try it
+
+The files in `samples` are made up. `tools/make_samples.py` writes them.
+
+| File | What it shows |
+| --- | --- |
+| `mood-and-sleep.csv` | A year of mood, sleep, coffee and notes |
+| `mood-with-mistakes.csv` | How the app refuses a file with mistakes in it |
+| `house-log.csv` | Columns that the app has to guess at |
+| `unclear-dates.csv` | Dates that can be read two ways |
+
+The app keeps its projects in `~/.local/share/Basset Hound`. To leave them alone
+while testing, name another folder:
+`build/linux/src/app/bassethound --data /tmp/basset`. `--help` lists the other
+options.
 
 ## Mac
 
@@ -75,8 +94,15 @@ pictures of the app, listed under "Artifacts" on the run's page.
 
 - Use only Qt modules that free Qt offers under the LGPL. Qt Graphs, Qt Charts
   and Qt Data Visualization are GPL-only, so the app draws its own charts.
-- `src/core` holds data and calculations, and uses Qt Core only. `src/app` holds
-  the screens and the chart.
+- `src/engine` holds everything that is not a screen: reading and checking files,
+  the format of a project file, and all calculations. It is standard C++17 and uses
+  no Qt and no other library, so it could move to another toolkit unchanged. `make
+  engine-test` builds and tests it by itself. `src/app` holds
+  the chart and what the screens do, and `src/app/qml` holds the screens.
+- A project file keeps every value as it was written in the imported file. How a
+  value is read can change later, but the value itself never does.
+- Import errors say what is wrong, where, and how to fix it. The import log must
+  never hold values from a file.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
   possible.
 - The repository is public. Use made-up data only.

@@ -1,0 +1,46 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# Reading, checking and calculating, in standard C++ alone. Nothing here may use
+# Qt or any other library, so it builds by itself: "make engine-test".
+cmake_minimum_required(VERSION 3.21)
+project(BassetHoundEngine LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(basset_engine STATIC
+    column.cpp column.h
+    csv.cpp csv.h
+    dates.cpp dates.h
+    daylight.cpp daylight.h
+    importer.cpp importer.h
+    json.cpp json.h
+    link.cpp link.h
+    project.cpp project.h
+    series.cpp series.h
+    text.cpp text.h
+)
+target_include_directories(basset_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    # Without this, letters outside the PC's own code page turn into "?".
+    target_compile_options(basset_engine PUBLIC /utf-8)
+else()
+    target_compile_options(basset_engine PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion)
+endif()
+
+# Tests run on the computer that builds them, so phones are left out.
+include(CTest)
+if(NOT BUILD_TESTING OR IOS OR ANDROID)
+    return()
+endif()
+foreach(name import numbers)
+    add_executable(engine_${name} tests/${name}.cpp tests/check.h)
+    target_link_libraries(engine_${name} PRIVATE basset_engine)
+    add_test(NAME engine_${name} COMMAND engine_${name})
+endforeach()
+foreach(name import numbers)
+    target_compile_definitions(engine_${name} PRIVATE SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../../samples/")
+endforeach()

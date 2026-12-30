@@ -16,7 +16,7 @@ IOS_BUILD = cmake --build build/ios --config $(CONFIG) --parallel --
 APP_linux = build/linux/src/app/bassethound
 APP_mac   = build/mac/src/app/bassethound.app/Contents/MacOS/bassethound
 
-.PHONY: all linux mac ios ios-sim ios-project run test clean help
+.PHONY: all linux mac ios ios-sim ios-project run test engine-test clean help
 
 all: $(HOST)
 
@@ -24,6 +24,7 @@ help:
 	@echo "make            build for this computer ($(HOST))"
 	@echo "make run        build, then start the app"
 	@echo "make test       build, then run the tests"
+	@echo "make engine-test  build and test the part that needs no Qt"
 	@echo "make linux      build the Linux app"
 	@echo "make mac        build the Mac app (on a Mac)"
 	@echo "make ios        build for iPhone and iPad, unsigned (on a Mac)"
@@ -40,6 +41,12 @@ run: $(HOST)
 
 test: $(HOST)
 	ctest --test-dir build/$(HOST) --output-on-failure
+
+# The engine is standard C++ alone, so this works without Qt.
+engine-test:
+	cmake -S src/engine -B build/engine -DCMAKE_BUILD_TYPE=$(CONFIG)
+	cmake --build build/engine --config $(CONFIG) --parallel
+	ctest --test-dir build/engine -C $(CONFIG) --output-on-failure
 
 # Qt writes the Xcode project into build/ios, so nobody keeps it by hand.
 ios-project:

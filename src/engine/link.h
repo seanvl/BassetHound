@@ -1,0 +1,62 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "column.h"
+
+#include <optional>
+#include <vector>
+
+// Whether two data sets move together.
+namespace basset {
+
+struct Pair
+{
+    Day day; // the day in the first set
+    double first = 0;
+    double second = 0;
+};
+
+struct Matched
+{
+    std::vector<Pair> pairs; // only days where both sets have a value
+    int leftOut = 0; // days in the range where at least one of them has none
+};
+
+// Matches two sets day by day, from one day to another, both included. With a
+// shift of 1, each day in the first set is matched to the day before in the
+// second, which tests whether the first follows it.
+Matched match(const DailyValues &first, const DailyValues &second, Day from, Day to, int shift = 0);
+
+// Both are from -1 to 1. Nothing with fewer than 3 pairs, or when either side
+// never changes.
+std::optional<double> pearson(const std::vector<Pair> &pairs);
+std::optional<double> spearman(const std::vector<Pair> &pairs); // compares rank order
+
+enum class Verdict { NotEnoughData, NoClearLink, Link, StrongLink };
+
+struct Answer
+{
+    Verdict verdict = Verdict::NotEnoughData;
+    std::optional<double> correlation;
+    int days = 0; // matched days
+    int moreNeeded = 0; // days still missing, when there is not enough data
+};
+
+// Fewer than 30 matched days is never enough for an answer (rule of thumb from
+// the requirements). A link has to be at least 0.2, and larger than chance alone
+// would often give for that many days.
+Answer answer(const std::vector<Pair> &pairs, std::optional<double> correlation);
+
+// The average of the first set on the days when the second was in its lowest,
+// middle and highest third. Equal values always land in the same group.
+struct Group
+{
+    double average = 0;
+    int days = 0;
+};
+std::vector<Group> thirds(const std::vector<Pair> &pairs);
+
+}

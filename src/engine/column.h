@@ -1,0 +1,89 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "dates.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace basset {
+
+// What a column of values is.
+enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut };
+
+// How several values on one day become one.
+enum class Combine { Average, Total, First, Last, Highest, Lowest };
+
+// The choices that say how a data set is read and shown. They can change at any
+// time, because the records keep the values as they were written.
+struct Reading
+{
+    std::string name;
+    std::string unit;
+    Kind kind = Kind::Number;
+    Combine combine = Combine::Average;
+    double low = -1; // the number that means Very Unpleasant
+    double high = 1; // the number that means Very Pleasant
+    bool decimalComma = false; // 7,5 means seven and a half
+
+    bool canBeCharted() const { return kind == Kind::Mood || kind == Kind::Number; }
+
+    std::optional<double> number(std::string_view text) const;
+    // Mood from -1 to 1, from a level name or a number on the scale.
+    std::optional<double> mood(std::string_view text) const;
+    // The number for a value, or nothing if it does not fit the kind. Yes is 1
+    // and no is 0.
+    std::optional<double> value(std::string_view text) const;
+};
+
+std::optional<bool> readYesNo(std::string_view text);
+
+// The seven named levels, from -3 (Very Unpleasant) to 3 (Very Pleasant).
+std::optional<int> moodLevelFromName(std::string_view name);
+int moodLevel(double mood);
+std::string_view moodLevelName(int level);
+
+// What the values of a column look like. The first guess is made from this.
+struct ColumnFacts
+{
+    int filled = 0;
+    int numbers = 0;
+    int levels = 0; // names of moods, such as "Slightly Pleasant"
+    int yesNos = 0;
+    bool wholeNumbers = true;
+    double lowest = 0;
+    double highest = 0;
+    int distinct = 0; // stops counting at 21
+    std::vector<std::string> samples; // the first few different values
+
+    // Whether most of the values make sense as this kind.
+    bool fits(Kind kind) const;
+};
+
+ColumnFacts lookAt(const std::vector<std::string_view> &values, const Reading &reading);
+
+// Splits a name such as "Weight (kg)" into a name and a unit.
+void takeUnitFromName(Reading &reading);
+
+// Fixed rules: what the column's name and values suggest it is.
+void guess(Reading &reading, const ColumnFacts &facts);
+
+struct Record
+{
+    When when;
+    std::string text;
+};
+
+// One value for each day that has any. A day without a record is not in it, and
+// is never treated as zero.
+using DailyValues = std::map<Day, double>;
+
+DailyValues daily(const std::vector<Record> &records, const Reading &reading);
+
+}
