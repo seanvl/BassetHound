@@ -91,6 +91,8 @@ Cities::Cities(std::string_view text)
     while (!text.empty()) {
         std::string_view line = text.substr(0, text.find('\n'));
         text.remove_prefix(line.size() < text.size() ? line.size() + 1 : text.size());
+        if (!line.empty() && line.back() == '\r')
+            line.remove_suffix(1);
         if (line.empty() || line[0] == '#')
             continue;
         std::array<std::string_view, 5> parts;

@@ -160,6 +160,8 @@ static void sunTimes()
 
 static void cities()
 {
+    // Git writes Windows line ends on Windows.
+    SAME(Cities("Oslo\t\tNorway\t59.91\t10.75\r\nBergen\t\tNorway\t60.39\t5.33\r\n").size(), size_t(2));
     std::ifstream file(CITIES, std::ios::binary);
     const Cities list(std::string(std::istreambuf_iterator<char>(file), {}));
     CHECK(list.size() > 30000);
