@@ -154,7 +154,7 @@ Item {
             underlined: false
             ink: row.favorite ? Theme.up : Theme.muted
             Accessible.name: (row.favorite ? qsTr("Remove %1 from favorites") : qsTr("Add %1 to favorites")).arg(row.name)
-            onClicked: App.list.setFavorite(row.itemId, !row.favorite)
+            onClicked: App.setFavorite(row.itemId, !row.favorite)
         }
         PushButton {
             look: "link"

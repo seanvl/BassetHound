@@ -330,7 +330,26 @@ private slots:
         AppModel app(folder.path());
         QVERIFY(!app.notice().isEmpty());
         QCOMPARE(app.list()->rowCount(), 1);
-        QCOMPARE(QDir(folder.path()).entryList({QStringLiteral("library-*.json")}).size(), 1);
+
+        // The first change keeps a copy of the file, and the next ones have no need to.
+        const auto copies = [&] {
+            return QDir(folder.path()).entryInfoList({QStringLiteral("library-*.json")});
+        };
+        QCOMPARE(copies().size(), 0);
+        const QString id = app.list()->index(0).data(ProjectList::IdRole).toString();
+        QCOMPARE(app.list()->setFavorite(id, true), QString());
+        QCOMPARE(app.list()->setFavorite(id, false), QString());
+        QCOMPARE(copies().size(), 1);
+        QFile copy(copies()[0].filePath());
+        QVERIFY(copy.open(QIODevice::ReadOnly));
+        QCOMPARE(copy.readAll(), QByteArray("{\"format\": 1, \"fold"));
+
+        // Nothing is saved over a file that can't be copied. A folder is one.
+        QVERIFY(file.remove());
+        QVERIFY(QDir().mkpath(file.fileName()));
+        app.setFavorite(id, true);
+        QVERIFY(!app.problem().isEmpty());
+        QVERIFY(!app.list()->index(0).data(ProjectList::FavoriteRole).toBool());
     }
 
     void anEmptiedExampleIsFilledAgain()

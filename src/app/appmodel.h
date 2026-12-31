@@ -104,6 +104,7 @@ public:
     Q_INVOKABLE QString editProject(const QString &id, const QString &name, const QString &description);
     Q_INVOKABLE void openProject(const QString &id);
     Q_INVOKABLE void deleteProject(const QString &id);
+    Q_INVOKABLE void setFavorite(const QString &id, bool favorite);
     // What is in the folder moves up. No project is deleted.
     Q_INVOKABLE void deleteFolder(const QString &id);
     Q_INVOKABLE void openSample();
@@ -157,6 +158,7 @@ private:
     bool isData(size_t column) const;
     void reject(const QString &fileName, const QString &title, const QString &fix);
     void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
+    void reportNotSaved(const QString &error); // nothing to report if it is empty
     // Swaps in a changed project if it can be saved.
     bool keep(const basset::Project &project);
 

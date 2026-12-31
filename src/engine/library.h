@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "json.h"
+
 #include <map>
 #include <optional>
 #include <string>
@@ -18,6 +20,7 @@ struct Folder
     std::string name;
     std::string parent; // the id of the folder it is in, or nothing at the top
     bool open = true; // whether the list shows what is in it
+    Json others = {}; // what a newer app saved about it
 };
 
 // How the list of projects is arranged. It is kept apart from the projects, so
@@ -30,11 +33,13 @@ struct Library
         std::string folder; // nothing at the top
         std::string opened; // date and time, or nothing if not known
         bool favorite = false;
+        Json others = {}; // what a newer app saved about it
     };
 
     std::vector<Folder> folders;
     std::map<std::string, Entry> projects; // by id. One that is missing is at the top.
     std::string sort;
+    Json others = {}; // what else a newer app saved
 
     const Folder *find(const std::string &id) const;
     Folder *find(const std::string &id);
@@ -44,7 +49,8 @@ struct Library
     void removeFolder(const std::string &id);
 
     // The text of the library's file, and back. Nothing if the text is damaged or
-    // comes from a newer app that this one could misread.
+    // comes from a newer app that this one could misread. What this app does not
+    // know but can leave alone is kept, and written back as it was.
     std::string write() const;
     static std::optional<Library> read(std::string_view text);
 };

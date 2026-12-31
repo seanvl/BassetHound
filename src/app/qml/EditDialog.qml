@@ -48,7 +48,7 @@ Sheet {
         problem.text = App.list.moveProject(itemId, where)
         if (problem.text !== "")
             return
-        App.list.setFavorite(itemId, favorite.on)
+        App.setFavorite(itemId, favorite.on)
         close()
     }
 

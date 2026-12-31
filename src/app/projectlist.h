@@ -38,7 +38,7 @@ public:
     enum Filter { AnyTime, Week, Month, Year, Older };
 
     // Both have to outlive the list.
-    ProjectList(const ProjectStore &store, const QList<basset::Project> &projects,
+    ProjectList(ProjectStore &store, const QList<basset::Project> &projects,
                 QObject *parent = nullptr);
     // Reads how the projects are arranged. Returns what the user has to know, if
     // anything.
@@ -74,15 +74,15 @@ public:
     Q_INVOKABLE QString editFolder(const QString &id, const QString &name, const QString &in);
     QString deleteFolder(const QString &id);
     Q_INVOKABLE QString moveProject(const QString &id, const QString &to);
-    Q_INVOKABLE void setFavorite(const QString &project, bool favorite);
+    QString setFavorite(const QString &project, bool favorite);
     // Everywhere that a project or folder can go: id, path, and whether it is
     // there now. Leave out the id for something new.
     Q_INVOKABLE QVariantList places(const QString &id = {}) const;
 
     // Notes that a project was opened just now.
     void opened(const QString &project);
-    // Puts a new project in a folder, and shows it there.
-    void place(const QString &project, const QString &folder);
+    // Puts a new project in a folder, and shows it there. Returns what went wrong.
+    QString place(const QString &project, const QString &folder);
     void forget(const QString &project);
 
 signals:
@@ -115,7 +115,7 @@ private:
     QString folderNameProblem(const QString &name, const std::string &in, const std::string &self) const;
     QString keep(const basset::Library &library);
 
-    const ProjectStore &m_store;
+    ProjectStore &m_store;
     const QList<basset::Project> &m_projects;
     basset::Library m_library;
     QList<Row> m_rows;
