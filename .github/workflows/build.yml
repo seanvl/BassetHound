@@ -121,16 +121,24 @@ jobs:
           xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --sample
           sleep 10
           xcrun simctl io "iPhone 17" screenshot iphone-chart.png
-          # Apple's own question about Health should be on top of the app.
-          xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --health
-          sleep 20
-          xcrun simctl io "iPhone 17" screenshot iphone-health.png
           # Fails if the app has crashed since it started.
           xcrun simctl spawn "iPhone 17" launchctl list | grep io.github.seanvl.bassethound
+      # The first use of Health on a new simulator can take a while.
       - name: Check that Apple asks whether the app may read Health
         run: |
-          swift tools/read_text.swift iphone-health.png | tee health.txt
-          grep -iE "state of mind|turn on all" health.txt
+          swiftc -O tools/read_text.swift -o build/read_text
+          xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --health
+          for try in $(seq 12); do
+            sleep 10
+            xcrun simctl io "iPhone 17" screenshot iphone-health.png
+            build/read_text iphone-health.png > health.txt
+            if grep -iE "state of mind|turn on all" health.txt; then exit 0; fi
+          done
+          cat health.txt
+          codesign -d --entitlements - "$(find build/ios -name bassethound.app -path '*iphonesimulator*' | head -1)"
+          xcrun simctl spawn "iPhone 17" log show --last 4m --style compact --predicate \
+            'process == "bassethound" OR process CONTAINS "Health" OR process == "healthd"' | grep -iE "bassethound|authoriz|entitle|present|error" | tail -80
+          exit 1
       - name: Check that the app fills the screen
         run: |
           for name in iphone-start iphone-chart; do
