@@ -29,4 +29,13 @@ std::optional<Detail> detailOf(const DataSet &set);
 bool canChangeTo(const DataSet &set, Detail detail);
 void changeTo(DataSet &set, Detail detail);
 
+// Some people log other things as a medication, because a health app has no place for them.
+// From then on each dose that was taken counts as one, and a skipped one as none.
+void countDoses(DataSet &set);
+// Whether that was done, and can be undone.
+bool cameAsMedication(const DataSet &set);
+void makeMedication(DataSet &set);
+// Adds what was logged by hand somewhere else.
+void addLogged(DataSet &set, const DataSet &logged);
+
 }

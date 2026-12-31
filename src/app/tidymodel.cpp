@@ -5,6 +5,7 @@
 #include "tidymodel.h"
 
 #include "convert.h"
+#include "entries.h"
 #include "importfile.h"
 #include "importtext.h"
 #include "medication.h"
@@ -115,6 +116,23 @@ bool TidyModel::take(const QString &name, ImportDraft draft, const FileError &er
     return true;
 }
 
+ColumnsModel::Column TidyModel::columnFor(const DataSet &set)
+{
+    std::vector<std::string_view> values;
+    values.reserve(set.records.size());
+    for (const Record &record : set.records)
+        values.push_back(record.text);
+    ColumnsModel::Column column{toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true};
+    column.doses = dosesIn(set.records, column);
+    column.wasMedication = cameAsMedication(set);
+    return column;
+}
+
+void TidyModel::showAgain(const DataSet &set)
+{
+    m_columns.replace(columnFor(set));
+}
+
 void TidyModel::showSaved()
 {
     const Project *project = m_project();
@@ -122,15 +140,8 @@ void TidyModel::showSaved()
         return;
     m_draft.reset();
     QList<ColumnsModel::Column> columns;
-    for (const DataSet &set : project->dataSets) {
-        std::vector<std::string_view> values;
-        values.reserve(set.records.size());
-        for (const Record &record : set.records)
-            values.push_back(record.text);
-        ColumnsModel::Column column{toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true};
-        column.doses = dosesIn(set.records, column);
-        columns.append(column);
-    }
+    for (const DataSet &set : project->dataSets)
+        columns.append(columnFor(set));
     m_mainKey = toQt(project->mainSet);
     m_goal.clear();
     m_columns.setColumns(columns);

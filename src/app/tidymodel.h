@@ -94,6 +94,8 @@ public:
     bool read(const basset::HealthRecords &records, const QString &error);
     // Shows how the project's own data is read.
     void showSaved();
+    // Shows one of them anew, after it was changed. What was typed for the others stays.
+    void showAgain(const basset::DataSet &set);
     // Shows the app's guesses for the file, without anything that the user changed.
     void showDraft();
     // The project with what is on the screen in it, for saving. Nothing if something
@@ -119,6 +121,7 @@ private:
     void putMatches(QList<ColumnsModel::Column> &columns) const;
     // The name of a column of the draft and what its first rows hold.
     QVariantMap preview(size_t column) const;
+    static ColumnsModel::Column columnFor(const basset::DataSet &set);
     // What there is to know about the doses in a column, if it can be a medication.
     static QVariantMap dosesIn(const std::vector<basset::Record> &records, const ColumnsModel::Column &column);
     // What the health app gave for a column of the draft, in plain words.

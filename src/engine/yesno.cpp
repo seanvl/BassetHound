@@ -52,6 +52,7 @@ YesRule settled(const Reading &reading, const std::vector<Record> &records)
     } else if (reading.kind == Kind::Number && !rule.from) {
         // The upper half of a scale, whatever was picked so far.
         rule.from = reading.entry == Entry::Scale ? std::floor((reading.low + reading.high) / 2) + 1
+            : reading.entry == Entry::Count       ? 1 // it happened
                                                   : suggestedFrom(daily(records, reading));
     } else if (reading.kind == Kind::Category && rule.words.empty()) {
         std::vector<std::string> words;

@@ -13,6 +13,7 @@ Sheet {
     property var entry: ({})
     property var errors: ({})
     property bool sure: false
+    readonly property bool isSpan: entry.way === "span" // the second date is its last day
 
     function openFor(place) {
         dialog.place = place
@@ -41,7 +42,7 @@ Sheet {
     }
     EntryInput {
         id: value
-        visible: !dialog.sure
+        visible: !dialog.sure && !dialog.isSpan
         width: parent.width
         typedOnly: true
         shows: true
@@ -61,14 +62,14 @@ Sheet {
         Field {
             id: date
             width: (parent.width - 12) / 2
-            label: qsTr("Date")
+            label: dialog.isSpan ? qsTr("From") : qsTr("Date")
             error: dialog.errors.date ?? ""
         }
         Field {
             id: time
             width: (parent.width - 12) / 2
-            label: qsTr("Time")
-            placeholder: qsTr("The whole day")
+            label: dialog.isSpan ? qsTr("To") : qsTr("Time")
+            placeholder: dialog.isSpan ? qsTr("Still going") : qsTr("The whole day")
             error: dialog.errors.time ?? ""
         }
     }

@@ -4,6 +4,9 @@
 
 #include "entries.h"
 
+#include "medication.h"
+#include "spans.h"
+
 #include "text.h"
 
 #include <algorithm>
@@ -56,6 +59,8 @@ static bool canPick(const Reading &reading)
 std::optional<Detail> detailOf(const DataSet &set)
 {
     const Reading &reading = set.reading;
+    if (holdsSpans(set))
+        return std::nullopt;
     if (reading.kind == Kind::YesNo)
         return Detail::YesNo;
     if (reading.canBeCharted() && reading.entry == Entry::YesNo && set.source.empty())
@@ -111,6 +116,39 @@ void changeTo(DataSet &set, Detail detail)
         reading.high = 10;
     }
     reading.entry = detail == Detail::Scale ? Entry::Scale : Entry::Levels;
+}
+
+void countDoses(DataSet &set)
+{
+    set.reading.kind = Kind::Number;
+    set.reading.entry = Entry::Count;
+    set.reading.combine = Combine::Total;
+    set.reading.unit.clear();
+    set.reading.asYesNo = false;
+}
+
+bool cameAsMedication(const DataSet &set)
+{
+    return set.reading.kind == Kind::Number && set.reading.entry == Entry::Count
+        && std::any_of(set.records.begin(), set.records.end(),
+                       [](const Record &record) { return !record.here && isClearlyDose(record.text); });
+}
+
+void makeMedication(DataSet &set)
+{
+    set.reading.kind = Kind::Medication;
+    set.reading.entry = Entry::Plain;
+    set.reading.asYesNo = false;
+    set.reading.yes = {};
+}
+
+void addLogged(DataSet &set, const DataSet &logged)
+{
+    for (Record record : logged.records) {
+        record.here = true;
+        addEntry(set, std::move(record));
+    }
+    set.replaced.insert(set.replaced.end(), logged.replaced.begin(), logged.replaced.end());
 }
 
 }

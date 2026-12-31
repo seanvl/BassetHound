@@ -184,6 +184,13 @@ public:
     // Deletes a saved data set at once, without saving what else was changed on the
     // screen for editing data.
     Q_INVOKABLE void deleteDataSet(const QString &id);
+    // What is logged by hand under that name, if it can be joined with the data set `id`: text.
+    Q_INVOKABLE QVariantMap sameName(const QString &id, const QString &name) const;
+    // Counts the doses of what is no medication, under a name of its own. `together` is 1 to
+    // join it with what sameName() found, 0 to keep that apart, and -1 without an answer.
+    // Saves at once. Returns what is wrong, or nothing.
+    Q_INVOKABLE QString countDoses(const QString &id, const QString &name, int together);
+    Q_INVOKABLE void makeMedication(const QString &id);
     Q_INVOKABLE void cancelTidy();
     // Saves what is on the tidy-up screen. Returns false if something there or
     // in the file has to be corrected first. After an import that brought something new,

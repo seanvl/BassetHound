@@ -138,6 +138,7 @@ Page {
         ColumnCard {
             onDeleteAsked: remove.ask(key, name)
             onEntriesAsked: App.showEntries(key)
+            onCountAsked: count.openFor(key, name)
         }
     }
 
@@ -163,6 +164,7 @@ Page {
         }
     }
 
+    CountDialog { id: count }
     AskDialog {
         id: remove
         property string key

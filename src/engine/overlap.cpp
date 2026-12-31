@@ -4,6 +4,7 @@
 
 #include "overlap.h"
 
+#include "medication.h"
 #include "text.h"
 
 #include <algorithm>
@@ -19,6 +20,8 @@ constexpr int EnoughTurns = 5;
 // A value in a form that is equal for equal values: 7 and 7.0, or yes and Y.
 std::string comparable(const std::string &text, Kind kind, const Reading &reading)
 {
+    if (kind == Kind::Number && isClearlyDose(text))
+        return text; // counted, but not every dose is the same
     if (kind == Kind::Mood || kind == Kind::Number) {
         if (const auto number = reading.number(text))
             return plain(*number, 17);
@@ -109,6 +112,8 @@ bool fits(const Reading &target, const std::vector<Record> &records, const Readi
     if (!target.canBeCharted() && target.kind != Kind::YesNo)
         return true;
     return std::all_of(records.begin(), records.end(), [&](const Record &record) {
+        if (target.entry == Entry::Count && isClearlyDose(record.text))
+            return true;
         // With another decimal mark, the same text could mean another number.
         // A 1 in the file may mean yes, and the lowest number to the data set.
         if (target.kind == Kind::YesNo && reading.kind == Kind::YesNo)

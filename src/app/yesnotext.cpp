@@ -16,12 +16,15 @@ YesNoText::YesNoText(const ChartLayer &layer, const Reading *reading, const YesR
 {
     if (!reading)
         return;
+    m_isSpan = reading->entry == Entry::Span;
     if (reading->isAboutMood())
         m_way = Way::Mood;
     else if (reading->kind == Kind::YesNo)
         m_way = Way::YesNo;
     else if (reading->kind == Kind::Category)
         m_way = Way::Words;
+    else if (reading->entry == Entry::Count && rule.from == 1 && !rule.below)
+        m_way = Way::YesNo; // it happened or not
 }
 
 QString YesNoText::inSentence(const QString &text)
@@ -62,6 +65,8 @@ QString YesNoText::noAnswer(const Reading &reading)
 
 QString YesNoText::rule() const
 {
+    if (m_isSpan)
+        return tr("Dates you logged");
     if (m_layer.form == ChartLayer::Form::YesNo)
         return tr("Logged as yes or no");
     if (m_way == Way::Mood) {

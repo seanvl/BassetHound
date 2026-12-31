@@ -4,6 +4,9 @@
 
 #include "appmodel.h"
 
+#include "entries.h"
+#include "spans.h"
+
 #include "answertext.h"
 #include "convert.h"
 #include "importfile.h"
@@ -747,6 +750,109 @@ void AppModel::deleteDataSet(const QString &id)
     m_tidy.columns()->remove(id);
     if (!hasData())
         setPage(QStringLiteral("import"));
+}
+
+static const DataSet *loggedAs(const Project *project, const QString &id, const QString &name)
+{
+    for (const DataSet &set : project ? project->dataSets : std::vector<DataSet>()) {
+        if (toQt(set.id) != id && toQt(set.reading.name).compare(name.simplified(), Qt::CaseInsensitive) == 0)
+            return project->find(set.id);
+    }
+    return nullptr;
+}
+
+static bool canBeCounted(const DataSet &set)
+{
+    return set.source.empty() && !holdsSpans(set) && !set.reading.isAboutMood()
+        && (set.reading.kind == Kind::YesNo || (set.reading.kind == Kind::Number && set.reading.entry == Entry::Count));
+}
+
+QVariantMap AppModel::sameName(const QString &id, const QString &name) const
+{
+    const DataSet *set = current() ? current()->find(id.toStdString()) : nullptr;
+    const DataSet *logged = loggedAs(current(), id, name);
+    if (!set || !logged || !canBeCounted(*logged))
+        return {};
+    return {{QStringLiteral("text"), tr("You also log %1 here: %2 from %3, and %4 logged here. Put them together?")
+                                         .arg(toQt(logged->reading.name), QLocale().toString(qulonglong(set->records.size())),
+                                              toQt(set->source), QLocale().toString(qulonglong(logged->records.size())))}};
+}
+
+QString AppModel::countDoses(const QString &id, const QString &name, int together)
+{
+    const QString wanted = name.simplified();
+    if (wanted.isEmpty())
+        return tr("Type a name.");
+    if (!current() || m_tidy.isImporting())
+        return {};
+    const DataSet *logged = loggedAs(current(), id, wanted);
+    if (logged && !canBeCounted(*logged))
+        return tr("Something else is called %1. Type a different name.").arg(toQt(logged->reading.name));
+    if (logged && together < 0)
+        return tr("Choose whether to put them together.");
+    if (logged && together == 0)
+        return tr("Type a different name, so that you can tell them apart.");
+    Project project = *current();
+    const auto set = std::find_if(project.dataSets.begin(), project.dataSets.end(),
+                                  [&](const DataSet &other) { return toQt(other.id) == id; });
+    if (set == project.dataSets.end() || set->reading.kind != Kind::Medication)
+        return {};
+    basset::countDoses(*set);
+    set->reading.name = wanted.toStdString();
+    const std::string kept = set->id;
+    const std::string joined = logged ? logged->id : std::string();
+    const bool wasOneTap = logged && m_log.isOneTap(*logged);
+    if (logged) {
+        addLogged(*set, *logged);
+        auto &layers = project.layers;
+        const bool isOn = project.shows(kept) || project.shows(joined);
+        const auto place = std::find_if(layers.begin(), layers.end(), [&](const ChartItem &item) {
+            return item == ChartItem(kept) || item == ChartItem(joined);
+        });
+        const auto at = place - layers.begin();
+        layers.erase(std::remove_if(place, layers.end(), [&](const ChartItem &item) {
+            return item == ChartItem(kept) || item == ChartItem(joined);
+        }), layers.end());
+        if (project.mainSet == joined)
+            project.mainSet = kept;
+        else if (isOn)
+            layers.insert(layers.begin() + at, ChartItem(kept));
+        project.dataSets.erase(std::find_if(project.dataSets.begin(), project.dataSets.end(),
+                                            [&](const DataSet &other) { return other.id == joined; }));
+    }
+    if (!keep(project))
+        return tr("This was not saved, and nothing has changed.");
+    if (!joined.empty()) {
+        // What was one tap away still is.
+        Library library = m_list.library();
+        if (library.oneTap) {
+            std::replace(library.oneTap->begin(), library.oneTap->end(), joined, kept);
+            reportNotSaved(m_list.setLibrary(library));
+        } else if (wasOneTap) {
+            m_log.setOneTap(toQt(kept), true);
+        }
+        m_tidy.columns()->remove(toQt(joined));
+    }
+    m_tidy.showAgain(*current()->find(kept));
+    return {};
+}
+
+void AppModel::makeMedication(const QString &id)
+{
+    if (!current() || m_tidy.isImporting())
+        return;
+    Project project = *current();
+    for (DataSet &set : project.dataSets) {
+        if (toQt(set.id) != id || !cameAsMedication(set))
+            continue;
+        basset::makeMedication(set);
+        if (project.mainSet == set.id)
+            project.mainSet.clear();
+        const DataSet changed = set;
+        if (keep(project))
+            m_tidy.showAgain(changed);
+        return;
+    }
 }
 
 void AppModel::adjustColumns()

@@ -92,7 +92,7 @@ Page {
                      + "which medications the app may read.")
         }
         PushButton {
-            look: health.known ? "" : "main"
+            look: health.known ? "plain" : "main"
             visible: health.choosing
             enabled: !App.healthLoading && (mood.checked || sleep.checked || steps.checked || medications.checked)
             text: App.healthLoading ? qsTr("Reading") : qsTr("Read from Apple Health")
@@ -130,7 +130,7 @@ Page {
                      + "spreadsheets and apps can save one.")
         }
         PushButton {
-            look: App.log.sources.length > 0 ? "" : "main"
+            look: App.log.sources.length > 0 ? "plain" : "main"
             text: qsTr("Choose a file")
             onClicked: files.open()
         }

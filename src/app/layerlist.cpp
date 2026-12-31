@@ -4,6 +4,8 @@
 
 #include "layerlist.h"
 
+#include "spans.h"
+
 #include "chartlayer.h"
 #include "convert.h"
 #include "layertext.h"
@@ -186,6 +188,10 @@ QString LayerList::hint(const ChartItem &item) const
     if (const auto *layer = std::get_if<Layer>(&item))
         return LayerText::hint(*layer);
     const DataSet &set = *m_project()->find(std::get<std::string>(item));
+    if (holdsSpans(set))
+        return tr("Spans of dates");
+    if (set.reading.kind == Kind::Number && set.reading.entry == Entry::Count && !set.reading.asYesNo)
+        return tr("Counted each day");
     switch (layerReading(set).kind) {
     case Kind::Mood:
         return tr("Mood");

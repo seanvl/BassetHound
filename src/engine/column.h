@@ -24,8 +24,8 @@ enum class Combine { Average, Total, First, Last, Highest, Lowest };
 
 // How a value is logged by hand, where the kind alone does not say: with the seven
 // named levels of mood, by picking a number from the lowest to the highest, with a yes or
-// no, or by counting one at a time.
-enum class Entry { Plain, Levels, Scale, YesNo, Count };
+// no, by counting one at a time, or as spans of dates (see spans.h).
+enum class Entry { Plain, Levels, Scale, YesNo, Count, Span };
 
 // What counts as yes when something is reduced to yes or no for each day. It never
 // changes a value. What is not set here, the app suggests.
@@ -90,7 +90,7 @@ struct Reading
     bool canBeCharted() const { return kind == Kind::Mood || kind == Kind::Number; }
     // Whether the chart can open on it. The one with the lowest rank comes first when
     // the user did not choose.
-    bool canBeMain() const { return canBeCharted() || kind == Kind::YesNo; }
+    bool canBeMain() const { return canBeCharted() || (kind == Kind::YesNo && entry != Entry::Span); }
     int mainRank() const { return kind == Kind::Mood ? 0 : kind == Kind::Number ? 1 : 2; }
     // Whether it is about mood, also while that is only a yes or no.
     bool isAboutMood() const { return kind == Kind::Mood || (kind == Kind::YesNo && detail == Kind::Mood); }
@@ -100,6 +100,7 @@ struct Reading
     // The same as a yes or no. For daily figures with a cutoff, use yesDays() instead.
     Reading asAnswers() const;
 
+    // Where things are counted, a dose that was taken is one, and a skipped one is none.
     std::optional<double> number(std::string_view text) const;
     // Mood from -1 to 1, from a level name or a number on the scale.
     std::optional<double> mood(std::string_view text) const;

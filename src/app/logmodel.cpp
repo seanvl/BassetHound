@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "medication.h"
+#include "spans.h"
 #include "importfile.h"
 #include "text.h"
 #include "yesno.h"
@@ -59,6 +60,8 @@ QString wayOf(const DataSet &set)
     }
     if (reading.kind == Kind::Number && reading.entry == Entry::Count)
         return QStringLiteral("count");
+    if (holdsSpans(set))
+        return QStringLiteral("span");
     return reading.kind == Kind::Category || reading.kind == Kind::Medication ? QStringLiteral("words")
         : reading.kind == Kind::Note      ? QStringLiteral("note") : QStringLiteral("number");
 }
@@ -389,6 +392,7 @@ void LogModel::setShowing(const QString &showing)
     m_error.clear();
     m_newNameError.clear();
     m_newValueError.clear();
+    m_spanErrors.clear();
     useNow();
     emit showingChanged();
     emit changed();
@@ -414,10 +418,16 @@ QVariantList LogModel::things() const
         QString last;
         if (!set->records.empty()) {
             const Record &record = set->records.back();
-            last = tr("Last: %1, %2").arg(shown(reading, shortened(simplified(record.text), 60)), shown(record.when));
+            last = holdsSpans(*set) ? tr("Last: %1").arg(shownSpan(record))
+                                    : tr("Last: %1, %2").arg(shown(reading, shortened(simplified(record.text), 60)), shown(record.when));
         }
-        const auto counted = std::count_if(set->records.begin(), set->records.end(),
-                                           [&](const Record &record) { return record.when.day == today; });
+        double counted = 0; // a skipped dose is none
+        for (const Record &record : set->records) {
+            if (reading.entry == Entry::Count && record.when.day == today)
+                counted += reading.value(record.text).value_or(0);
+        }
+        const auto open = std::find_if(set->records.begin(), set->records.end(),
+                                       [](const Record &record) { return record.text == StillGoing; });
         const bool isSaved = m_saved && m_saved->key == key;
         list.append(QVariantMap{
             {QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
@@ -430,6 +440,7 @@ QVariantList LogModel::things() const
             {QStringLiteral("source"), toQt(set->source)},
             {QStringLiteral("warns"), !set->source.empty() && std::find(quiet.begin(), quiet.end(), set->source) == quiet.end()},
             {QStringLiteral("oneTap"), isOneTap(*set)},
+            {QStringLiteral("openSince"), holdsSpans(*set) && open != set->records.end() ? fullDate({open->when.day}) : QString()},
             {QStringLiteral("today"), counted == 0 ? tr("Not yet today") : counted == 1 ? tr("Once today")
                                                                                        : tr("%1 times today").arg(counted)}});
     }
@@ -677,12 +688,7 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
     if (!before)
         return false;
     const QString wanted = name.simplified();
-    if (wanted.isEmpty())
-        m_newNameError = tr("Type a name, such as Mood or Coffee.");
-    for (const DataSet &set : before->dataSets) {
-        if (toQt(set.reading.name).compare(wanted, Qt::CaseInsensitive) == 0)
-            m_newNameError = tr("This project already has something called %1. Type a different name.").arg(toQt(set.reading.name));
-    }
+    m_newNameError = nameError(wanted);
 
     DataSet set;
     set.id = newId();
@@ -715,13 +721,30 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
     }
 
     const Record record{m_when.value_or(now()), *text};
+    return start(std::move(set), record,
+                 tr("Saved: %1, %2.").arg(shown(set.reading, shortened(simplified(record.text), 60)), shown(record.when)));
+}
+
+QString LogModel::nameError(const QString &name) const
+{
+    if (name.isEmpty())
+        return tr("Type a name, such as Mood or Coffee.");
+    for (const DataSet &set : m_project()->dataSets) {
+        if (toQt(set.reading.name).compare(name, Qt::CaseInsensitive) == 0)
+            return tr("This project already has something called %1. Type a different name.").arg(toQt(set.reading.name));
+    }
+    return {};
+}
+
+bool LogModel::start(DataSet set, const Record &record, const QString &text)
+{
     addEntry(set, record);
-    Project project = *before;
+    Project project = *m_project();
     const bool isMain = !project.mainMeasure() && set.reading.canBeMain();
     if (isMain)
         project.mainSet = set.id; // what was started first stays the main measure
-    const Saved saved{toQt(set.id), tr("Saved: %1, %2.").arg(shown(set.reading, shortened(simplified(record.text), 60)), shown(record.when)),
-                      record, {}, {}, true, true};
+    const Saved saved{toQt(set.id), text, record, {}, {}, true, true};
+    const QString way = wayOf(set);
     project.dataSets.push_back(std::move(set));
     // On the chart at once, as long as it also fits on a phone's.
     constexpr size_t FewLayers = 3;
@@ -732,14 +755,84 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
     if (done) {
         m_saved = saved;
         // Something that takes one tap goes to the top, while there is room.
-        const DataSet *made = find(saved.key);
         const auto taps = sets();
-        if (made && (way == QStringLiteral("yesno") || way == QStringLiteral("count")) && m_library().oneTap
+        if ((way == QStringLiteral("yesno") || way == QStringLiteral("count")) && m_library().oneTap
             && size_t(std::count_if(taps.begin(), taps.end(), [this](const DataSet *other) { return isOneTap(*other); })) < FewTaps)
             setOneTap(saved.key, true);
     }
     emit changed();
     emit whenChanged();
+    return done;
+}
+
+QString LogModel::shownSpan(const Record &record)
+{
+    const auto last = spanEnd(record, record.when.day);
+    const QString first = fullDate({record.when.day});
+    return record.text == StillGoing ? tr("%1, still going").arg(first)
+        : !last ? toQt(record.text) : *last == record.when.day ? first : tr("%1 to %2").arg(first, fullDate({*last}));
+}
+
+bool LogModel::logSpan(const QString &key, const QString &name, const QString &first, const QString &last)
+{
+    m_newNameError.clear();
+    m_spanErrors.clear();
+    m_saved.reset();
+    const DataSet *set = find(key);
+    if (!m_project() || (set && !holdsSpans(*set)))
+        return false;
+    const auto &records = set ? set->records : std::vector<Record>();
+    const auto open = std::find_if(records.begin(), records.end(), [](const Record &record) { return record.text == StillGoing; });
+    const QString wanted = name.simplified();
+    if (!set)
+        m_newNameError = nameError(wanted);
+    QString firstError;
+    QString lastError;
+    QString noTime;
+    const auto from = open != records.end() ? std::optional(open->when) : readWhen(first, {}, firstError, noTime);
+    const auto to = last.isEmpty() ? std::nullopt : readWhen(last, {}, lastError, noTime);
+    if (from && to && to->day < from->day)
+        lastError = tr("This is before the first day.");
+    if (!firstError.isEmpty())
+        m_spanErrors[QStringLiteral("first")] = firstError;
+    if (!lastError.isEmpty())
+        m_spanErrors[QStringLiteral("last")] = lastError;
+    if (!m_newNameError.isEmpty() || !m_spanErrors.isEmpty()) {
+        emit changed();
+        return false;
+    }
+    const Record record{{from->day}, spanText(to ? std::optional(to->day) : std::nullopt)};
+    const QString text = tr("Saved: %1.").arg(shownSpan(record));
+    if (!set) {
+        DataSet made;
+        made.id = newId();
+        made.reading.name = wanted.toStdString();
+        made.reading.kind = Kind::YesNo;
+        made.reading.entry = Entry::Span;
+        made.reading.combine = Combine::Last;
+        return start(std::move(made), record, text);
+    }
+    Project project = *m_project();
+    DataSet &changed = *std::find_if(project.dataSets.begin(), project.dataSets.end(),
+                                     [&](const DataSet &other) { return other.id == set->id; });
+    Saved saved{key, text, record};
+    saved.canUndo = true;
+    if (open != records.end()) {
+        saved.before.push_back(*open);
+        correctEntry(changed, size_t(open - records.begin()), record);
+    } else if (std::any_of(records.begin(), records.end(), [&](const Record &other) {
+                   return other.when == record.when && other.text == record.text;
+               })) {
+        m_saved = Saved{key, tr("You already logged %1.").arg(shownSpan(record)), record};
+        emit this->changed();
+        return true;
+    } else {
+        addEntry(changed, record);
+    }
+    const bool done = m_save(project);
+    if (done)
+        m_saved = saved;
+    emit this->changed();
     return done;
 }
 
@@ -782,6 +875,13 @@ QVariantList LogModel::entries() const
         return list;
     for (size_t place = set->records.size(); place-- > 0 && list.size() < m_most;) {
         const Record &record = set->records[place];
+        if (holdsSpans(*set)) {
+            const int days = spanEnd(record, now().day).value_or(record.when.day).number() - record.when.day.number() + 1;
+            list.append(QVariantMap{{QStringLiteral("place"), int(place)}, {QStringLiteral("when"), shownSpan(record)},
+                                    {QStringLiteral("value"), days == 1 ? tr("1 day") : tr("%1 days").arg(days)},
+                                    {QStringLiteral("from"), QString()}});
+            continue;
+        }
         list.append(QVariantMap{{QStringLiteral("place"), int(place)}, {QStringLiteral("when"), shown(record.when)},
                                 {QStringLiteral("value"), shown(set->reading, shortened(simplified(record.text), 80))},
                                 {QStringLiteral("from"), set->source.empty() ? QString()
@@ -810,6 +910,12 @@ QVariantMap LogModel::entry(int place) const
     if (!set || place < 0 || size_t(place) >= set->records.size())
         return {};
     const Record &record = set->records[size_t(place)];
+    if (holdsSpans(*set)) {
+        const auto last = spanEnd(record, record.when.day);
+        return {{QStringLiteral("way"), QStringLiteral("span")}, {QStringLiteral("date"), dateText(record.when.day)},
+                {QStringLiteral("time"), last && record.text != StillGoing ? dateText(*last) : QString()},
+                {QStringLiteral("value"), QString()}, {QStringLiteral("shown"), shownSpan(record)}};
+    }
     const auto word = set->reading.kind == Kind::YesNo ? readYesNo(record.text) : readYesNoWord(record.text);
     const auto detail = detailOf(*set);
     const bool isAnswer = word && detail;
@@ -845,13 +951,33 @@ QVariantMap LogModel::correct(int place, const QString &date, const QString &tim
     QString dateError;
     QString timeError;
     QString valueError;
-    const auto when = sameWhen ? std::optional(old.when) : readWhen(date, time, dateError, timeError);
+    auto when = sameWhen ? std::optional(old.when) : std::nullopt;
+    if (!sameWhen && holdsSpans(*set)) {
+        // The second date is the last day, or empty while it is still going.
+        QString noTime;
+        when = readWhen(date, {}, dateError, noTime);
+        const auto last = time.trimmed().isEmpty() ? std::nullopt : readWhen(time, {}, timeError, noTime);
+        if (when && last && last->day < when->day)
+            timeError = tr("This is before the first day.");
+        return saveCorrected(place, when, spanText(last ? std::optional(last->day) : std::nullopt), dateError, timeError, {});
+    }
+    if (!sameWhen)
+        when = readWhen(date, time, dateError, timeError);
     const auto text = sameValue ? std::optional(old.text) : textFor(*set, value, valueError);
     if (when && !sameWhen && set->reading.kind != Kind::Note && !canAddUp(set->reading)) {
         const auto there = entriesAt(*set, *when);
         if (std::any_of(there.begin(), there.end(), [&](size_t other) { return other != size_t(place); }))
             timeError = tr("There is another entry at that time. Correct or delete that one instead.");
     }
+    return saveCorrected(place, when, text, dateError, timeError, valueError);
+}
+
+QVariantMap LogModel::saveCorrected(int place, const std::optional<When> &when, const std::optional<std::string> &text,
+                                    const QString &dateError, const QString &timeError, const QString &valueError)
+{
+    const DataSet *set = find(m_listed);
+    const Record old = set->records[size_t(place)];
+    const bool isSourced = !set->source.empty();
     QVariantMap errors;
     for (const auto &[name, error] : {std::pair("date", dateError), std::pair("time", timeError), std::pair("value", valueError)}) {
         if (!error.isEmpty())
@@ -862,7 +988,7 @@ QVariantMap LogModel::correct(int place, const QString &date, const QString &tim
     Project project = *m_project();
     for (DataSet &changed : project.dataSets) {
         if (toQt(changed.id) == m_listed)
-            correctEntry(changed, size_t(place), {*when, *text, old.here || !set->source.empty()});
+            correctEntry(changed, size_t(place), {*when, *text, old.here || isSourced});
     }
     m_saved.reset();
     if (!m_save(project))

@@ -4,6 +4,7 @@
 
 // Logging by hand, and correcting what was logged.
 
+#include "convert.h"
 #include "helpers.h"
 
 #include <QTest>
@@ -174,6 +175,106 @@ private slots:
         again.openProject(of(again.projects()[0].toMap(), "id").toString());
         QVERIFY(!of(thing(again, QStringLiteral("Stretching")), "oneTap").toBool());
         QCOMPARE(of(thing(again, QStringLiteral("Stretching")), "way").toString(), QStringLiteral("count"));
+    }
+
+    void spansOfDates()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        const Day today = fromQt(QDate(2026, 3, 10));
+        app.log()->setClock([] { return QDateTime(QDate(2026, 3, 10), QTime(8, 5)); });
+        app.showLog();
+        app.log()->create(QStringLiteral("Mood"), QStringLiteral("yesno"), {}, QStringLiteral("yes"));
+        const auto save = [&](const char *key, const char *name, const char *first, const char *last) {
+            return app.log()->logSpan(QLatin1String(key), QLatin1String(name), QLatin1String(first), QLatin1String(last));
+        };
+        QVERIFY(!save("", "", "2026-03-05", "2026-03-01"));
+        QVERIFY(!app.log()->newNameError().isEmpty());
+        QVERIFY(app.log()->spanErrors().contains(QStringLiteral("last")));
+        QVERIFY(!save("", "Mood", "2026-03-01", "2026-03-05")); // there is one already
+        QVERIFY(!save("", "Trip", "2026-03-01", "2026-04-01")); // not yet
+        QVERIFY(save("", "Trip", "2026-03-01", "2026-03-05"));
+        QCOMPARE(app.log()->saved()[QStringLiteral("text")].toString(), QStringLiteral("Trip. Saved: Mar 1, 2026 to Mar 5, 2026."));
+        QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+
+        // It is on the chart, with a figure for every day.
+        QCOMPARE(app.shownLayers().size(), size_t(1));
+        const auto layer = app.layer(app.shownLayers()[0], Day(today.number() - 9), today);
+        QCOMPARE(layer->values.size(), size_t(10));
+        QCOMPARE(layer->values.at(Day(today.number() - 5)), 1.0);
+        QCOMPARE(layer->values.at(today), 0.0);
+
+        // One that is still going, and its end.
+        const QByteArray key = keyOf(app, QStringLiteral("Trip")).toUtf8();
+        QVERIFY(save(key.constData(), "", "2026-03-08", ""));
+        QCOMPARE(app.layer(app.shownLayers()[0], today, today)->values.at(today), 1.0);
+        QCOMPARE(of(thing(app, QStringLiteral("Trip")), "openSince").toString(), QStringLiteral("Mar 8, 2026"));
+        QVERIFY(!save(key.constData(), "", "", "2026-03-07"));
+        QVERIFY(save(key.constData(), "", "", "2026-03-09"));
+        QCOMPARE(of(thing(app, QStringLiteral("Trip")), "openSince").toString(), QString());
+        QCOMPARE(app.layer(app.shownLayers()[0], today, today)->values.at(today), 0.0);
+        app.log()->undo();
+        QCOMPARE(of(thing(app, QStringLiteral("Trip")), "openSince").toString(), QStringLiteral("Mar 8, 2026"));
+
+        // Correcting and deleting work as for any entry.
+        app.showEntries(QString::fromUtf8(key));
+        QCOMPARE(of(app.log()->entries()[0].toMap(), "value").toString(), QStringLiteral("3 days"));
+        const QVariantMap entry = app.log()->entry(0);
+        QCOMPARE(of(entry, "way").toString(), QStringLiteral("span"));
+        QVERIFY(app.log()->correct(0, QStringLiteral("2026-03-09"), QStringLiteral("2026-03-02"), {}).contains(QStringLiteral("time")));
+        QVERIFY(app.log()->correct(0, of(entry, "date").toString(), QStringLiteral("2026-03-02"), {}).isEmpty());
+        QCOMPARE(of(app.log()->entries()[1].toMap(), "when").toString(), QStringLiteral("Mar 1, 2026 to Mar 2, 2026"));
+        app.log()->remove(1);
+        QCOMPARE(app.log()->entries().size(), 1);
+    }
+
+    void notMedication()
+    {
+        const QByteArray saved = R"({"format":1,"id":"p","name":"Mine","main":"m","layers":["data:b","data:a"],"dataSets":[
+            {"id":"m","name":"Mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,"records":[["2026-03-01","0.5"]]},
+            {"id":"a","name":"Stretch pill","unit":"","kind":"category","medication":{"is":true},"combine":"average","low":-1,"high":1,
+             "decimalComma":false,"source":"Apple Health","column":"Stretch pill",
+             "records":[["2026-03-01T08:00:00.000","taken"],["2026-03-01T18:00:00.000","taken"],["2026-03-02T08:00:00.000","skipped"]]},
+            {"id":"b","name":"Stretching","unit":"","kind":"yes-no","combine":"last","low":-1,"high":1,"decimalComma":false,
+             "records":[["2026-03-03","yes"]]}]})";
+        QTemporaryDir folder;
+        QDir(folder.path()).mkpath(QStringLiteral("projects"));
+        QFile file(folder.filePath(QStringLiteral("projects/p.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(saved);
+        file.close();
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("p"));
+        app.log()->setOneTap(QStringLiteral("b"), true);
+        app.editData();
+        app.tidy()->columns()->setName(0, QStringLiteral("My mood")); // not saved yet
+        const QString a = QStringLiteral("a");
+        QVERIFY(app.sameName(a, QStringLiteral("Stretch pill")).isEmpty());
+        QVERIFY(!app.countDoses(a, {}, -1).isEmpty());
+        QVERIFY(!app.countDoses(a, QStringLiteral("Mood"), 1).isEmpty());
+        QCOMPARE(of(app.sameName(a, QStringLiteral("stretching")), "text").toString(),
+                 QStringLiteral("You also log Stretching here: 3 from Apple Health, and 1 logged here. Put them together?"));
+        QVERIFY(!app.countDoses(a, QStringLiteral("Stretching"), -1).isEmpty());
+        QCOMPARE(app.countDoses(a, QStringLiteral("Stretching"), 1), QString());
+        QCOMPARE(app.shownLayers(), std::vector<ChartItem>{std::string("a")});
+        const auto figures = [&] {
+            return app.layer(std::string("a"), fromQt(QDate(2026, 3, 1)), fromQt(QDate(2026, 3, 3)))->values;
+        };
+        QCOMPARE(figures().at(fromQt(QDate(2026, 3, 1))), 2.0);
+        QCOMPARE(figures().at(fromQt(QDate(2026, 3, 2))), 0.0);
+        QCOMPARE(figures().at(fromQt(QDate(2026, 3, 3))), 1.0);
+        QCOMPARE(app.tidy()->columns()->rowCount(), 2);
+        QCOMPARE(app.tidy()->columns()->index(0).data(ColumnsModel::NameRole).toString(), QStringLiteral("My mood"));
+        QVERIFY(app.tidy()->columns()->index(1).data(ColumnsModel::WasMedicationRole).toBool());
+        QVERIFY(of(thing(app, QStringLiteral("Stretching")), "oneTap").toBool());
+        QVERIFY(app.finishTidy());
+
+        app.editData();
+        app.makeMedication(a);
+        QVERIFY(!app.tidy()->columns()->index(1).data(ColumnsModel::WasMedicationRole).toBool());
+        QCOMPARE(app.layer(std::string("a"), fromQt(QDate(2026, 3, 1)), fromQt(QDate(2026, 3, 3)))->course.days.size(), size_t(3));
     }
 
     void undoAndConflicts()

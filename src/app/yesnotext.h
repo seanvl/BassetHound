@@ -47,4 +47,5 @@ private:
     QString numberName(bool high) const;
 
     Way m_way = Way::Number;
+    bool m_isSpan = false;
 };
