@@ -1,0 +1,235 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Logging by hand, and correcting what was logged.
+
+#include "helpers.h"
+
+#include <QTest>
+
+using namespace basset;
+
+static QVariant of(const QVariantMap &map, const char *name)
+{
+    return map[QLatin1String(name)];
+}
+
+class TestLog : public QObject
+{
+    Q_OBJECT
+
+    // A clock that stands still, at 8:05 on the last day of 2025.
+    static void stopClock(AppModel &app, int minutes = 0)
+    {
+        app.log()->setClock([minutes] { return QDateTime(QDate(2025, 12, 31), QTime(8, 5, 30)).addSecs(minutes * 60); });
+    }
+    static QVariantMap thing(AppModel &app, const QString &name)
+    {
+        for (const QVariant &one : app.log()->things()) {
+            if (of(one.toMap(), "name") == name)
+                return one.toMap();
+        }
+        return {};
+    }
+    static QString keyOf(AppModel &app, const QString &name) { return of(thing(app, name), "key").toString(); }
+
+private slots:
+    void initTestCase() { QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates)); }
+
+    void oneTapStartsAProject()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            stopClock(app);
+            app.createProject(QStringLiteral("Me"));
+            app.showLog();
+            QCOMPARE(app.page(), QStringLiteral("log"));
+            QCOMPARE(app.log()->date(), QStringLiteral("12/31/2025"));
+            QCOMPARE(LogModel::answersFor(QStringLiteral("My mood"))[0], QStringLiteral("Happy"));
+            QCOMPARE(LogModel::answersFor(QStringLiteral("Coffee"))[0], QStringLiteral("Yes"));
+
+            // What is missing is said, and nothing is made.
+            QVERIFY(!app.log()->create({}, QStringLiteral("yesno"), {}, QStringLiteral("yes")));
+            QVERIFY(!app.log()->newNameError().isEmpty());
+            QVERIFY(!app.log()->create(QStringLiteral("Sleep"), QStringLiteral("number"), QStringLiteral("h"), QStringLiteral("lots")));
+            QVERIFY(!app.log()->newValueError().isEmpty());
+            QVERIFY(!app.hasData());
+
+            QVERIFY(app.log()->create(QStringLiteral(" Mood "), QStringLiteral("yesno"), {}, QStringLiteral("yes")));
+            QVERIFY(app.log()->create(QStringLiteral("Sleep"), QStringLiteral("number"), QStringLiteral("h"), QStringLiteral("7.5")));
+            QVERIFY(app.log()->create(QStringLiteral("Diary"), QStringLiteral("note"), {}, QStringLiteral("A walk,\nthen rain")));
+            QVERIFY(!app.log()->create(QStringLiteral("mood"), QStringLiteral("yesno"), {}, QStringLiteral("no"))); // taken
+        }
+        // All of it is there after starting again.
+        AppModel app(folder.path());
+        stopClock(app);
+        app.openProject(of(app.projects()[0].toMap(), "id").toString());
+        QCOMPARE(app.measureName(), QStringLiteral("Mood")); // what was started first
+        QVERIFY(app.asYesNo()); // a yes or no opens as one
+        QCOMPARE(app.layers().size(), 1); // Sleep. A note is not drawn.
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(1));
+        QCOMPARE(app.mainMeasure()->records[0].text, std::string("yes"));
+        QCOMPARE(app.mainMeasure()->records[0].when.toString(), std::string("2025-12-31T08:05:00.000"));
+        QCOMPARE(of(thing(app, QStringLiteral("Mood")), "last").toString().section(u',', 0, 0), QStringLiteral("Last: Happy"));
+        app.setAsYesNo(false);
+        QVERIFY(!app.asYesNo());
+    }
+
+    void undoAndConflicts()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        app.log()->create(QStringLiteral("Mood"), QStringLiteral("yesno"), {}, QStringLiteral("yes"));
+        app.log()->undo();
+        QVERIFY(!app.hasData()); // it was made for that entry
+        app.log()->create(QStringLiteral("Mood"), QStringLiteral("yesno"), {}, QStringLiteral("yes"));
+        const QString key = keyOf(app, QStringLiteral("Mood"));
+        const auto records = [&]() -> const std::vector<Record> & { return app.mainMeasure()->records; };
+
+        QVERIFY(app.log()->log(key, QStringLiteral("yes"))); // the same again changes nothing
+        QCOMPARE(records().size(), size_t(1));
+        QVERIFY(!of(thing(app, QStringLiteral("Mood")), "canUndo").toBool());
+
+        QVERIFY(!app.log()->log(key, QStringLiteral("no"))); // at the same minute
+        QCOMPARE(of(app.log()->conflict(), "old").toString(), QStringLiteral("Happy"));
+        app.log()->settle(false);
+        QVERIFY(app.log()->conflict().isEmpty());
+        QCOMPARE(records()[0].text, std::string("yes"));
+        app.log()->log(key, QStringLiteral("no"));
+        app.log()->settle(true);
+        QCOMPARE(records().size(), size_t(1));
+        QCOMPARE(records()[0].text, std::string("no"));
+        QCOMPARE(app.mainMeasure()->replaced[0].text, std::string("yes")); // kept in the file
+        app.log()->undo();
+        QCOMPARE(records()[0].text, std::string("yes"));
+        QVERIFY(app.mainMeasure()->replaced.empty());
+
+        stopClock(app, 10);
+        QVERIFY(app.log()->log(key, QStringLiteral("no")));
+        QCOMPARE(records().size(), size_t(2));
+    }
+
+    void anyEarlierTime()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        app.log()->create(QStringLiteral("Coffee"), QStringLiteral("yesno"), {}, QStringLiteral("yes"));
+        const QString key = keyOf(app, QStringLiteral("Coffee"));
+        LogModel &log = *app.log();
+
+        log.setWhen(QStringLiteral("12/30/2025"), {});
+        QVERIFY(log.log(key, QStringLiteral("no")));
+        QCOMPARE(app.mainMeasure()->records[0].when.toString(), std::string("2025-12-30"));
+        log.setWhen(QStringLiteral("Dec 29, 2025"), QStringLiteral("9:30 PM"));
+        QVERIFY(log.log(key, QStringLiteral("no")));
+        QCOMPARE(app.mainMeasure()->records[0].when.toString(), std::string("2025-12-29T21:30:00.000"));
+
+        for (const auto &[date, time] : {std::pair("soon", ""), std::pair("2/30/2025", ""), std::pair("1/1/2026", "")}) {
+            log.setWhen(QLatin1String(date), QLatin1String(time));
+            QVERIFY(!log.dateError().isEmpty());
+            QCOMPARE(log.date(), QLatin1String(date)); // what was typed stays
+            QVERIFY(!log.log(key, QStringLiteral("no")));
+        }
+        for (const char *time : {"noonish", "9:30 PM"}) { // the second has not come yet
+            log.setWhen(QStringLiteral("12/31/2025"), QLatin1String(time));
+            QVERIFY(!log.timeError().isEmpty());
+        }
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(3));
+        log.useNow();
+        QVERIFY(log.timeError().isEmpty() && log.isNow());
+    }
+
+    // Mood goes from happy or not to a scale and back, with everything as it was logged.
+    void detailCanBeAdded()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        LogModel &log = *app.log();
+        log.create(QStringLiteral("Mood"), QStringLiteral("yesno"), {}, QStringLiteral("no"));
+        const QString key = keyOf(app, QStringLiteral("Mood"));
+        QCOMPARE(of(thing(app, QStringLiteral("Mood")), "ways").toList().size(), 3);
+        log.setWay(key, QStringLiteral("scale"));
+        QCOMPARE(of(thing(app, QStringLiteral("Mood")), "options").toStringList().size(), 10);
+        log.setWhen(QStringLiteral("12/30/2025"), {});
+        QVERIFY(!log.log(key, QStringLiteral("11")));
+        QVERIFY(!of(thing(app, QStringLiteral("Mood")), "error").toString().isEmpty());
+        QVERIFY(log.log(key, QStringLiteral("9")));
+        app.setAsYesNo(true);
+        QCOMPARE(app.yesNo()->rows()[0].days.size(), size_t(2)); // both kinds count
+        log.setWay(key, QStringLiteral("levels"));
+        QVERIFY(log.list(key));
+        QCOMPARE(of(log.entries()[0].toMap(), "value").toString(), QStringLiteral("Not happy"));
+        log.setWay(key, QStringLiteral("yesno"));
+        QCOMPARE(app.mainMeasure()->records[0].text, std::string("9"));
+        QVERIFY(app.yesNo()->rows()[0].days.begin()->second);
+
+        log.setWhen(QStringLiteral("12/29/2025"), {});
+        log.create(QStringLiteral("Walk"), QStringLiteral("yesno"), {}, QStringLiteral("yes"));
+        QCOMPARE(of(thing(app, QStringLiteral("Walk")), "ways").toList().size(), 2); // no levels of mood
+    }
+
+    void entriesCanBeCorrected()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.importFile(write("Date,Weight (kg)\n2025-12-01 07:30:15,71.50\n2025-12-02,72\n"));
+        QVERIFY(app.finishTidy());
+        LogModel &log = *app.log();
+        QVERIFY(log.list(keyOf(app, QStringLiteral("Weight"))));
+        QCOMPARE(log.entries().size(), 2);
+        const auto first = [&] { return app.mainMeasure()->records[0]; };
+
+        // Saving without a change leaves the seconds and the way it was written.
+        QVariantMap entry = log.entry(0);
+        QVERIFY(log.correct(0, of(entry, "date").toString(), of(entry, "time").toString(), QStringLiteral("71.50")).isEmpty());
+        QVERIFY(app.mainMeasure()->replaced.empty());
+        QVERIFY(log.correct(0, of(entry, "date").toString(), of(entry, "time").toString(), QStringLiteral("70")).isEmpty());
+        QCOMPARE(first().text, std::string("70"));
+        QCOMPARE(first().when.toString(), std::string("2025-12-01T07:30:15.000"));
+        QCOMPARE(app.mainMeasure()->replaced[0].text, std::string("71.50"));
+
+        const QVariantMap errors = log.correct(0, QStringLiteral("?"), QString(), QStringLiteral("heavy"));
+        QVERIFY(errors.contains(QStringLiteral("date")) && errors.contains(QStringLiteral("value")));
+        QVERIFY(log.correct(0, QStringLiteral("12/2/2025"), {}, QStringLiteral("70")).contains(QStringLiteral("time"))); // taken
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(2));
+        log.remove(0);
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(1));
+        QCOMPARE(app.mainMeasure()->replaced.size(), size_t(2));
+        log.remove(0); // the last one
+        QCOMPARE(log.entries().size(), 0);
+        QVERIFY(app.hasData());
+        QVERIFY(app.measureSeries(0).values.empty());
+        app.editData(); // an empty data set can still be shown and saved
+        QVERIFY(app.finishTidy());
+    }
+
+    // A file with a decimal comma keeps it for what is added by hand.
+    void typedLikeTheFile()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.importFile(write("Date;Sleep\n2025-12-01;7,5\n2025-12-02;6,25\n2025-12-03;8,5\n"));
+        QVERIFY(app.finishTidy());
+        QVERIFY(app.log()->log(keyOf(app, QStringLiteral("Sleep")), QStringLiteral("7.25")));
+        QCOMPARE(app.mainMeasure()->records.back().text, std::string("7,25"));
+        QCOMPARE(app.measureSeries(1).values[0].value(), 7.25);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestLog)
+#include "test_log.moc"

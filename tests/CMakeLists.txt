@@ -11,14 +11,17 @@ add_library(app_models STATIC
     ${app}/importtext.cpp ${app}/importtext.h
     ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
+    ${app}/logmodel.cpp ${app}/logmodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
     ${app}/tidymodel.cpp ${app}/tidymodel.h
     ${app}/weatherlookup.cpp ${app}/weatherlookup.h
+    ${app}/yesnomodel.cpp ${app}/yesnomodel.h
+    ${app}/yesnotext.cpp ${app}/yesnotext.h
 )
 target_include_directories(app_models PUBLIC ${app})
 target_link_libraries(app_models PUBLIC basset_engine Qt6::Network Qt6::Qml)
-foreach(name projects import layers)
+foreach(name projects import layers log yesno)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -76,6 +79,19 @@ add_screen_test(chosen_phone ${second} ${samples}/house-log.csv --until chart --
 add_screen_test(your_data ${second} ${samples}/house-log.csv --until chart --list --size 1200x900)
 add_screen_test(dots ${second} ${samples}/house-log.csv --until chart --dots --list --size 1200x900)
 add_screen_test(your_data_phone ${second} ${samples}/home-sensors.csv --until chart --list --size 390x844)
+# Everything as yes or no, and logging by hand.
+set(rows ${second} ${samples}/house-log.csv --until chart)
+add_screen_test(yes_no ${rows} --yes-no alike --size 1200x1100)
+add_screen_test(yes_no_phone ${rows} --yes-no alike --size 390x1400)
+add_screen_test(yes_no_dates ${rows} --yes-no dates --size 1200x900 --theme dark)
+add_screen_test(yes_no_rule --sample --layers daylight --yes-no daylight --size 1200x900)
+add_screen_test(yes_no_mood_phone --sample --layers daylight --yes-no main --size 390x1400)
+add_screen_test(yes_no_alone --sample --yes-no alike --size 390x1100)
+add_screen_test(log_first --new --log= --size 390x844)
+add_screen_test(log --new --log Mood=yes,Coffee=no --size 900x1100)
+add_screen_test(log_many --sample --log Mood=5 --size 390x1500)
+add_screen_test(logged_chart --new --log Mood=yes,Coffee=no --yes-no alike --size 390x1100)
+add_screen_test(entries --sample --log Mood=5 --entries --size 390x844)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 

@@ -34,6 +34,8 @@ public:
     int longestGap = 1; // the line goes on over this many days
     int decimals = 0;
     QString unit;
+    QString yes; // the user's own words for a yes or no
+    QString no;
     std::optional<double> bottom; // where its scale has to start and end
     std::optional<double> top;
     QStringList words;

@@ -1,0 +1,111 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "entries.h"
+
+#include "text.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace basset {
+
+static bool before(const Record &a, const Record &b)
+{
+    return a.when < b.when;
+}
+
+std::size_t addEntry(DataSet &set, Record record)
+{
+    const auto place = std::upper_bound(set.records.begin(), set.records.end(), record, before);
+    const auto added = set.records.insert(place, std::move(record));
+    return static_cast<std::size_t>(added - set.records.begin());
+}
+
+std::vector<std::size_t> entriesAt(const DataSet &set, const When &when)
+{
+    const auto [first, last] = std::equal_range(set.records.begin(), set.records.end(), Record{when, {}}, before);
+    std::vector<std::size_t> places;
+    for (auto it = first; it != last; ++it)
+        places.push_back(static_cast<std::size_t>(it - set.records.begin()));
+    return places;
+}
+
+std::size_t correctEntry(DataSet &set, std::size_t place, Record record)
+{
+    deleteEntry(set, place);
+    return addEntry(set, std::move(record));
+}
+
+void deleteEntry(DataSet &set, std::size_t place)
+{
+    const auto it = set.records.begin() + static_cast<std::ptrdiff_t>(place);
+    set.replaced.push_back(std::move(*it));
+    set.records.erase(it);
+}
+
+// Whether the scale has whole numbers, and few enough to pick one from.
+static bool canPick(const Reading &reading)
+{
+    const double steps = reading.high - reading.low;
+    return std::floor(reading.low) == reading.low && std::floor(reading.high) == reading.high && steps > 2
+        && steps <= 10;
+}
+
+std::optional<Detail> detailOf(const Reading &reading)
+{
+    if (reading.kind == Kind::YesNo)
+        return Detail::YesNo;
+    if (reading.kind == Kind::Number)
+        return reading.entry == Entry::Scale ? std::optional(Detail::Scale) : std::nullopt;
+    if (reading.kind != Kind::Mood)
+        return std::nullopt;
+    if (reading.entry != Entry::Plain)
+        return reading.entry == Entry::Scale ? Detail::Scale : Detail::Levels;
+    // An imported scale is logged the way the file has it.
+    return canPick(reading) ? Detail::Scale : Detail::Levels;
+}
+
+static bool hasNumbers(const DataSet &set)
+{
+    return std::any_of(set.records.begin(), set.records.end(),
+                       [&](const Record &record) { return set.reading.number(record.text).has_value(); });
+}
+
+bool canChangeTo(const DataSet &set, Detail detail)
+{
+    const auto now = detailOf(set.reading);
+    if (!now)
+        return false;
+    if (*now == detail)
+        return true;
+    if (detail == Detail::Levels && !set.reading.isAboutMood())
+        return false;
+    if (*now == Detail::YesNo && !set.reading.detail)
+        return !hasNumbers(set);
+    return detail != Detail::Scale || canPick(set.reading) || !hasNumbers(set);
+}
+
+void changeTo(DataSet &set, Detail detail)
+{
+    Reading &reading = set.reading;
+    if (!canChangeTo(set, detail) || detailOf(reading) == detail)
+        return;
+    if (detail == Detail::YesNo) {
+        reading.detail = reading.kind;
+        reading.kind = Kind::YesNo;
+        return;
+    }
+    if (reading.kind == Kind::YesNo)
+        reading.kind = reading.detail.value_or(Kind::Number);
+    reading.detail.reset();
+    // Numbers that are there already keep their meaning.
+    if (detail == Detail::Scale && !hasNumbers(set)) {
+        reading.low = 1;
+        reading.high = 10;
+    }
+    reading.entry = detail == Detail::Scale ? Entry::Scale : Entry::Levels;
+}
+
+}

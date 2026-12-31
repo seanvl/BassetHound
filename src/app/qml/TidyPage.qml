@@ -51,7 +51,10 @@ Page {
 
     Repeater {
         model: App.tidy.columns
-        ColumnCard { onDeleteAsked: remove.ask(key, name) }
+        ColumnCard {
+            onDeleteAsked: remove.ask(key, name)
+            onEntriesAsked: App.showEntries(key)
+        }
     }
 
     Words {

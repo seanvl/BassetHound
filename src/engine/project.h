@@ -49,6 +49,13 @@ struct Project
     std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
     Json others = {}; // what else a newer app saved
     bool showDots = false; // a dot for each day of the main measure, behind its line
+    // Whether the chart shows everything as yes or no. If the user has not chosen, that
+    // depends on the main measure.
+    std::optional<bool> asYesNo = {};
+    std::map<Layer, YesRule> yesRules = {}; // for what the app looks up, in NASA's units
+    std::vector<std::pair<std::string, Json>> otherRules = {}; // for the layers of a newer app
+
+    bool opensAsYesNo() const;
 
     // Whether it is among the layers, also when canShow() says no for now.
     bool shows(const ChartItem &item) const;
@@ -62,8 +69,8 @@ struct Project
     // From the first record to the last one, in any of the data sets.
     std::optional<DayRange> recordedDays() const;
 
-    // The chosen one, or the first mood, or the first that can be charted. Null if
-    // there is none.
+    // The chosen one, or else the first mood, number or yes or no, in that order. Null
+    // if there is none.
     const DataSet *mainMeasure() const;
 
     // The text of a project's file, and back. Nothing if the text is damaged or

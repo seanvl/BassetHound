@@ -7,7 +7,8 @@ and show them on one chart so you can see what goes with what. It is free and
 open source.
 
 **Status:** early. You can create a project, import a CSV file, check how the app
-reads it, and see it on a chart. You can also add the daylight and weather in
+reads it, and see it on a chart. You can also log things by hand, with a yes or no
+unless you want more detail, and see everything as yes or no. You can add the daylight and weather in
 your city and read whether they go together. Projects can go in
 folders, and the list can be searched, sorted and filtered.
 

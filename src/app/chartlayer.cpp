@@ -7,6 +7,7 @@
 #include "convert.h"
 #include "layertext.h"
 #include "series.h"
+#include "yesnotext.h"
 
 #include <QLocale>
 
@@ -93,6 +94,10 @@ void fillFrom(ChartLayer &layer, const DataSet &set, Day from, Day to)
     layer.longestGap = std::max(3, 2 * gap);
     if (set.reading.kind == Kind::YesNo) {
         layer.form = ChartLayer::Form::YesNo;
+        if (!set.reading.yes.yes.empty() || set.reading.isAboutMood()) {
+            layer.yes = YesNoText::yesAnswer(set.reading);
+            layer.no = YesNoText::noAnswer(set.reading);
+        }
     } else if (set.reading.kind == Kind::Mood) {
         layer.isMood = true;
         layer.bottom = -1;
@@ -111,7 +116,7 @@ QString ChartLayer::figure(double value) const
     if (form == Form::Words)
         return words.value(int(value));
     if (form == Form::YesNo)
-        return value >= 0.5 ? tr("yes") : tr("no");
+        return value >= 0.5 ? yes.isEmpty() ? tr("yes") : yes : no.isEmpty() ? tr("no") : no;
     if (isMood)
         return toQt(moodLevelName(moodLevel(value)));
     const QString number = QLocale().toString(value, 'f', decimals);

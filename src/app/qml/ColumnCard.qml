@@ -25,6 +25,7 @@ Card {
     required property int join
 
     signal deleteAsked()
+    signal entriesAsked()
 
     // These are in the order that the app keeps them in.
     readonly property var kindNames: [qsTr("Mood"), qsTr("Number"), qsTr("Yes or no"),
@@ -130,7 +131,7 @@ Card {
             Component.onCompleted: text = card.high
         }
         Choice {
-            visible: card.isMood || card.isNumber
+            visible: card.isMood || card.isNumber || card.kind === 2
             width: card.half
             label: qsTr("Several on one day become")
             options: [qsTr("Their average"), qsTr("Their total"), qsTr("The first"), qsTr("The last"),
@@ -142,10 +143,19 @@ Card {
     ErrorText {
         text: card.isMood && !card.isJoined ? card.scaleError : ""
     }
-    PushButton {
-        visible: !App.tidy.importing // until then, leaving it out does the same
-        text: qsTr("Delete")
-        Accessible.name: qsTr("Delete %1").arg(card.name)
-        onClicked: card.deleteAsked()
+    Flow {
+        visible: !App.tidy.importing // until then, leaving it out does the same as deleting
+        width: parent.width
+        spacing: 10
+        PushButton {
+            text: qsTr("See entries")
+            Accessible.name: qsTr("See the entries of %1").arg(card.name)
+            onClicked: card.entriesAsked()
+        }
+        PushButton {
+            text: qsTr("Delete")
+            Accessible.name: qsTr("Delete %1").arg(card.name)
+            onClicked: card.deleteAsked()
+        }
     }
 }

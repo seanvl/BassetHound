@@ -326,9 +326,9 @@ QVariantList TidyModel::mainChoices() const
 {
     QVariantList choices;
     const auto add = [&](const QString &key, const Reading &reading) {
-        if (reading.canBeCharted())
+        if (reading.canBeMain())
             choices.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
-                                       {QStringLiteral("mood"), reading.kind == Kind::Mood}});
+                                       {QStringLiteral("rank"), reading.mainRank()}});
     };
     if (const Project *project = m_project(); project && m_draft) {
         for (const DataSet &set : project->dataSets)
@@ -352,12 +352,10 @@ QString TidyModel::mainKey() const
                 return wanted;
         }
     }
-    // Mood first, then whatever comes first.
-    for (const QVariant &choice : choices) {
-        if (choice.toMap()[QStringLiteral("mood")].toBool())
-            return choice.toMap()[QStringLiteral("key")].toString();
-    }
-    return choices.isEmpty() ? QString() : choices.first().toMap()[QStringLiteral("key")].toString();
+    const auto rank = [](const QVariant &choice) { return choice.toMap()[QStringLiteral("rank")].toInt(); };
+    const auto first = std::min_element(choices.begin(), choices.end(),
+                                        [&](const QVariant &a, const QVariant &b) { return rank(a) < rank(b); });
+    return first == choices.end() ? QString() : first->toMap()[QStringLiteral("key")].toString();
 }
 
 void TidyModel::setMainKey(const QString &key)

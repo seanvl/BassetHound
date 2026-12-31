@@ -1,0 +1,129 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "chartlayer.h"
+#include "yesno.h"
+
+#include <QObject>
+#include <QVariant>
+#include <QtQml/qqmlregistration.h>
+
+#include <functional>
+#include <set>
+
+// Everything on the chart as yes or no for each day, on one shared scale. It finds the
+// mixes and the days that broke a pattern, and lets the user move what counts as yes.
+// QML calls it App.yesNo.
+class YesNoModel : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Part of AppModel")
+
+    // How many days to show, ending on the last one recorded. 0 shows them all.
+    Q_PROPERTY(int days READ days WRITE setDays NOTIFY changed)
+    // Alike days side by side, instead of in order of date.
+    Q_PROPERTY(bool grouped READ isGrouped WRITE setGrouped NOTIFY changed)
+    // How many rows fit under the main measure. It depends on the size of the window.
+    Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY changed)
+    Q_PROPERTY(QVariantList rows READ rowList NOTIFY changed) // key, title and rule
+    Q_PROPERTY(QVariantMap answer READ answer NOTIFY changed) // verdict, sentence, more and rest
+    Q_PROPERTY(QString mixesTitle READ mixesTitle NOTIFY changed)
+    Q_PROPERTY(QVariantList mixes READ mixList NOTIFY changed) // name, count and share
+    Q_PROPERTY(QVariantList against READ againstList NOTIFY changed) // day, date and values
+    Q_PROPERTY(QString note READ note NOTIFY changed) // how to read it, and what is not in it
+    // What the user tapped: a day, or a whole mix.
+    Q_PROPERTY(int pickedMix READ pickedMix NOTIFY picked)
+    Q_PROPERTY(QString pickedTitle READ pickedTitle NOTIFY picked)
+    Q_PROPERTY(QString pickedText READ pickedText NOTIFY picked)
+    // The row whose rule is being changed, and what there is to change.
+    Q_PROPERTY(QString editing READ editing WRITE setEditing NOTIFY changed)
+    Q_PROPERTY(QVariantMap editor READ editor NOTIFY changed)
+
+public:
+    struct Row
+    {
+        basset::ChartItem item;
+        ChartLayer layer; // with all recorded days
+        std::optional<basset::Reading> reading; // nothing for what the app looks up
+        basset::YesRule rule; // complete, in the units that the layer is shown in
+        basset::YesDays days;
+    };
+
+    // `project` gives the open project, or null, and `save` keeps a changed one.
+    YesNoModel(std::function<const basset::Project *()> project,
+               std::function<bool(const basset::Project &)> save, QObject *parent = nullptr);
+
+    int days() const { return m_days; }
+    void setDays(int days);
+    bool isGrouped() const { return m_grouped; }
+    void setGrouped(bool grouped);
+    int limit() const { return m_limit; }
+    void setLimit(int limit);
+    QVariantList rowList() const;
+    QVariantMap answer() const;
+    QString mixesTitle() const;
+    QVariantList mixList() const;
+    QVariantList againstList() const;
+    QString note() const;
+    int pickedMix() const { return m_mix; }
+    std::optional<basset::Day> pickedDay() const { return m_day; }
+    QString pickedTitle() const;
+    QString pickedText() const;
+    QString editing() const { return m_editing; }
+    void setEditing(const QString &key);
+    QVariantMap editor() const;
+
+    // For the chart.
+    const std::vector<Row> &rows() const { return m_rows; }
+    const basset::Mixes &mixes() const { return m_mixes; }
+    bool isAgainst(basset::Day day) const { return m_against.count(day) > 0; }
+    basset::Day from() const { return m_from; }
+    basset::Day to() const { return m_to; }
+
+    Q_INVOKABLE void pickDay(int day);
+    Q_INVOKABLE void pickMix(int mix); // or lets go of it, if it was picked already
+    // Moves where yes starts, without saving until the user lets go.
+    Q_INVOKABLE void tryFrom(double from);
+    Q_INVOKABLE void saveFrom(double from);
+    Q_INVOKABLE void setBelow(bool below);
+    Q_INVOKABLE void toggleWord(const QString &word);
+    Q_INVOKABLE void setYesName(const QString &name);
+    Q_INVOKABLE void useSuggested();
+
+    // Reads the project again.
+    void refresh();
+
+signals:
+    void changed();
+    void picked();
+
+private:
+    Row rowFor(const basset::Project &project, const basset::ChartItem &item) const;
+    void read();
+    void compare();
+    const Row *edited() const;
+    basset::YesRule savedRule() const; // of the row that is being changed
+    bool saveRule(const basset::YesRule &rule);
+    QString mixName(const basset::Mix &mix) const;
+    QString valuesOn(basset::Day day) const;
+
+    std::function<const basset::Project *()> m_project;
+    std::function<bool(const basset::Project &)> m_save;
+    int m_days = 182;
+    bool m_grouped = true;
+    int m_limit = 4;
+    std::vector<Row> m_rows; // the main measure first
+    QString m_notShown; // names of layers beyond the limit
+    basset::Day m_from;
+    basset::Day m_to;
+    basset::Mixes m_mixes;
+    std::set<basset::Day> m_against;
+    int m_mix = -1;
+    std::optional<basset::Day> m_day;
+    QString m_editing;
+    std::optional<double> m_tried; // where yes starts while the user moves it
+};

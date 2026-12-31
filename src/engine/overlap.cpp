@@ -24,8 +24,13 @@ std::string comparable(const std::string &text, Kind kind, const Reading &readin
         if (const auto level = moodLevelFromName(text))
             return "level " + std::to_string(*level);
     }
-    if (const auto answer = kind == Kind::YesNo ? readYesNo(text) : std::nullopt)
-        return *answer ? "yes" : "no";
+    if (kind == Kind::YesNo) {
+        // A scale and a yes or no can share a data set, when both read as the same.
+        if (const auto value = reading.kind == Kind::YesNo ? reading.value(text) : std::nullopt)
+            return *value > 0 ? "yes" : "no";
+        if (const auto answer = readYesNo(text))
+            return *answer ? "yes" : "no";
+    }
     return text;
 }
 
@@ -104,6 +109,9 @@ bool fits(const Reading &target, const std::vector<Record> &records, const Readi
         return true;
     return std::all_of(records.begin(), records.end(), [&](const Record &record) {
         // With another decimal mark, the same text could mean another number.
+        // A 1 in the file may mean yes, and the lowest number to the data set.
+        if (target.kind == Kind::YesNo && reading.kind == Kind::YesNo)
+            return target.value(record.text) && target.value(record.text) == reading.value(record.text);
         return target.value(record.text)
             && (!target.canBeCharted() || target.number(record.text) == reading.number(record.text));
     });

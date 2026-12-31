@@ -170,7 +170,7 @@ std::vector<LayerList::Row> LayerList::makeRows() const
         for (size_t i = 0; i < found.size(); ++i) {
             Row row{found[i], {}, {}, name, 0};
             if (i == 0) {
-                row.heading = name == LookedUp ? tr("Looked up by the app") : name.isEmpty() ? tr("Other data") : name;
+                row.heading = name == LookedUp ? tr("Looked up by the app") : name.isEmpty() ? tr("Logged here") : name;
                 row.count = fresh ? tr("%1 new").arg(fresh) : QString::number(members.size());
             }
             if (cut && i + 1 == found.size() && found.size() < members.size())
