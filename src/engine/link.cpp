@@ -71,6 +71,13 @@ void split(const std::vector<Pair> &pairs, std::vector<double> &x, std::vector<d
 }
 }
 
+// Keeps the average right after every value.
+static void add(Group &group, double value)
+{
+    ++group.days;
+    group.average += (value - group.average) / group.days;
+}
+
 Matched match(const DailyValues &first, const DailyValues &second, Day from, Day to, int shift)
 {
     Matched matched;
@@ -128,15 +135,16 @@ std::vector<Group> thirds(const std::vector<Pair> &pairs)
     std::sort(sorted.begin(), sorted.end());
     const double middle = sorted[sorted.size() / 3];
     const double top = sorted[sorted.size() * 2 / 3];
-    for (const Pair &pair : pairs) {
-        Group &group = groups[pair.second < middle ? 0 : pair.second < top ? 1 : 2];
-        group.average += pair.first;
-        ++group.days;
-    }
-    for (Group &group : groups) {
-        if (group.days)
-            group.average /= group.days;
-    }
+    for (const Pair &pair : pairs)
+        add(groups[pair.second < middle ? 0 : pair.second < top ? 1 : 2], pair.first);
+    return groups;
+}
+
+std::vector<Group> halves(const std::vector<Pair> &pairs, double limit)
+{
+    std::vector<Group> groups(2);
+    for (const Pair &pair : pairs)
+        add(groups[pair.second < limit ? 0 : 1], pair.first);
     return groups;
 }
 

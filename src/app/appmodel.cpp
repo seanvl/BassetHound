@@ -67,6 +67,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
         m_notice = tr("%n project file(s) could not be opened, and were left as they are. A newer "
                       "version of the app may have made them. They are in %1.", nullptr, unreadable)
                        .arg(QDir::toNativeSeparators(folder));
+    connect(&m_lookup, &WeatherLookup::finished, this, &AppModel::takeWeather);
     connect(&m_columns, &ColumnsModel::edited, this, [this] {
         m_tidyError.clear();
         emit tidyChanged();
@@ -173,9 +174,129 @@ Series AppModel::measureSeries(int days) const
     return days > 0 ? all.last(size_t(days)) : all;
 }
 
-bool AppModel::showsDaylight() const
+// How a layer is shown. NASA's units are metric, and some people use others.
+struct Shown
 {
-    return daylightPlace() != nullptr;
+    QString unit;
+    double factor = 1;
+    double offset = 0;
+    int decimals = 0;
+};
+
+static Shown shownAs(Layer layer)
+{
+    const bool american = QLocale().measurementSystem() == QLocale::ImperialUSSystem;
+    switch (layer) {
+    case Layer::Daylight:
+        break;
+    case Layer::Temperature:
+        return american ? Shown{QStringLiteral("\u00b0F"), 1.8, 32, 0} : Shown{QStringLiteral("\u00b0C"), 1, 0, 1};
+    case Layer::Rain:
+        return american ? Shown{AppModel::tr("in"), 1 / 25.4, 0, 2} : Shown{AppModel::tr("mm"), 1, 0, 1};
+    case Layer::Snow:
+        return american ? Shown{AppModel::tr("in"), 1 / 2.54, 0, 1} : Shown{AppModel::tr("cm"), 1, 0, 0};
+    case Layer::Cloud:
+        return {QStringLiteral("%"), 1, 0, 0};
+    case Layer::Pressure:
+        return american ? Shown{AppModel::tr("inHg"), 0.2953, 0, 2} : Shown{AppModel::tr("hPa"), 10, 0, 0};
+    }
+    return {AppModel::tr("h"), 1, 0, 1};
+}
+
+QString AppModel::layerName(Layer layer)
+{
+    switch (layer) {
+    case Layer::Daylight:
+        break;
+    case Layer::Temperature:
+        return tr("Temperature");
+    case Layer::Rain:
+        return tr("Rain");
+    case Layer::Snow:
+        return tr("Snow");
+    case Layer::Cloud:
+        return tr("Cloud cover");
+    case Layer::Pressure:
+        return tr("Air pressure");
+    }
+    return tr("Daylight");
+}
+
+QString AppModel::layerText(Layer layer, double value)
+{
+    const Shown shown = shownAs(layer);
+    return QLocale().toString(value, 'f', shown.decimals) + u' ' + shown.unit;
+}
+
+static QString layerHint(Layer layer)
+{
+    switch (layer) {
+    case Layer::Daylight:
+        break;
+    case Layer::Temperature:
+        return AppModel::tr("The day's average, from NASA");
+    case Layer::Rain:
+        return AppModel::tr("The day's total with melted snow, from NASA");
+    case Layer::Snow:
+        return AppModel::tr("How deep it lies on the ground, from NASA");
+    case Layer::Cloud:
+        return AppModel::tr("How much of the sky, from NASA");
+    case Layer::Pressure:
+        return AppModel::tr("The day's average, from NASA");
+    }
+    return AppModel::tr("Hours from sunrise to sunset, worked out on this device");
+}
+
+Day AppModel::today()
+{
+    // Where the day has already changed, NASA's may not have.
+    return fromQt(std::min(QDate::currentDate(), QDateTime::currentDateTimeUtc().date()));
+}
+
+QVariantList AppModel::layers() const
+{
+    const Project *project = current();
+    QVariantList list;
+    const auto add = [&](Layer layer, bool shown) {
+        list.append(QVariantMap{{QStringLiteral("key"), toQt(layerKey(layer))},
+                                {QStringLiteral("name"), layerName(layer)},
+                                {QStringLiteral("hint"), layerHint(layer)},
+                                {QStringLiteral("weather"), isWeather(layer)},
+                                {QStringLiteral("shown"), shown}});
+    };
+    // Those on the chart come first, in the same order.
+    for (const Layer layer : shownLayers())
+        add(layer, true);
+    for (const Layer layer : AllLayers) {
+        if (!project || !project->shows(layer))
+            add(layer, false);
+    }
+    return list;
+}
+
+std::vector<Layer> AppModel::shownLayers() const
+{
+    const Project *project = current();
+    return project ? project->layers : std::vector<Layer>();
+}
+
+DailyValues AppModel::layerValues(Layer layer, Day from, Day to) const
+{
+    const Project *project = current();
+    if (!project || !project->city)
+        return {};
+    if (layer == Layer::Daylight)
+        return daylightHours(from, to, project->city->place);
+    if (!project->weather || !samePlace(project->weather->place, roughly(project->city->place)))
+        return {};
+    const auto found = project->weather->figures.find(layer);
+    if (found == project->weather->figures.end())
+        return {};
+    const Shown shown = shownAs(layer);
+    DailyValues values;
+    for (auto it = found->second.lower_bound(from); it != found->second.end() && !(to < it->first); ++it)
+        values.emplace_hint(values.end(), it->first, it->second * shown.factor + shown.offset);
+    return values;
 }
 
 QString AppModel::cityName() const
@@ -184,10 +305,27 @@ QString AppModel::cityName() const
     return project && project->city ? toQt(project->city->name) : QString();
 }
 
-const Place *AppModel::daylightPlace() const
+bool AppModel::weatherAllowed() const
 {
     const Project *project = current();
-    return project && project->showsDaylight && project->city ? &project->city->place : nullptr;
+    return project && project->mayAskNasa;
+}
+
+// Such as "59.9° north, 10.8° east".
+static QString whereText(Place place)
+{
+    const QLocale locale;
+    return (place.latitude < 0 ? AppModel::tr("%1\u00b0 south") : AppModel::tr("%1\u00b0 north"))
+               .arg(locale.toString(std::abs(place.latitude), 'f', 1))
+        + QStringLiteral(", ")
+        + (place.longitude < 0 ? AppModel::tr("%1\u00b0 west") : AppModel::tr("%1\u00b0 east"))
+              .arg(locale.toString(std::abs(place.longitude), 'f', 1));
+}
+
+QString AppModel::weatherPlace() const
+{
+    const Project *project = current();
+    return project && project->city ? whereText(roughly(project->city->place)) : QString();
 }
 
 QVariantList AppModel::findCities(const QString &typed)
@@ -200,18 +338,10 @@ QVariantList AppModel::findCities(const QString &typed)
     }
     m_foundCities = m_cities->find(typed.toStdString(), MostShown);
     QVariantList list;
-    const QLocale locale;
     for (const City &city : m_foundCities) {
-        // Tells apart two places with the same name.
-        const double latitude = city.place.latitude;
-        const double longitude = city.place.longitude;
-        list.append(QVariantMap{
-            {QStringLiteral("name"), toQt(city.name)},
-            {QStringLiteral("where"),
-             (latitude < 0 ? tr("%1\u00b0 south") : tr("%1\u00b0 north")).arg(locale.toString(std::abs(latitude), 'f', 1))
-                 + QStringLiteral(", ")
-                 + (longitude < 0 ? tr("%1\u00b0 west") : tr("%1\u00b0 east"))
-                       .arg(locale.toString(std::abs(longitude), 'f', 1))}});
+        // The place tells apart two cities with the same name.
+        list.append(QVariantMap{{QStringLiteral("name"), toQt(city.name)},
+                                {QStringLiteral("where"), whereText(city.place)}});
     }
     return list;
 }
@@ -222,33 +352,127 @@ void AppModel::chooseCity(int index)
         return;
     Project project = *current();
     project.city = m_foundCities[size_t(index)];
-    project.showsDaylight = true;
     keep(project);
 }
 
-void AppModel::setShowsDaylight(bool shows)
+void AppModel::allowWeather()
 {
-    if (!current())
+    if (!current() || current()->mayAskNasa)
         return;
     Project project = *current();
-    project.showsDaylight = shows && project.city;
+    project.mayAskNasa = true;
     keep(project);
 }
 
-QVariantMap AppModel::daylightAnswer(int days) const
+void AppModel::addLayer(const QString &key)
+{
+    const auto layer = layerFromKey(key.toStdString());
+    if (!layer || !current() || !current()->city || current()->shows(*layer)
+        || (isWeather(*layer) && !current()->mayAskNasa))
+        return;
+    Project project = *current();
+    project.layers.push_back(*layer);
+    keep(project);
+}
+
+void AppModel::removeLayer(const QString &key)
+{
+    const auto layer = layerFromKey(key.toStdString());
+    if (!layer || !current() || !current()->shows(*layer))
+        return;
+    Project project = *current();
+    project.layers.erase(std::find(project.layers.begin(), project.layers.end(), *layer));
+    keep(project);
+}
+
+void AppModel::lookUpWeather()
+{
+    const Project *project = current();
+    std::optional<DayRange> days;
+    if (project && project->city && project->mayAskNasa
+        && std::any_of(project->layers.begin(), project->layers.end(), isWeather)) {
+        if (const auto recorded = project->recordedDays())
+            days = weatherToAsk(project->weather, project->city->place, *recorded, today());
+    }
+    m_weatherError.clear();
+    if (days)
+        m_lookup.start(m_current, project->city->place, *days);
+    else
+        m_lookup.stop();
+    emit weatherChanged();
+}
+
+void AppModel::takeWeather(const WeatherLookup::Result &result)
+{
+    if (!current() || m_current != result.project)
+        return;
+    if (!result.weather) {
+        m_weatherError = result.error;
+        emit weatherChanged();
+        return;
+    }
+    Project project = *current();
+    addWeather(project.weather, *result.weather);
+    project.weather->asked = today();
+    keep(project);
+}
+
+// What was compared on the least and the most of a layer.
+static std::vector<QString> groupNames(Layer layer)
+{
+    const QString middle = AppModel::tr("In between");
+    switch (layer) {
+    case Layer::Daylight:
+        break;
+    case Layer::Temperature:
+        return {AppModel::tr("Coldest days"), middle, AppModel::tr("Warmest days")};
+    case Layer::Rain:
+        return {AppModel::tr("Dry days"), AppModel::tr("Wet days")};
+    case Layer::Snow:
+        return {AppModel::tr("No snow"), AppModel::tr("Snow")};
+    case Layer::Cloud:
+        return {AppModel::tr("Clearest days"), middle, AppModel::tr("Cloudiest days")};
+    case Layer::Pressure:
+        return {AppModel::tr("Lowest"), middle, AppModel::tr("Highest")};
+    }
+    return {AppModel::tr("Shortest days"), middle, AppModel::tr("Longest days")};
+}
+
+static QString groupsTitle(Layer layer)
+{
+    switch (layer) {
+    case Layer::Daylight:
+        break;
+    case Layer::Temperature:
+        return AppModel::tr("%1 by temperature");
+    case Layer::Rain:
+        return AppModel::tr("%1 on dry and wet days");
+    case Layer::Snow:
+        return AppModel::tr("%1 with and without snow");
+    case Layer::Cloud:
+        return AppModel::tr("%1 by cloud cover");
+    case Layer::Pressure:
+        return AppModel::tr("%1 by air pressure");
+    }
+    return AppModel::tr("%1 by length of day");
+}
+
+QVariantMap AppModel::layerAnswer(const QString &key, int days) const
 {
     const DataSet *set = mainMeasure();
-    const Place *place = daylightPlace();
+    const auto layer = layerFromKey(key.toStdString());
     const Series series = measureSeries(days);
-    if (!set || !place || series.values.empty())
+    if (!set || !layer || !current()->shows(*layer) || series.values.empty())
         return {};
 
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const Matched matched =
-        match(daily(set->records, set->reading), daylightHours(from, to, *place), from, to);
+    const DailyValues other = layerValues(*layer, from, to);
+    if (other.empty())
+        return {};
+    const Matched matched = match(daily(set->records, set->reading), other, from, to);
     const Answer result = answer(matched.pairs, pearson(matched.pairs));
-    const AnswerWords words = inWords(result, set->reading, daylightWords());
+    const AnswerWords words = inWords(result, set->reading, wordsFor(*layer));
 
     const bool isMood = set->reading.kind == Kind::Mood;
     const QLocale locale;
@@ -258,16 +482,19 @@ QVariantMap AppModel::daylightAnswer(int days) const
         return count == 1 ? tr("1 day") : tr("%1 days").arg(count);
     };
 
-    // How the measure was on the shortest, middle and longest days.
+    // How the measure was on the shortest, middle and longest days, or the like.
+    // Rain and snow count from 1 mm and 1 cm, because NASA's figures cover a wide
+    // area and are seldom exactly zero.
     QVariantList groups;
     if (result.moreNeeded == 0 && result.correlation) {
-        const auto thirdsOfDays = thirds(matched.pairs);
-        const QString names[] = {tr("Shortest days"), tr("In between"), tr("Longest days")};
+        const bool inHalves = *layer == Layer::Rain || *layer == Layer::Snow;
+        const auto split = inHalves ? halves(matched.pairs, shownAs(*layer).factor) : thirds(matched.pairs);
+        const auto names = groupNames(*layer);
         double largest = isMood ? 1 : 0;
-        for (const Group &group : thirdsOfDays)
+        for (const Group &group : split)
             largest = std::max(largest, std::abs(group.average));
-        for (size_t i = thirdsOfDays.size(); i-- > 0;) {
-            const Group &group = thirdsOfDays[i];
+        for (size_t i = split.size(); i-- > 0;) {
+            const Group &group = split[i];
             if (group.days == 0)
                 continue;
             const QString number = locale.toString(group.average, 'g', 3);
@@ -291,22 +518,45 @@ QVariantMap AppModel::daylightAnswer(int days) const
         how.append(tr("Correlation (Pearson, day by day): %1, where 0 is no link and 1 or \u22121 is a "
                       "perfect one.").arg(locale.toString(*result.correlation, 'f', 2).replace(u'-', QChar(0x2212))));
     how.append(tr("Based on %1 from %2 to %3.").arg(inDays(result.days), date(from), date(to)));
-    if (matched.leftOut) {
+    const auto recorded = std::count_if(series.values.begin(), series.values.end(),
+                                        [](const auto &value) { return value.has_value(); });
+    if (const int skipped = int(series.values.size()) - int(recorded)) {
         how.append(tr("Left out: %1 with no record. Days you skipped may have been different from the "
-                      "ones you recorded.").arg(inDays(matched.leftOut)));
+                      "ones you recorded.").arg(inDays(skipped)));
+    }
+    if (const int waiting = int(recorded) - result.days) {
+        how.append(tr("Also left out: %1 with a record but no weather. NASA's figures arrive a few days "
+                      "late and start in 1981. The app adds new ones by itself.").arg(inDays(waiting)));
     }
     how.append(tr("When %1 was recorded several times in a day, the app used %2.")
                    .arg(name, combined[int(set->reading.combine)]));
     if (isMood)
         how.append(tr("The exact values were compared, not the seven names."));
-    how.append(tr("Daylight is from sunrise to sunset in %1, worked out on this device.").arg(cityName()));
+    QString credit;
+    if (*layer == Layer::Daylight) {
+        how.append(tr("Daylight is from sunrise to sunset in %1, worked out on this device.").arg(cityName()));
+    } else {
+        const Weather &weather = *current()->weather;
+        if (*layer == Layer::Rain)
+            how.append(tr("A wet day has at least %1 of rain or melted snow.").arg(layerText(*layer, shownAs(*layer).factor)));
+        else if (*layer == Layer::Snow)
+            how.append(tr("A day counts as snow when at least %1 lies on the ground.").arg(layerText(*layer, shownAs(*layer).factor)));
+        // The reference that NASA asks for: the service, its version and the date.
+        how.append(tr("The weather was obtained from the NASA Langley Research Center's POWER Project, "
+                      "funded by the NASA Earth Science Division (Daily %1, on %2). NASA improves its "
+                      "figures for a few months, so a recent result can change slightly.")
+                       .arg(toQt(weather.version), date(weather.asked)));
+        credit = tr("Weather from NASA POWER. It describes a wide area around %1, not one street.")
+                     .arg(cityName().section(u',', 0, 0));
+    }
 
     return {{QStringLiteral("verdict"), toQt(words.verdict)},
             {QStringLiteral("sentence"), toQt(words.sentence)},
             {QStringLiteral("more"), toQt(words.more)},
-            {QStringLiteral("groupsTitle"), tr("%1 by length of day").arg(name)},
+            {QStringLiteral("groupsTitle"), groupsTitle(*layer).arg(name)},
             {QStringLiteral("groups"), groups},
             {QStringLiteral("fromMiddle"), isMood},
+            {QStringLiteral("credit"), credit},
             {QStringLiteral("how"), how.join(u' ')}};
 }
 
@@ -326,6 +576,7 @@ bool AppModel::keep(const Project &project)
     emit projectsChanged();
     emit projectChanged();
     emit measureChanged();
+    lookUpWeather();
     return true;
 }
 
@@ -340,7 +591,7 @@ QString AppModel::createProject(const QString &name)
                 .arg(toQt(project.name));
     }
     m_current.clear();
-    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false}))
+    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, {}, false, {}}))
         setPage(QStringLiteral("import"));
     return {};
 }
@@ -350,6 +601,7 @@ void AppModel::openProject(const QString &id)
     m_current = id;
     emit projectChanged();
     emit measureChanged();
+    lookUpWeather();
     setPage(hasData() ? QStringLiteral("chart") : QStringLiteral("import"));
 }
 
@@ -361,6 +613,7 @@ void AppModel::deleteProject(const QString &id)
     if (m_current == id)
         m_current.clear();
     m_projects.removeIf([&](const Project &project) { return toQt(project.id) == id; });
+    lookUpWeather(); // stops one for the deleted project
     emit projectsChanged();
     emit projectChanged();
 }
@@ -383,7 +636,7 @@ void AppModel::openSample()
     const auto draft = readDraft(file.readAll(), error);
     Project project{newId(), name.toStdString(), {}, now(),
                     finished(draft, QFileInfo(file).fileName()),
-                    City{"Oslo, Norway", {59.91, 10.75}}, false}; // as in tools/make_samples.py
+                    City{"Oslo, Norway", {59.91, 10.75}}, {}, false, {}}; // as in tools/make_samples.py
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
     if (!emptied.isEmpty())

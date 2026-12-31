@@ -5,6 +5,7 @@
 #include "measurechart.h"
 
 #include "convert.h"
+#include "weather.h"
 
 #include <QKeyEvent>
 #include <QLocale>
@@ -36,10 +37,25 @@ QString shortDate(QDate date, bool withYear)
     return QLocale().toString(date, withYear ? QStringLiteral("MMM d, yyyy") : QStringLiteral("MMM d"));
 }
 
+// The next round number: 1, 2 or 5, times a power of ten.
+double roundStep(double rough)
+{
+    const double power = std::pow(10, std::floor(std::log10(rough)));
+    const double part = rough / power;
+    return power * (part <= 1 ? 1 : part <= 2 ? 2 : part <= 5 ? 5 : 10);
+}
+
 // The decimals needed to tell apart values that are `step` apart.
 int decimalsFor(double step)
 {
     return std::clamp(int(-std::floor(std::log10(step) + 1e-9)), 0, 8);
+}
+
+// The end of a strip's scale, with just enough decimals and the layer's unit.
+QString endText(Layer layer, double value, double range)
+{
+    const QString unit = AppModel::layerText(layer, 0).section(u' ', 1);
+    return QLocale().toString(value, 'f', decimalsFor(roundStep(range / 4))) + u' ' + unit;
 }
 }
 
@@ -91,15 +107,10 @@ void MeasureChart::setRange()
     m_trend = m_allTrend.last(wanted);
     m_selected = -1;
 
-    m_light.clear();
-    if (const Place *place = m_source ? m_source->daylightPlace() : nullptr) {
-        for (size_t i = 0; i < m_series.values.size(); ++i)
-            m_light.push_back(daylightOn(m_series.dayAt(i), *place).hours);
-        if (!m_light.empty()) {
-            const auto [least, most] = std::minmax_element(m_light.begin(), m_light.end());
-            m_leastLight = std::floor(*least);
-            m_mostLight = std::max(m_leastLight + 1, std::ceil(*most));
-        }
+    m_strips.clear();
+    if (m_source && !m_series.values.empty()) {
+        for (const Layer layer : m_source->shownLayers())
+            m_strips.push_back(stripFor(layer));
     }
 
     // A scale of round numbers that fits every value.
@@ -118,15 +129,60 @@ void MeasureChart::setRange()
         low -= room;
         high += room;
     }
-    const double rough = (high - low) / 5;
-    const double power = std::pow(10, std::floor(std::log10(rough)));
-    const double part = rough / power;
-    m_step = power * (part <= 1 ? 1 : part <= 2 ? 2 : part <= 5 ? 5 : 10);
+    m_step = roundStep((high - low) / 5);
     m_bottom = std::floor(low / m_step) * m_step;
     m_top = std::ceil(high / m_step) * m_step;
 
     emit readingChanged();
     update();
+}
+
+MeasureChart::Strip MeasureChart::stripFor(Layer layer) const
+{
+    const auto count = m_series.values.size();
+    Series series{m_series.firstDay, std::vector<std::optional<double>>(count)};
+    const Day last = m_series.dayAt(count - 1);
+    const DailyValues found = m_source->layerValues(layer, series.firstDay, last);
+    for (const auto &[day, value] : found)
+        series.values[size_t(day.number() - series.firstDay.number())] = value;
+
+    Strip strip;
+    strip.layer = layer;
+    strip.values = series.values;
+    // Weather jumps from day to day, so it is smoothed whenever the measure is.
+    strip.line = isWeather(layer) && isSmoothed() ? series.movingAverage(TrendReach).values : series.values;
+
+    if (layer == Layer::Cloud) {
+        strip.top = 100;
+    } else if (!found.empty()) {
+        // Rain is drawn day by day, and a line only has to fit itself.
+        const auto &drawn = layer == Layer::Rain ? strip.values : strip.line;
+        double low = 0;
+        double high = 0;
+        bool any = false;
+        for (const auto &value : drawn) {
+            if (!value)
+                continue;
+            low = any ? std::min(low, *value) : *value;
+            high = any ? std::max(high, *value) : *value;
+            any = true;
+        }
+        if (layer == Layer::Rain || layer == Layer::Snow)
+            low = 0;
+        const double step = high > low ? roundStep((high - low) / 4) : 1;
+        strip.bottom = std::floor(low / step) * step;
+        strip.top = std::max(strip.bottom + step, std::ceil(high / step) * step);
+    }
+
+    if (isWeather(layer) && !found.empty()) {
+        const Day today = AppModel::today();
+        qsizetype from = qsizetype(count);
+        while (from > 0 && !strip.values[size_t(from - 1)] && mayStillCome(m_series.dayAt(size_t(from - 1)), today))
+            --from;
+        if (from < qsizetype(count))
+            strip.waitingFrom = from;
+    }
+    return strip;
 }
 
 QDate MeasureChart::dateAt(qsizetype day) const
@@ -164,9 +220,7 @@ QString MeasureChart::detail() const
     if (m_series.values.empty())
         return {};
     if (m_selected >= 0) {
-        const QString date = QLocale().toString(dateAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
-        return m_light.empty() ? date
-            : tr("%1. Daylight: %2 hours.").arg(date, QLocale().toString(m_light[size_t(m_selected)], 'f', 1));
+        return QLocale().toString(dateAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
     }
     const QDate last = dateAt(count() - 1);
     return tr("%1 to %2. Touch the chart to see a day.")
@@ -175,8 +229,36 @@ QString MeasureChart::detail() const
 
 QString MeasureChart::key() const
 {
-    return isSmoothed() ? tr("Each dot is a day. The line is the 7-day average.")
-                        : tr("Each dot is a day with a record.");
+    const auto has = [this](auto test) { return std::any_of(m_strips.begin(), m_strips.end(), test); };
+    const bool lines = has([](const Strip &strip) { return isWeather(strip.layer) && strip.layer != Layer::Rain; });
+    QString key = !isSmoothed() ? tr("Each dot is a day with a record.")
+        : lines ? tr("Each dot is a day. The lines are 7-day averages.")
+                : tr("Each dot is a day. The line is the 7-day average.");
+    if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
+        key += u' ' + tr("Shaded days have no weather yet. NASA's figures arrive a few days late.");
+    return key;
+}
+
+QString MeasureChart::stripText(const Strip &strip, qsizetype day) const
+{
+    if (const auto value = strip.values[size_t(day)])
+        return AppModel::layerText(strip.layer, *value);
+    return strip.waitingFrom >= 0 && day >= strip.waitingFrom ? tr("Not in yet") : tr("No figure");
+}
+
+QString MeasureChart::spoken() const
+{
+    QString text = heading() + QStringLiteral(". ") + detail();
+    if (m_selected >= 0) {
+        for (const Strip &strip : m_strips)
+            text += QStringLiteral(". %1: %2").arg(AppModel::layerName(strip.layer), stripText(strip, m_selected));
+    }
+    return text;
+}
+
+double MeasureChart::layersHeight() const
+{
+    return StripHeight * double(m_strips.size());
 }
 
 QRectF MeasureChart::plotArea() const
@@ -190,17 +272,25 @@ QRectF MeasureChart::plotArea() const
                                       QLocale().toString(value, 'f', decimalsFor(m_step))));
         left += 14;
     }
-    if (!m_light.empty()) // room for the name of the layer
-        left = std::max(left, 72.0);
+    // Room for the names of the layers and the ends of their scales.
+    const QFontMetricsF plain(labelFont());
+    const QFontMetricsF strong(labelFont(true));
+    for (const Strip &strip : m_strips) {
+        left = std::max(left, strong.horizontalAdvance(AppModel::layerName(strip.layer)) + 12);
+        for (const double end : {strip.bottom, strip.top})
+            left = std::max(left, plain.horizontalAdvance(endText(strip.layer, end, strip.top - strip.bottom)) + 12);
+    }
     // Numbers sit on the lines at the very top and bottom, so they need room.
     const double top = m_isMood ? 0 : 10;
-    return QRectF(left, top, std::max(0.0, width() - left - 4), std::max(0.0, height() - DatesHeight - (m_light.empty() ? 0 : StripHeight) - 1.4 * top));
+    return QRectF(left, top, std::max(0.0, width() - left - 4),
+                  std::max(0.0, height() - DatesHeight - layersHeight() - 1.4 * top));
 }
 
-QRectF MeasureChart::daylightArea() const
+QRectF MeasureChart::stripArea(size_t strip) const
 {
     const QRectF plot = plotArea();
-    return QRectF(plot.left(), height() - DatesHeight - StripHeight + 24, plot.width(), StripHeight - 32);
+    const double top = height() - DatesHeight - StripHeight * double(m_strips.size() - strip);
+    return QRectF(plot.left(), top + 24, plot.width(), StripHeight - 32);
 }
 
 double MeasureChart::xOf(qsizetype day) const
@@ -239,7 +329,8 @@ void MeasureChart::paint(QPainter *painter)
         paintNumbers(painter);
     paintDates(painter);
     paintDays(painter);
-    paintDaylight(painter);
+    for (size_t i = 0; i < m_strips.size(); ++i)
+        paintStrip(painter, i);
     paintSelection(painter);
 }
 
@@ -339,37 +430,66 @@ void MeasureChart::paintDays(QPainter *painter) const
     painter->drawPath(line);
 }
 
-void MeasureChart::paintDaylight(QPainter *painter) const
+void MeasureChart::paintStrip(QPainter *painter, size_t index) const
 {
-    if (m_light.empty())
-        return;
-    const QRectF strip = daylightArea();
-    const QLocale locale;
-    painter->setFont(labelFont());
-    for (const double hours : {m_mostLight, m_leastLight}) {
-        const double y = hours == m_mostLight ? strip.top() : strip.bottom();
-        painter->setPen(QPen(m_gridLine, 1));
-        painter->drawLine(QPointF(strip.left(), y), QPointF(strip.right(), y));
-        painter->setPen(m_muted);
-        painter->drawText(QRectF(0, y - 10, strip.left() - 10, 20), Qt::AlignRight | Qt::AlignVCenter,
-                          tr("%1 h").arg(locale.toString(hours, 'f', 0)));
-    }
+    const Strip &strip = m_strips[index];
+    const QRectF area = stripArea(index);
     painter->setFont(labelFont(true));
     painter->setPen(m_ink);
-    painter->drawText(QRectF(0, strip.center().y() - 10, strip.left() - 10, 20),
-                      Qt::AlignRight | Qt::AlignVCenter, tr("Daylight"));
+    painter->drawText(QRectF(0, area.center().y() - 10, area.left() - 10, 20),
+                      Qt::AlignRight | Qt::AlignVCenter, AppModel::layerName(strip.layer));
+    painter->setFont(labelFont());
+    if (std::none_of(strip.values.begin(), strip.values.end(), [](const auto &value) { return value.has_value(); })) {
+        painter->setPen(QPen(m_gridLine, 1));
+        painter->drawLine(area.bottomLeft(), area.bottomRight());
+        painter->setPen(m_muted);
+        painter->drawText(area, Qt::AlignCenter, tr("No weather here yet"));
+        return;
+    }
 
+    if (strip.waitingFrom >= 0) {
+        const double left = area.left() + double(strip.waitingFrom) * area.width() / double(count());
+        painter->fillRect(QRectF(left, area.top(), area.right() - left, area.height()), m_gridLine);
+    }
+    for (const double end : {strip.top, strip.bottom}) {
+        const double y = end == strip.top ? area.top() : area.bottom();
+        painter->setPen(QPen(m_gridLine, 1));
+        painter->drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
+        painter->setPen(m_muted);
+        painter->drawText(QRectF(0, y - 10, area.left() - 10, 20), Qt::AlignRight | Qt::AlignVCenter,
+                          endText(strip.layer, end, strip.top - strip.bottom));
+    }
+
+    const auto heightOf = [&](double value) {
+        return area.bottom() - (value - strip.bottom) / (strip.top - strip.bottom) * area.height();
+    };
+    if (strip.layer == Layer::Rain) { // a total for each day, so bars
+        const double wide = std::clamp(area.width() / double(count()) * 0.7, 1.0, 14.0);
+        for (qsizetype day = 0; day < count(); ++day) {
+            if (const auto value = strip.values[size_t(day)]; value && *value > 0) {
+                const double y = heightOf(*value);
+                painter->fillRect(QRectF(xOf(day) - wide / 2, y, wide, area.bottom() - y), m_layerColor);
+            }
+        }
+        return;
+    }
     QPainterPath line;
-    for (size_t i = 0; i < m_light.size(); ++i) {
-        const double share = (m_light[i] - m_leastLight) / (m_mostLight - m_leastLight);
-        const QPointF point(xOf(qsizetype(i)), strip.bottom() - share * strip.height());
-        if (i == 0)
-            line.moveTo(point);
-        else
+    bool joined = false;
+    for (qsizetype day = 0; day < count(); ++day) {
+        const auto value = strip.line[size_t(day)];
+        if (!value) {
+            joined = false;
+            continue;
+        }
+        const QPointF point(xOf(day), heightOf(*value));
+        if (joined)
             line.lineTo(point);
+        else
+            line.moveTo(point);
+        joined = true;
     }
     painter->setBrush(Qt::NoBrush);
-    painter->setPen(QPen(m_daylight, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setPen(QPen(m_layerColor, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     painter->drawPath(line);
 }
 
@@ -380,10 +500,19 @@ void MeasureChart::paintSelection(QPainter *painter) const
     const QRectF plot = plotArea();
     const double x = xOf(m_selected);
     painter->setPen(QPen(m_ink, 1.5));
-    painter->drawLine(QPointF(x, plot.top()), QPointF(x, m_light.empty() ? plot.bottom() : daylightArea().bottom()));
+    painter->drawLine(QPointF(x, plot.top()), QPointF(x, m_strips.empty() ? plot.bottom() : stripArea(m_strips.size() - 1).bottom()));
     if (const auto value = valueAt(m_selected)) {
         painter->setBrush(dotColor(*value));
         painter->drawEllipse(QPointF(x, yOf(dotValue(*value))), 6, 6);
+    }
+    // What each layer was on that day, in the space above its strip.
+    painter->setFont(labelFont(true));
+    const QFontMetricsF metrics(painter->font());
+    for (size_t i = 0; i < m_strips.size(); ++i) {
+        const QString text = stripText(m_strips[i], m_selected);
+        const double wide = metrics.horizontalAdvance(text) + 12;
+        const double left = x + 6 + wide > plot.right() ? x - 6 - wide : x + 6;
+        painter->drawText(QRectF(left, stripArea(i).top() - 20, wide, 18), Qt::AlignCenter, text);
     }
 }
 

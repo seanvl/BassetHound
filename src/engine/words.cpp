@@ -6,8 +6,23 @@
 
 namespace basset {
 
-LayerWords daylightWords()
+LayerWords wordsFor(Layer layer)
 {
+    constexpr auto seasons = "Weather follows the seasons, so something else that changes with them could be behind it.";
+    switch (layer) {
+    case Layer::Daylight:
+        break;
+    case Layer::Temperature:
+        return {"temperature", "Warmer days", "Colder days", seasons};
+    case Layer::Rain:
+        return {"rain", "Wetter days", "Drier days", seasons};
+    case Layer::Snow:
+        return {"snow", "Days with more snow", "Days with less snow", seasons};
+    case Layer::Cloud:
+        return {"cloud cover", "Cloudier days", "Clearer days", seasons};
+    case Layer::Pressure:
+        return {"air pressure", "Days with higher air pressure", "Days with lower air pressure", seasons};
+    }
     return {"daylight", "Longer days", "Shorter days",
             "Daylight follows the seasons, so something else that changes with them could be behind it."};
 }
@@ -20,7 +35,7 @@ AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWor
     if (answer.moreNeeded > 0) {
         const std::string days = std::to_string(answer.days) + (answer.days == 1 ? " day" : " days");
         return {"Not enough data", "Not enough days to say yet.",
-                "These dates have " + days + " with a record. About " + std::to_string(answer.moreNeeded)
+                "These dates have " + days + " to compare. About " + std::to_string(answer.moreNeeded)
                     + " more are needed. Try a longer time range, or keep recording."};
     }
     if (!answer.correlation)

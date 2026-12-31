@@ -73,6 +73,79 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     }
     return set;
 }
+
+Json toJson(const Weather &weather)
+{
+    Json json = Json::object();
+    json.set("latitude", weather.place.latitude);
+    json.set("longitude", weather.place.longitude);
+    json.set("first", weather.days.first.toString());
+    json.set("last", weather.days.last.toString());
+    json.set("asked", weather.asked.toString());
+    json.set("version", weather.version);
+    // A list with a place for every day is much smaller than naming each day.
+    Json figures = Json::object();
+    for (const auto &[layer, values] : weather.figures) {
+        Json list = Json::list();
+        for (int day = weather.days.first.number(); day <= weather.days.last.number(); ++day) {
+            const auto it = values.find(Day(day));
+            list.add(it == values.end() ? Json() : Json(it->second));
+        }
+        figures.set(std::string(layerKey(layer)), std::move(list));
+    }
+    json.set("figures", std::move(figures));
+    return json;
+}
+
+// Nothing if it is damaged: the app can look it up again.
+std::optional<Weather> weatherFrom(const Json &json)
+{
+    const auto day = [&](std::string_view name) {
+        return readWhen(json[name].toText(), DateOrder::MonthFirst);
+    };
+    const auto first = day("first");
+    const auto last = day("last");
+    const auto asked = day("asked");
+    for (const auto &reading : {first, last, asked}) {
+        if (reading.result != WhenReading::Read)
+            return std::nullopt;
+    }
+    Weather weather{{json["latitude"].toNumber(), json["longitude"].toNumber()},
+                    {first.when.day, last.when.day}, asked.when.day, json["version"].toText(), {}};
+    const Json &figures = json["figures"];
+    for (std::size_t i = 0; i < figures.items().size(); ++i) {
+        const auto layer = layerFromKey(figures.names()[i]);
+        if (!layer)
+            continue;
+        DailyValues &values = weather.figures[*layer];
+        int number = weather.days.first.number();
+        for (const Json &value : figures.at(i).items()) {
+            if (value.type() == Json::Number)
+                values[Day(number)] = value.toNumber();
+            ++number;
+        }
+    }
+    return weather;
+}
+}
+
+bool Project::shows(Layer layer) const
+{
+    return std::find(layers.begin(), layers.end(), layer) != layers.end();
+}
+
+std::optional<DayRange> Project::recordedDays() const
+{
+    std::optional<DayRange> days;
+    for (const DataSet &set : dataSets) {
+        if (set.records.empty())
+            continue;
+        const Day first = set.records.front().when.day;
+        const Day last = set.records.back().when.day;
+        days = days ? DayRange{std::min(days->first, first), std::max(days->last, last)}
+                    : DayRange{first, last};
+    }
+    return days;
 }
 
 const DataSet *Project::mainMeasure() const
@@ -108,10 +181,13 @@ std::string Project::write() const
         place.set("longitude", city->place.longitude);
         json.set("city", std::move(place));
     }
-    Json layers = Json::list();
-    if (showsDaylight)
-        layers.add("daylight");
-    json.set("layers", std::move(layers));
+    Json shown = Json::list();
+    for (const Layer layer : layers)
+        shown.add(std::string(layerKey(layer)));
+    json.set("layers", std::move(shown));
+    json.set("mayAskNasa", mayAskNasa);
+    if (weather)
+        json.set("weather", toJson(*weather));
     return json.write();
 }
 
@@ -122,7 +198,7 @@ std::optional<Project> Project::read(std::string_view text)
         return std::nullopt;
     const double format = (*json)["format"].toNumber();
     Project project{(*json)["id"].toText(), (*json)["name"].toText(), (*json)["main"].toText(),
-                    (*json)["created"].toText(), {}, {}, false};
+                    (*json)["created"].toText(), {}, {}, {}, (*json)["mayAskNasa"].toBool(), {}};
     if (format < 1 || format > FileFormat || project.id.empty())
         return std::nullopt;
     for (const Json &item : (*json)["dataSets"].items()) {
@@ -134,8 +210,13 @@ std::optional<Project> Project::read(std::string_view text)
     const Json &city = (*json)["city"];
     if (city.type() == Json::Object)
         project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()}};
-    for (const Json &layer : (*json)["layers"].items())
-        project.showsDaylight = project.showsDaylight || (layer.toText() == "daylight" && project.city);
+    for (const Json &item : (*json)["layers"].items()) {
+        const auto layer = layerFromKey(item.toText()); // a newer app can have more of them
+        if (layer && project.city && !project.shows(*layer) && (project.mayAskNasa || !isWeather(*layer)))
+            project.layers.push_back(*layer);
+    }
+    if ((*json)["weather"].type() == Json::Object)
+        project.weather = weatherFrom((*json)["weather"]);
     return project;
 }
 

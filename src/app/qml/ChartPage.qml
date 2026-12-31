@@ -71,7 +71,7 @@ Page {
             MeasureChart {
                 id: chart
                 width: parent.width
-                height: Math.max(290, Math.min(440, page.height - 390)) + (App.showsDaylight ? 76 : 0)
+                height: Math.max(290, Math.min(440, page.height - 390)) + layersHeight
                 source: App
                 days: ranges.days
                 focus: true
@@ -81,9 +81,9 @@ Page {
                 gridLine: Theme.line
                 pleasant: Theme.up
                 unpleasant: Theme.down
-                daylight: Theme.daylight
+                layerColor: Theme.layer
                 Accessible.role: Accessible.Chart
-                Accessible.name: App.measureName + ". " + chart.heading + ". " + chart.detail
+                Accessible.name: App.measureName + ". " + chart.spoken
             }
             Words {
                 quiet: true
@@ -92,9 +92,11 @@ Page {
             }
         }
         AnswerPanel {
+            id: answers
             width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
             days: ranges.days
-            onAddLayer: layers.open()
+            onAddLayer: layers.askLayer()
+            onChangeCity: layers.askCity()
         }
     }
     Flow {
@@ -111,5 +113,8 @@ Page {
         }
     }
 
-    LayerDialog { id: layers }
+    LayerDialog {
+        id: layers
+        onAdded: key => answers.picked = key
+    }
 }

@@ -11,13 +11,18 @@ Column {
 
     property int days: 0
     property bool explained: false
+    property string picked: "" // the layer to compare with
     signal addLayer()
+    signal changeCity()
 
+    readonly property var shown: App.layers.filter(layer => layer.shown)
+    readonly property var compared: shown.find(layer => layer.key === picked) ?? shown[0] ?? null
     // Naming what the answer depends on makes it follow every change.
     readonly property var answer: {
         App.measureName
         App.cityName
-        return App.showsDaylight ? App.daylightAnswer(days) : null
+        const found = compared !== null ? App.layerAnswer(compared.key, days) : {}
+        return found.verdict !== undefined ? found : null
     }
     // Bigger changes, such as a corrected mood scale, come without a new name.
     Connections {
@@ -28,7 +33,7 @@ Column {
     spacing: 10
 
     Column {
-        visible: panel.answer === null
+        visible: panel.compared === null
         width: parent.width
         spacing: 10
         Words {
@@ -41,8 +46,52 @@ Column {
         }
         PushButton {
             look: "main"
-            text: qsTr("Add daylight")
-            onClicked: App.cityName === "" ? panel.addLayer() : App.setShowsDaylight(true)
+            text: qsTr("Add daylight or weather")
+            onClicked: panel.addLayer()
+        }
+    }
+
+    // Which layer the answer is about, when there are several.
+    Flow {
+        visible: panel.shown.length > 1
+        width: parent.width
+        spacing: 8
+        bottomPadding: 6
+        Repeater {
+            model: panel.shown
+            PushButton {
+                required property var modelData
+                text: modelData.name
+                chosen: panel.compared !== null && panel.compared.key === modelData.key
+                Accessible.name: qsTr("Compare with %1").arg(modelData.name)
+                onClicked: panel.picked = modelData.key
+            }
+        }
+    }
+
+    // How the lookup is going. Saved weather stays in use meanwhile.
+    Column {
+        visible: panel.compared !== null && panel.compared.weather
+                 && (App.weatherLoading || App.weatherError !== "" || panel.answer === null)
+        width: parent.width
+        spacing: 10
+        Words {
+            text: App.weatherLoading ? qsTr("Getting the weather from NASA\u2026")
+                : App.weatherError === "" ? qsTr("There is no weather for these dates yet")
+                : panel.answer === null ? qsTr("The weather could not be looked up")
+                                        : qsTr("The newest weather could not be looked up")
+            font { pixelSize: panel.answer === null ? 24 : 16; weight: Font.Bold }
+        }
+        Words {
+            quiet: true
+            text: App.weatherLoading ? qsTr("Many years can take a minute.")
+                : App.weatherError !== "" ? App.weatherError + " " + qsTr("Your records are saved and have not changed.")
+                : qsTr("NASA's figures arrive a few days late and start in 1981. The app adds new ones by itself.")
+        }
+        PushButton {
+            visible: App.weatherError !== ""
+            text: qsTr("Try again")
+            onClicked: App.lookUpWeather()
         }
     }
 
@@ -135,6 +184,12 @@ Column {
             text: qsTr("The upright line is Neutral. Bars to the right are better.")
         }
 
+        Words {
+            visible: text !== ""
+            quiet: true
+            font.pixelSize: 14
+            text: panel.answer?.credit ?? ""
+        }
         PushButton {
             look: "link"
             text: panel.explained ? qsTr("Hide how this was worked out") : qsTr("How this was worked out")
@@ -146,17 +201,25 @@ Column {
             text: panel.answer?.how ?? ""
             font.pixelSize: 15
         }
-        Flow {
-            width: parent.width
-            spacing: 10
-            PushButton {
-                text: qsTr("Change city")
-                onClicked: panel.addLayer()
-            }
-            PushButton {
-                text: qsTr("Remove daylight")
-                onClicked: App.setShowsDaylight(false)
-            }
+    }
+
+    Flow {
+        visible: panel.compared !== null
+        width: parent.width
+        spacing: 10
+        topPadding: 6
+        PushButton {
+            visible: panel.shown.length < App.layers.length
+            text: qsTr("Add a layer")
+            onClicked: panel.addLayer()
+        }
+        PushButton {
+            text: qsTr("Remove %1").arg((panel.compared?.name ?? "").toLowerCase())
+            onClicked: App.removeLayer(panel.compared.key)
+        }
+        PushButton {
+            text: qsTr("Change city")
+            onClicked: panel.changeCity()
         }
     }
 }

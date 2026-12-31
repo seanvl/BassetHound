@@ -215,25 +215,37 @@ static void json()
 static void projects()
 {
     Project project{"p1", "Caf\u00e9 \"one\"", "d1", "2026-01-01T00:00:00",
-                    readFile("Date,Mood,Note\n2026-01-01 08:00,5,\"a, b\nc\"\n2026-01-02,,d\n").dataSets(), {}, false};
+                    readFile("Date,Mood,Note\n2026-01-01 08:00,5,\"a, b\nc\"\n2026-01-02,,d\n").dataSets(), {}, {}, false, {}};
     project.dataSets[0].id = "d1";
     project.dataSets[1].id = "d2";
     project.dataSets[1].source = "x.csv";
     project.city = City{"Oslo, Norway", {59.91, 10.75}};
-    project.showsDaylight = true;
+    project.layers = {Layer::Rain, Layer::Daylight};
+    project.mayAskNasa = true;
+    project.weather = Weather{{59.9, 10.8}, {Day(20454), Day(20456)}, Day(20460), "v2.8",
+                              {{Layer::Rain, {{Day(20454), 0.1}, {Day(20456), 7.25}}}, {Layer::Cloud, {}}}};
     const auto loaded = Project::read(project.write());
     CHECK(loaded.has_value());
     SAME(loaded->write(), project.write());
     SAME(loaded->name, project.name);
     SAME(loaded->city->place.latitude, 59.91);
-    CHECK(loaded->showsDaylight);
+    CHECK(loaded->layers == project.layers);
+    CHECK(loaded->weather->figures == project.weather->figures); // the missing day stays missing
+    SAME(loaded->weather->asked.number(), 20460);
+    SAME(loaded->recordedDays()->first.toString(), "2026-01-01");
+    SAME(loaded->recordedDays()->last.toString(), "2026-01-02");
+    // Weather needs the user's agreement, and a layer from a newer app is skipped.
+    const auto careful = Project::read(R"({"format": 1, "id": "x", "dataSets": [], "weather": {"first": "?"},
+        "city": {"name": "Oslo", "latitude": 59.91, "longitude": 10.75},
+        "layers": ["temperature", "moonlight", "daylight", "daylight"]})");
+    CHECK(careful && careful->layers == std::vector<Layer>{Layer::Daylight} && !careful->weather);
     // A file from before there were cities and layers.
     const auto older = Project::read(R"({"format": 1, "id": "x", "dataSets": []})");
-    CHECK(older && !older->city && !older->showsDaylight);
+    CHECK(older && !older->city && older->layers.empty() && !older->recordedDays());
     SAME(loaded->mainMeasure()->id, "d1");
     // Without a choice, mood comes before what was there first.
     Project several{"p2", "Several", "gone", "", readFile("Date,Sleep,Mood\n2026-01-01,7,5\n").dataSets(),
-                    {}, false};
+                    {}, {}, false, {}};
     SAME(several.mainMeasure()->reading.name, "Mood");
     SAME(loaded->dataSets[1].records[0].text, "a, b\nc");
     SAME(loaded->dataSets[0].records[0].when.toString(), "2026-01-01T08:00:00.000");

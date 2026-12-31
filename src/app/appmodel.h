@@ -8,6 +8,7 @@
 #include "importer.h"
 #include "projectstore.h"
 #include "series.h"
+#include "weatherlookup.h"
 
 #include <QObject>
 #include <QUrl>
@@ -47,8 +48,14 @@ class AppModel : public QObject
 
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
-    Q_PROPERTY(bool showsDaylight READ showsDaylight NOTIFY measureChanged)
+    // Everything that can be laid under the measure: key, name, hint and shown.
+    Q_PROPERTY(QVariantList layers READ layers NOTIFY measureChanged)
     Q_PROPERTY(QString cityName READ cityName NOTIFY measureChanged)
+    Q_PROPERTY(bool weatherAllowed READ weatherAllowed NOTIFY measureChanged)
+    // The rounded place that is sent to NASA, in words.
+    Q_PROPERTY(QString weatherPlace READ weatherPlace NOTIFY measureChanged)
+    Q_PROPERTY(bool weatherLoading READ weatherLoading NOTIFY weatherChanged)
+    Q_PROPERTY(QString weatherError READ weatherError NOTIFY weatherChanged)
     Q_PROPERTY(int windowFlags READ windowFlags CONSTANT)
 
 public:
@@ -77,16 +84,28 @@ public:
     void setMainKey(const QString &key);
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
-    bool showsDaylight() const;
+    QVariantList layers() const;
     QString cityName() const;
+    bool weatherAllowed() const;
+    QString weatherPlace() const;
+    bool weatherLoading() const { return m_lookup.isBusy(); }
+    QString weatherError() const { return m_weatherError; }
     static int windowFlags();
 
     // The data set that the chart opens on, or null.
     const basset::DataSet *mainMeasure() const;
     // The last `days` days of it, or all of them if `days` is 0.
     basset::Series measureSeries(int days) const;
-    // Where to work out daylight for, or null when it is not on the chart.
-    const basset::Place *daylightPlace() const;
+    // The layers on the chart, from top to bottom.
+    std::vector<basset::Layer> shownLayers() const;
+    // The figures of a layer from one day to another, in the units it is shown in.
+    basset::DailyValues layerValues(basset::Layer layer, basset::Day from, basset::Day to) const;
+    static QString layerName(basset::Layer layer);
+    // A figure with its unit, such as "8.5 h" or "41 \u00b0F".
+    static QString layerText(basset::Layer layer, double value);
+    static basset::Day today();
+    // Where to look up weather instead of NASA, for tests.
+    void setWeatherAddress(const QUrl &address) { m_lookup.setAddress(address); }
 
     // Creates a project and opens it. Returns what is wrong with the name, if
     // anything is.
@@ -100,13 +119,19 @@ public:
 
     // The largest cities that match what was typed, as name and where.
     Q_INVOKABLE QVariantList findCities(const QString &typed);
-    // Puts daylight on the chart, for one of the cities found last.
+    // Moves the project to one of the cities found last.
     Q_INVOKABLE void chooseCity(int index);
-    // Shows daylight for the city the project already has.
-    Q_INVOKABLE void setShowsDaylight(bool shows);
-    // Whether the measure goes with daylight, in words and figures, over the last
-    // `days` days.
-    Q_INVOKABLE QVariantMap daylightAnswer(int days) const;
+    // Remembers that the user agreed to look up weather from NASA.
+    Q_INVOKABLE void allowWeather();
+    // Puts a layer on the chart. It needs a city, and weather needs the user's
+    // agreement too; without them nothing happens.
+    Q_INVOKABLE void addLayer(const QString &key);
+    Q_INVOKABLE void removeLayer(const QString &key);
+    // Whether the measure goes with a layer, in words and figures, over the last
+    // `days` days. Empty when there is nothing to compare with yet.
+    Q_INVOKABLE QVariantMap layerAnswer(const QString &key, int days) const;
+    // Looks up the weather that the chart needs and does not have.
+    Q_INVOKABLE void lookUpWeather();
 
     Q_INVOKABLE void importFile(const QUrl &file);
     Q_INVOKABLE void editData();
@@ -128,6 +153,7 @@ signals:
     void tidyChanged();
     void problemChanged();
     void measureChanged();
+    void weatherChanged();
 
 private:
     basset::Project *current();
@@ -142,7 +168,11 @@ private:
     // Swaps in a changed project if it can be saved.
     bool keep(const basset::Project &project);
 
+    void takeWeather(const WeatherLookup::Result &result);
+
     ProjectStore m_store;
+    WeatherLookup m_lookup;
+    QString m_weatherError;
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;

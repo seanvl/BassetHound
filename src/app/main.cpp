@@ -33,24 +33,32 @@ int main(int argc, char *argv[])
         QStringLiteral("Keep projects in <folder> instead of the usual place."), QStringLiteral("folder"));
     const QCommandLineOption sample(QStringLiteral("sample"),
         QStringLiteral("Open the made-up example."));
-    const QCommandLineOption daylight(QStringLiteral("daylight"),
-        QStringLiteral("With --sample, add daylight to the chart."));
+    const QCommandLineOption layers(QStringLiteral("layers"),
+        QStringLiteral("With --sample, add layers to the chart, such as daylight,temperature. Weather is "
+                       "looked up from NASA."), QStringLiteral("names"));
+    const QCommandLineOption weather(QStringLiteral("weather"),
+        QStringLiteral("Read NASA's answer from <file> instead of the internet."), QStringLiteral("file"));
     const QCommandLineOption import(QStringLiteral("import"),
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
         QStringLiteral("With --import, accept what the app guessed and show the chart."));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
-    parser.addOptions({screenshot, size, theme, folder, sample, daylight, import, accept,
-                       edit});
+    parser.addOptions({screenshot, size, theme, folder, sample, layers, weather,
+                       import, accept, edit});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
         ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    if (parser.isSet(weather))
+        model.setWeatherAddress(QUrl::fromLocalFile(QFileInfo(parser.value(weather)).absoluteFilePath()));
     if (parser.isSet(sample))
         model.openSample();
-    if (parser.isSet(daylight))
-        model.setShowsDaylight(true);
+    if (parser.isSet(layers)) {
+        model.allowWeather();
+        for (const QString &layer : parser.value(layers).split(u','))
+            model.addLayer(layer);
+    }
     if (parser.isSet(import)) {
         const QFileInfo file(parser.value(import));
         const QString problem = model.createProject(file.completeBaseName());

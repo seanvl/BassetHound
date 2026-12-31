@@ -58,5 +58,8 @@ struct Group
     int days = 0;
 };
 std::vector<Group> thirds(const std::vector<Pair> &pairs);
+// The same for days when the second was below a limit, and for the other days.
+// It suits rain and snow, where most days have none.
+std::vector<Group> halves(const std::vector<Pair> &pairs, double limit);
 
 }

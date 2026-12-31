@@ -23,6 +23,7 @@ add_library(basset_engine STATIC
     project.cpp project.h
     series.cpp series.h
     text.cpp text.h
+    weather.cpp weather.h
     words.cpp words.h
 )
 target_include_directories(basset_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
