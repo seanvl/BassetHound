@@ -22,6 +22,9 @@ struct LayerWords
     std::string caution; // what else could explain a link, or nothing
 };
 LayerWords wordsFor(Layer layer);
+// The same for a data set. `category` is the one that went with the most of the measure,
+// when the data set is a category.
+LayerWords wordsFor(const Reading &reading, const std::string &category = {});
 
 struct AnswerWords
 {

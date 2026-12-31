@@ -38,19 +38,25 @@ int main(int argc, char *argv[])
                        "looked up from NASA."), QStringLiteral("names"));
     const QCommandLineOption weather(QStringLiteral("weather"),
         QStringLiteral("Read NASA's answer from <file> instead of the internet."), QStringLiteral("file"));
+    const QCommandLineOption dots(QStringLiteral("dots"),
+        QStringLiteral("Show a dot for each day behind the line of the chart."));
     const QCommandLineOption import(QStringLiteral("import"),
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
-        QStringLiteral("With --import, accept what the app guessed and show the chart."));
+        QStringLiteral("With --import, accept what the app guessed and ticked, and show the chart."));
     const QCommandLineOption then(QStringLiteral("then"),
         QStringLiteral("With --import and --accept, import another file into the same project."),
         QStringLiteral("file"));
+    const QCommandLineOption until(QStringLiteral("until"),
+        QStringLiteral("With --import or --then, carry on to <screen>: choose or chart."), QStringLiteral("screen"));
+    const QCommandLineOption showList(QStringLiteral("list"),
+        QStringLiteral("Open the list of what can go on the chart."));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, then, edit});
+                       import, accept, then, until, dots, showList, edit});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -72,18 +78,27 @@ int main(int argc, char *argv[])
             return 1;
         }
         model.importFile(QUrl::fromLocalFile(file.absoluteFilePath()));
-        if (parser.isSet(accept))
+        if (parser.isSet(accept)) {
             model.finishTidy();
+            model.finishChoosing();
+        }
         if (parser.isSet(then))
             model.importFile(QUrl::fromLocalFile(QFileInfo(parser.value(then)).absoluteFilePath()));
+        if (parser.isSet(until))
+            model.finishTidy();
+        if (parser.value(until) == QStringLiteral("chart"))
+            model.finishChoosing();
     }
+    if (parser.isSet(dots))
+        model.setShowDots(true);
     if (parser.isSet(search))
         model.list()->setSearch(parser.value(search));
     if (parser.isSet(edit))
         model.editData();
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)}});
+    engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)},
+                                 {QStringLiteral("showList"), parser.isSet(showList)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/BassetHound/Main.qml")));
     if (engine.rootObjects().isEmpty())
         return 1;

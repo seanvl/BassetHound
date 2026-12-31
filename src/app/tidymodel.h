@@ -46,6 +46,7 @@ public:
 
     ColumnsModel *columns() { return &m_columns; }
     bool isImporting() const { return bool(m_draft); }
+    QString fileName() const { return m_fileName; }
     bool nothingNew() const;
     QString text() const;
     // The columns that hold usable dates, as name, first values and how many are blank.

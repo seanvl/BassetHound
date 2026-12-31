@@ -7,6 +7,8 @@
 #include "cities.h"
 #include "weather.h"
 
+#include <variant>
+
 namespace basset {
 
 struct DataSet
@@ -22,6 +24,15 @@ struct DataSet
     Json others = {}; // what a newer app saved about it
 };
 
+// What can go on the chart with the main measure: something the app looks up, or the
+// id of one of the project's data sets.
+using ChartItem = std::variant<Layer, std::string>;
+
+// The word for it in a project's file and in the screens' code, and back.
+std::string itemKey(const ChartItem &item);
+std::optional<ChartItem> itemFromKey(std::string_view key);
+bool isWeather(const ChartItem &item);
+
 // A project holds related data sets and opens on its main measure.
 struct Project
 {
@@ -31,14 +42,23 @@ struct Project
     std::string created; // date and time, for putting projects in order
     std::vector<DataSet> dataSets;
     std::optional<City> city; // where the user is, for daylight and weather
-    std::vector<Layer> layers = {}; // on the chart, from top to bottom
+    std::vector<ChartItem> layers = {}; // on the chart, from top to bottom
     bool mayAskNasa = false; // whether the user agreed to look up weather
     std::vector<Weather> weather = {}; // looked up so far, one for each place
     std::string description = {}; // in the user's own words
     std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
     Json others = {}; // what else a newer app saved
+    bool showDots = false; // a dot for each day of the main measure, behind its line
 
-    bool shows(Layer layer) const;
+    // Whether it is among the layers, also when canShow() says no for now.
+    bool shows(const ChartItem &item) const;
+    // Whether it is something to draw under the main measure. Notes are not, nor is
+    // the main measure itself. Layers that can't be shown stay in the list, and come
+    // back when that changes.
+    bool canShow(const ChartItem &item) const;
+    // The layers to draw, from top to bottom.
+    std::vector<ChartItem> shownLayers() const;
+    const DataSet *find(std::string_view dataSet) const; // by its id, or null
     // From the first record to the last one, in any of the data sets.
     std::optional<DayRange> recordedDays() const;
 

@@ -104,6 +104,23 @@ def main():
                      pick.choice(["Kitchen", "Bathroom", "Hall"])])
     write("two-dates.csv", rows)
 
+    # Many columns at once, as a home full of sensors would give.
+    kinds = [("temperature (\u00b0C)", 21, 3, 0.4), ("humidity (%)", 48, 6, 2), ("CO2 (ppm)", 720, -60, 40),
+             ("noise (dB)", 44, 0, 3), ("light (lux)", 260, 120, 25)]
+    homes = random.Random(13)
+    sensors = [(room, *kind) for room in ("Kitchen", "Living room", "Bedroom", "Office", "Bathroom", "Hall",
+                                          "Attic", "Basement") for kind in kinds]
+    rows = [["Day"] + [f"{room} {name}" for room, name, *_ in sensors]]
+    drifts = [0.0] * len(sensors)
+    for day in days:
+        row = [day.isoformat()]
+        for i, (_, _, middle, summer, spread) in enumerate(sensors):
+            drifts[i] = 0.85 * drifts[i] + homes.gauss(0, spread)
+            value = middle + summer * (daylight(day) - 12.2) / 6 + drifts[i]
+            row.append(f"{value:.1f}" if middle < 100 else round(value))
+        rows.append(row)
+    write("home-sensors.csv", rows)
+
     # Every date here can be read two ways, so the app has to ask.
     rows = [["Date", "Weight (kg)"]]
     for month in range(1, 13):

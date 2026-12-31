@@ -82,6 +82,47 @@ static void answers()
     SAME(groups[2].days, 2);
 }
 
+// Categories: the same test as for numbers, with more room for chance.
+static void categories()
+{
+    std::vector<double> values;
+    std::vector<double> rooms;
+    std::vector<double> halvesOnly;
+    for (int i = 0; i < 90; ++i) {
+        rooms.push_back(i % 3);
+        halvesOnly.push_back(i % 2);
+        values.push_back((i % 3 == 1 ? 10 : 5) + (i * 7) % 4);
+    }
+    const auto pairs = pairsOf(values, rooms);
+    const auto groups = byCategory(pairs, 4);
+    SAME(groups[1].days, 30);
+    SAME(groups[3].days, 0);
+    CHECK(groups[1].average > groups[0].average + 4);
+    CHECK(answer(pairs, correlationRatio(pairs, groups), 3).verdict == Verdict::StrongLink);
+
+    // With two categories it is Pearson's figure without the sign.
+    const auto two = pairsOf(values, halvesOnly);
+    NEAR(*correlationRatio(two, byCategory(two, 2)), std::abs(*pearson(two)), 1e-12);
+
+    // A new word every day explains everything and means nothing.
+    std::vector<double> each;
+    for (int i = 0; i < 90; ++i)
+        each.push_back(i);
+    const auto unique = pairsOf(values, each);
+    const auto ratio = correlationRatio(unique, byCategory(unique, 90));
+    NEAR(*ratio, 1.0, 1e-12);
+    CHECK(answer(unique, ratio, 90).verdict == Verdict::NoClearLink);
+
+    const std::vector<double> flat(90, 0.0);
+    CHECK(!correlationRatio(pairsOf(values, flat), byCategory(pairsOf(values, flat), 1)));
+
+    std::vector<std::string> words;
+    const auto daily = dailyWords({{{Day(1)}, "Home"}, {{Day(2)}, " "}, {{Day(3)}, "Away"}, {{Day(3)}, " Home "}}, words);
+    SAME(words.size(), std::size_t(2));
+    SAME(daily.size(), std::size_t(2)); // a blank is not a word
+    SAME(daily.at(Day(3)), 0.0); // the last one of the day
+}
+
 static void series()
 {
     const auto made = Series::from({{Day(10), 0.0}, {Day(11), 0.3}, {Day(13), 0.9}});
@@ -121,6 +162,15 @@ static void words()
     CHECK(few.more.find("About 18 more") != std::string::npos);
     SAME(inWords({Verdict::Link, -0.4, 100, 0}, steps, wordsFor(Layer::Rain)).sentence,
          "Drier days went with higher Steps.");
+    const auto data = [&](Kind kind, double figure, const std::string &category = {}) {
+        Reading reading;
+        reading.name = "noise";
+        reading.kind = kind;
+        return inWords({Verdict::Link, figure, 100, 0}, mood, wordsFor(reading, category)).sentence;
+    };
+    SAME(data(Kind::Number, -0.4), "Days with lower noise went with a better mood.");
+    SAME(data(Kind::YesNo, 0.4), "Days when noise was yes went with a better mood.");
+    SAME(data(Kind::Category, 0.4, "Front"), "Days when noise was Front went with a better mood.");
     for (const Layer layer : AllLayers)
         CHECK(layer == Layer::Daylight || wordsFor(layer).name != "daylight");
     const auto flat = inWords({Verdict::NotEnoughData, {}, 40, 0}, mood, wordsFor(Layer::Daylight));
@@ -154,6 +204,7 @@ int main()
     correlations();
     matching();
     answers();
+    categories();
     series();
     words();
     moodAgainstDaylight();

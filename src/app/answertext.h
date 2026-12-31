@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "chartlayer.h"
 #include "project.h"
 #include "series.h"
 
@@ -19,13 +20,14 @@ class AnswerText
     Q_DECLARE_TR_FUNCTIONS(AnswerText)
 
 public:
-    // `series` holds the days of the measure to compare, and `other` the layer's
-    // figures on them. The project needs a city, and weather for a weather layer.
-    static QVariantMap of(const basset::Project &project, const basset::DataSet &set, basset::Layer layer,
-                          const basset::Series &series, const basset::DailyValues &other);
+    // `series` holds the days of the measure to compare, and the layer has figures on
+    // them.
+    static QVariantMap of(const basset::Project &project, const basset::DataSet &set,
+                          const ChartLayer &layer, const basset::Series &series);
 
 private:
     // What was compared on the least and the most of a layer.
     static std::vector<QString> groupNames(basset::Layer layer);
+    static std::vector<QString> groupNames(const basset::Reading &reading);
     static QString groupsTitle(basset::Layer layer);
 };

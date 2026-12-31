@@ -26,11 +26,24 @@ static std::string now()
     return QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toStdString();
 }
 
+// The data sets that an import added, or added records to.
+static std::vector<std::string> changedSets(const Project &before, const Project &after)
+{
+    std::vector<std::string> changed;
+    for (const DataSet &set : after.dataSets) {
+        const DataSet *old = before.find(set.id);
+        if (!old || old->records.size() != set.records.size() || old->replaced.size() != set.replaced.size())
+            changed.push_back(set.id);
+    }
+    return changed;
+}
+
 AppModel::AppModel(const QString &folder, QObject *parent)
     : QObject(parent)
     , m_store(folder)
     , m_list(m_store, m_projects)
     , m_tidy(m_store, [this] { return std::as_const(*this).current(); })
+    , m_layerList([this] { return std::as_const(*this).current(); })
 {
     theApp = this;
     int unreadable = 0;
@@ -44,6 +57,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     if (!problem.isEmpty())
         m_notice += (m_notice.isEmpty() ? QString() : QStringLiteral("\n")) + problem;
     connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
+    connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
     connect(&m_tidy, &TidyModel::rejected, this, [this](const QVariantMap &problem) {
         m_problem = problem;
         emit problemChanged();
@@ -152,56 +166,49 @@ Day AppModel::today()
 
 QVariantList AppModel::layers() const
 {
-    const Project *project = current();
     QVariantList list;
-    const auto add = [&](Layer layer, bool shown) {
-        list.append(QVariantMap{{QStringLiteral("key"), toQt(layerKey(layer))},
-                                {QStringLiteral("name"), LayerText::name(layer)},
-                                {QStringLiteral("hint"), LayerText::hint(layer)},
-                                {QStringLiteral("delay"), LayerText::delay(layer)},
-                                {QStringLiteral("weather"), isWeather(layer)},
-                                {QStringLiteral("shown"), shown}});
-    };
-    // Those on the chart come first, in the same order.
-    for (const Layer layer : shownLayers())
-        add(layer, true);
-    for (const Layer layer : AllLayers) {
-        if (!project || !project->shows(layer))
-            add(layer, false);
+    for (const ChartItem &item : shownLayers()) {
+        const auto *lookedUp = std::get_if<Layer>(&item);
+        list.append(QVariantMap{{QStringLiteral("key"), toQt(itemKey(item))},
+                                {QStringLiteral("name"), ChartLayer::nameOf(*current(), item)},
+                                {QStringLiteral("delay"), lookedUp ? LayerText::delay(*lookedUp) : QString()},
+                                {QStringLiteral("weather"), isWeather(item)},
+                                {QStringLiteral("lookedUp"), lookedUp != nullptr}});
     }
     return list;
 }
 
-std::vector<Layer> AppModel::shownLayers() const
+std::vector<ChartItem> AppModel::shownLayers() const
 {
     const Project *project = current();
-    return project ? project->layers : std::vector<Layer>();
+    return project ? project->shownLayers() : std::vector<ChartItem>();
 }
 
-DailyValues AppModel::layerValues(Layer layer, Day from, Day to) const
+std::optional<ChartLayer> AppModel::layer(const ChartItem &item, Day from, Day to) const
 {
     const Project *project = current();
-    if (!project || !project->city)
-        return {};
-    if (layer == Layer::Daylight)
-        return daylightHours(from, to, project->city->place);
-    const Weather *weather = weatherAt(project->weather, project->city->place);
-    if (!weather)
-        return {};
-    const auto found = weather->figures.find(layer);
-    if (found == weather->figures.end())
-        return {};
-    const LayerText::Shown shown = LayerText::shownAs(layer);
-    DailyValues values;
-    for (auto it = found->second.lower_bound(from); it != found->second.end() && !(to < it->first); ++it)
-        values.emplace_hint(values.end(), it->first, it->second * shown.factor + shown.offset);
-    return values;
+    return project ? ChartLayer::of(*project, item, from, to) : std::nullopt;
 }
 
 QString AppModel::cityName() const
 {
     const Project *project = current();
     return project && project->city ? toQt(project->city->name) : QString();
+}
+
+bool AppModel::showDots() const
+{
+    const Project *project = current();
+    return project && project->showDots;
+}
+
+void AppModel::setShowDots(bool show)
+{
+    if (!current() || current()->showDots == show)
+        return;
+    Project project = *current();
+    project.showDots = show;
+    keep(project);
 }
 
 bool AppModel::weatherAllowed() const
@@ -254,23 +261,54 @@ void AppModel::allowWeather()
 
 void AppModel::addLayer(const QString &key)
 {
-    const auto layer = layerFromKey(key.toStdString());
-    if (!layer || !current() || !current()->city || current()->shows(*layer)
-        || (isWeather(*layer) && !current()->mayAskNasa))
+    const auto item = itemFromKey(key.toStdString());
+    if (!item || !current() || current()->shows(*item) || !mayShow(*item))
         return;
     Project project = *current();
-    project.layers.push_back(*layer);
-    keep(project);
+    const auto shown = project.shownLayers();
+    QString message;
+    if (int(shown.size()) >= m_layerList.limit()) {
+        project.layers.erase(std::find(project.layers.begin(), project.layers.end(), shown.back()));
+        message = tr("%1 was taken off, because the chart holds %2 at this size.")
+                      .arg(ChartLayer::nameOf(project, shown.back())).arg(m_layerList.limit());
+    }
+    project.layers.insert(project.layers.begin(), *item); // where it is seen at once
+    if (keep(project))
+        m_layerList.setMessage(message);
 }
 
 void AppModel::removeLayer(const QString &key)
 {
-    const auto layer = layerFromKey(key.toStdString());
-    if (!layer || !current() || !current()->shows(*layer))
+    const auto item = itemFromKey(key.toStdString());
+    if (!item || !current() || !current()->shows(*item))
         return;
     Project project = *current();
-    project.layers.erase(std::find(project.layers.begin(), project.layers.end(), *layer));
-    keep(project);
+    project.layers.erase(std::find(project.layers.begin(), project.layers.end(), *item));
+    if (keep(project))
+        m_layerList.setMessage({});
+}
+
+bool AppModel::mayShow(const ChartItem &item) const
+{
+    const Project *project = current();
+    if (!project || !project->canShow(item))
+        return false;
+    return std::holds_alternative<std::string>(item) || (project->city && (project->mayAskNasa || !isWeather(item)));
+}
+
+void AppModel::finishChoosing()
+{
+    if (!current() || !m_layerList.isAsking())
+        return;
+    Project project = *current();
+    project.layers = m_layerList.chosen();
+    project.layers.erase(std::remove_if(project.layers.begin(), project.layers.end(), [&](const ChartItem &item) {
+        return !current()->shows(item) && !mayShow(item);
+    }), project.layers.end());
+    if (project.layers != current()->layers && !keep(project))
+        return;
+    m_layerList.stopAsking();
+    setPage(QStringLiteral("chart"));
 }
 
 void AppModel::lookUpWeather()
@@ -278,7 +316,8 @@ void AppModel::lookUpWeather()
     const Project *project = current();
     std::optional<DayRange> days;
     if (project && project->city && project->mayAskNasa
-        && std::any_of(project->layers.begin(), project->layers.end(), isWeather)) {
+        && std::any_of(project->layers.begin(), project->layers.end(),
+                       [](const ChartItem &item) { return isWeather(item); })) {
         if (const auto recorded = project->recordedDays())
             days = weatherToAsk(project->weather, project->city->place, *recorded, today());
     }
@@ -310,17 +349,19 @@ QVariantMap AppModel::layerAnswer(const QString &key, int days) const
 {
     const Project *project = current();
     const DataSet *set = mainMeasure();
-    const auto layer = layerFromKey(key.toStdString());
+    const auto item = itemFromKey(key.toStdString());
     const Series series = measureSeries(days);
-    if (!set || !layer || !project->shows(*layer) || series.values.empty())
+    if (!set || !item || !project->shows(*item) || !project->canShow(*item) || series.values.empty())
         return {};
 
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const DailyValues other = layerValues(*layer, from, to);
-    if (other.empty())
+    const auto layer = ChartLayer::of(*project, *item, from, to);
+    // Late weather is explained in another way, but a data set without records on these
+    // dates gets the answer that there is not enough.
+    if (!layer || (layer->values.empty() && std::holds_alternative<Layer>(*item)))
         return {};
-    return AnswerText::of(*project, *set, *layer, series, other);
+    return AnswerText::of(*project, *set, *layer, series);
 }
 
 void AppModel::reportNotSaved(const QString &error)
@@ -370,6 +411,7 @@ QString AppModel::createProject(const QString &name, const QString &folder,
     if (!problem.isEmpty())
         return problem;
     m_current.clear();
+    m_layerList.clear();
     Project project;
     project.id = newId();
     project.name = wanted.toStdString();
@@ -408,6 +450,7 @@ QString AppModel::editProject(const QString &id, const QString &name, const QStr
 void AppModel::openProject(const QString &id)
 {
     m_current = id;
+    m_layerList.clear();
     m_list.opened(id);
     emit projectChanged();
     emit measureChanged();
@@ -466,6 +509,7 @@ void AppModel::openSample()
         project.layers = old->layers;
         project.savedLayers = old->savedLayers;
         project.mayAskNasa = old->mayAskNasa;
+        project.showDots = old->showDots;
         project.weather = old->weather;
         project.others = old->others;
     }
@@ -479,6 +523,7 @@ void AppModel::openSample()
 void AppModel::showProjects()
 {
     m_tidy.stop();
+    m_layerList.clear();
     setNotice({});
     setPage(QStringLiteral("projects"));
 }
@@ -518,6 +563,8 @@ void AppModel::deleteDataSet(const QString &id)
     if (gone == project.dataSets.end())
         return;
     project.dataSets.erase(gone, project.dataSets.end());
+    project.layers.erase(std::remove(project.layers.begin(), project.layers.end(), ChartItem(id.toStdString())),
+                         project.layers.end());
     if (toQt(project.mainSet) == id) {
         const DataSet *next = project.mainMeasure();
         project.mainSet = next ? next->id : std::string();
@@ -555,9 +602,15 @@ void AppModel::cancelTidy()
 bool AppModel::finishTidy()
 {
     const auto project = m_tidy.finished();
-    if (!project || !keep(*project))
+    if (!project)
         return false;
+    const Project before = *current();
+    if (!keep(*project))
+        return false;
+    const bool imported = m_tidy.isImporting();
+    const QString file = m_tidy.fileName();
     m_tidy.stop();
-    setPage(QStringLiteral("chart"));
+    const bool asks = imported && m_layerList.ask(file, changedSets(before, *project));
+    setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));
     return true;
 }

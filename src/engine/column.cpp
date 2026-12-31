@@ -249,4 +249,20 @@ DailyValues daily(const std::vector<Record> &records, const Reading &reading)
     return result;
 }
 
+DailyValues dailyWords(const std::vector<Record> &records, std::vector<std::string> &words)
+{
+    DailyValues result;
+    std::map<std::string, std::size_t> places;
+    for (const Record &record : records) {
+        const std::string word = simplified(record.text);
+        if (word.empty())
+            continue;
+        const auto [place, isNew] = places.try_emplace(word, words.size());
+        if (isNew)
+            words.push_back(word);
+        result[record.when.day] = static_cast<double>(place->second);
+    }
+    return result;
+}
+
 }

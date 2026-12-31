@@ -10,6 +10,8 @@ Window {
 
     // Follows the system's light or dark setting. "--theme" can override it.
     property string theme: ""
+    // Opens the list of what can go on the chart, for pictures of the app.
+    property bool showList: false
 
     width: 900
     height: 700
@@ -27,6 +29,13 @@ Window {
         value: window.theme === "" ? system.window.hslLightness < 0.5 : window.theme === "dark"
     }
 
+    // A small chart with many strips is hard to read.
+    Binding {
+        target: App.layerList
+        property: "limit"
+        value: window.width < 700 ? 3 : 5
+    }
+
     // The parts of a phone's screen that the status bar and corners cover.
     WindowEdges {
         id: edges
@@ -41,11 +50,16 @@ Window {
             rightMargin: edges.right
         }
         source: App.page === "chart" ? "qml/ChartPage.qml"
+            : App.page === "choose" ? "qml/ChoosePage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
             : App.page === "import" ? "qml/ImportPage.qml"
             : "qml/ProjectsPage.qml"
         // Pages scroll, so only their last line has to stay clear of the bottom.
-        onLoaded: item.bottomEdge = Qt.binding(() => edges.bottom)
+        onLoaded: {
+            item.bottomEdge = Qt.binding(() => edges.bottom)
+            if (window.showList && App.page === "chart")
+                item.openList()
+        }
     }
 
     ProblemDialog {}

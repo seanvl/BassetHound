@@ -11,9 +11,11 @@ qt_add_qml_module(bassethound
         Main.qml
         qml/AnswerPanel.qml
         qml/AskDialog.qml
+        qml/Badge.qml
         qml/Card.qml
         qml/ChartPage.qml
         qml/Choice.qml
+        qml/ChoosePage.qml
         qml/DateCard.qml
         qml/PreviewColumn.qml
         qml/ColumnCard.qml
@@ -22,6 +24,9 @@ qt_add_qml_module(bassethound
         qml/Field.qml
         qml/ImportPage.qml
         qml/LayerDialog.qml
+        qml/LayerPopup.qml
+        qml/LayerRow.qml
+        qml/LayerRows.qml
         qml/LongField.qml
         qml/Page.qml
         qml/ProblemDialog.qml
@@ -37,14 +42,17 @@ qt_add_qml_module(bassethound
     SOURCES
         answertext.cpp answertext.h
         appmodel.cpp appmodel.h
+        chartlayer.cpp chartlayer.h
         columnsmodel.cpp columnsmodel.h
         convert.h
         importfile.cpp importfile.h
         importtext.cpp importtext.h
+        layerlist.cpp layerlist.h
         layertext.cpp layertext.h
         measurechart.cpp measurechart.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
+        sketch.cpp sketch.h
         tidymodel.cpp tidymodel.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h

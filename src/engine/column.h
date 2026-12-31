@@ -86,4 +86,8 @@ using DailyValues = std::map<Day, double>;
 
 DailyValues daily(const std::vector<Record> &records, const Reading &reading);
 
+// The same for a category, where each word gets a number: its place in `words`. The
+// last word of a day counts, and words are in the order they were first used.
+DailyValues dailyWords(const std::vector<Record> &records, std::vector<std::string> &words);
+
 }

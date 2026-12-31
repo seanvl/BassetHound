@@ -12,6 +12,11 @@ Page {
 
     widest: 1180
 
+    function openList() {
+        contentY = 0
+        list.open()
+    }
+
     PushButton {
         look: "link"
         text: "\u2039 " + App.projectName
@@ -19,7 +24,38 @@ Page {
         width: Math.min(implicitWidth, parent.width)
         onClicked: App.showProjects()
     }
-    Title { text: page.empty ? qsTr("Nothing to chart yet") : App.measureName }
+    Item {
+        width: parent.width
+        height: Math.max(title.height, yours.height)
+        Title {
+            id: title
+            width: parent.width - (yours.visible ? yours.width + 12 : 0)
+            anchors.verticalCenter: parent.verticalCenter
+            text: page.empty ? qsTr("Nothing to chart yet") : App.measureName
+        }
+        PushButton {
+            id: yours
+            visible: !page.empty
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            text: App.layerListName
+            badge: App.layerList.offCount > 0 ? qsTr("%1 more").arg(App.layerList.offCount) : ""
+            chosen: list.opened
+            Accessible.name: qsTr("%1: choose what is on the chart").arg(App.layerListName)
+            onClicked: list.opened ? list.close() : page.openList()
+
+            LayerPopup {
+                id: list
+                highest: Math.max(240, Math.min(page.width < 700 ? 360 : 480, page.height - 130))
+                width: Math.min(370, page.width - 2 * page.margin)
+                onWanted: row => {
+                    if (row.on)
+                        App.removeLayer(row.key)
+                    else
+                        layers.ask(row)
+                }
+            }
+        }
+    }
     Words {
         visible: page.empty
         text: qsTr("The chart needs something measured, such as mood or any set of numbers. Import a file "
@@ -95,7 +131,7 @@ Page {
             id: answers
             width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
             days: ranges.days
-            onAddLayer: layers.askLayer()
+            onAddLayer: page.openList()
             onChangeCity: layers.askCity()
         }
     }
@@ -108,13 +144,16 @@ Page {
             onClicked: App.showImport()
         }
         PushButton {
-            text: qsTr("Your data")
+            text: qsTr("Edit data")
             onClicked: App.editData()
         }
     }
 
     LayerDialog {
         id: layers
-        onAdded: key => answers.picked = key
+        onReady: key => {
+            App.addLayer(key)
+            answers.picked = key
+        }
     }
 }

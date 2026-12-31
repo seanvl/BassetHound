@@ -29,8 +29,8 @@ about screens or where files are kept, so it builds and is tested by itself with
   of value it is, and how several values on one day become one. Changing a reading
   never changes a record.
 - A **draft** is a file that has been read but not saved yet.
-- A **layer** is something shown on the chart with the main measure, such as
-  daylight or weather.
+- A **layer** is something shown on the chart with the main measure. It is either a
+  data set of the project, or something the app looks up, such as daylight or weather.
 
 ## How data moves through the app
 
@@ -46,20 +46,27 @@ about screens or where files are kept, so it builds and is tested by itself with
    runs that screen, with the columns in `columnsmodel`.
 6. `tidymodel` returns the project with the new data in it, and `appmodel` has
    `projectstore` save it.
+7. If the import brought something that is not on the chart yet, the app asks what to
+   show (`ChoosePage.qml`). The data is already saved then, so leaving loses nothing.
 
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Two
-parts are models of their own: `App.list` is the project list (`projectlist`), and
-`App.tidy` is the tidy-up screen (`tidymodel`).
+projects, says which screen shows, and is the only one that saves a project. Three
+parts are models of their own: `App.list` is the project list (`projectlist`),
+`App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
+can go on the chart (`layerlist`). The question after an import and the panel at the
+top right of the chart both show that last one.
 
 **Showing the chart**
 
 1. `column` turns the records of the main measure into one value a day.
 2. `series` puts those days in a row, with gaps where nothing was recorded.
-3. `measurechart` draws them, with the layers below. `daylight` works out one layer,
-   and `weather` holds the figures from NASA that `weatherlookup` fetched.
+3. `chartlayer` does the same for each layer, and says whether it is drawn as a line,
+   bars, yes or no, or words. The values come from a data set, from `daylight`, which
+   works them out, or from `weather`, which holds the figures from NASA that
+   `weatherlookup` fetched.
+4. `measurechart` draws them all, with the layers below the main measure.
 
 **Answering whether two things go together**
 
@@ -74,6 +81,9 @@ Each project is a JSON file of its own. `project` writes and reads its text, and
 `projectstore` puts it on the device. How the projects are arranged in folders is in
 `library.json`, handled by `library`. [BUILDING.md](BUILDING.md#rules-for-the-code)
 has the rules that keep saved data safe. Read them before you change either file.
+
+The `layers` of a project are what is on its chart, from top to bottom. A data set is
+in there as `data:` and its id. An older app keeps such an entry, but does not show it.
 
 ## Where to start for a change
 
@@ -92,6 +102,8 @@ has the rules that keep saved data safe. Read them before you change either file
 | What the app says about an import | `src/app/importtext.cpp`, and `importer.cpp` for each mistake |
 | What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
+| What can go on the chart, what comes ticked, and the search in that list | `src/app/layerlist.cpp` |
+| How the values of a layer are shown | `src/app/chartlayer.cpp` |
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |
 | Which screen shows, opening projects, and what is on the chart | `src/app/appmodel.cpp` |
 | How one screen looks | the file named after it in `src/app/qml` |

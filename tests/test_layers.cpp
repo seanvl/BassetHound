@@ -78,7 +78,7 @@ class TestLayers : public QObject
     static bool shows(const AppModel &app, Layer layer)
     {
         const auto layers = app.shownLayers();
-        return std::find(layers.begin(), layers.end(), layer) != layers.end();
+        return std::find(layers.begin(), layers.end(), ChartItem(layer)) != layers.end();
     }
 
 private slots:
@@ -119,6 +119,29 @@ private slots:
         QVERIFY(again.finishTidy());
         QCOMPARE(again.layerAnswer(QStringLiteral("daylight"), 0)[QStringLiteral("verdict")].toString(),
                  QStringLiteral("Not enough data"));
+    }
+
+    void dotsStayTheWayTheUserWantsThem()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.setShowDots(true); // no project is open, so nothing happens
+        QVERIFY(!app.showDots());
+        app.openSample();
+        const QString id = app.projects()[0].toMap()[QStringLiteral("id")].toString();
+        QVERIFY(!app.showDots());
+        app.setShowDots(true);
+        app.importFile(write("Date,Noise\n2026-02-01,7\n"));
+        QVERIFY(app.finishTidy());
+        QVERIFY(app.showDots());
+
+        AppModel again(folder.path());
+        again.openProject(id);
+        QVERIFY(again.showDots());
+        again.setShowDots(false);
+        AppModel last(folder.path());
+        last.openProject(id);
+        QVERIFY(!last.showDots());
     }
 
     void daylightIsOneLayer()
@@ -261,7 +284,7 @@ private slots:
         const QDate today = toQt(AppModel::today());
         nasa.missingFrom = today.addDays(-3);
         const auto count = [&](const AppModel &app) {
-            return int(app.layerValues(Layer::Temperature, Day(0), AppModel::today()).size());
+            return int(app.layer(Layer::Temperature, Day(0), AppModel::today())->values.size());
         };
         QString id;
         {
@@ -304,7 +327,7 @@ private slots:
         QCOMPARE(count(app), 36); // still there while it looks
         QTRY_COMPARE(count(app), 40);
         QCOMPARE(nasa.requests.size(), 2);
-        const DailyValues values = app.layerValues(Layer::Temperature, Day(0), AppModel::today());
+        const DailyValues values = app.layer(Layer::Temperature, Day(0), AppModel::today())->values;
         QVERIFY(std::abs(values.begin()->second
                          - (12 + 10 * std::cos((today.addDays(-39).dayOfYear() - 172) / 58.1))) < 0.01);
     }
@@ -339,6 +362,142 @@ private slots:
         app.lookUpWeather();
         QTRY_VERIFY(!app.layerAnswer(QStringLiteral("temperature"), 0).isEmpty());
         QCOMPARE(app.weatherError(), QString());
+    }
+
+    void anImportAsksWhatToShow()
+    {
+        QTemporaryDir folder;
+        QString id;
+        const auto names = [](const AppModel &app) {
+            QStringList names;
+            for (const QVariant &layer : app.layers())
+                names.append(layer.toMap()[QStringLiteral("name")].toString());
+            return names;
+        };
+        const auto keyOf = [](AppModel &app, const QString &name) {
+            const LayerList &list = *app.layerList();
+            for (int row = 0; row < list.rowCount(); ++row) {
+                if (list.data(list.index(row), LayerList::NameRole) == name)
+                    return list.data(list.index(row), LayerList::KeyRole).toString();
+            }
+            return QString();
+        };
+        {
+            AppModel app(folder.path());
+            app.openSample();
+            QVERIFY(app.layers().isEmpty());
+            QCOMPARE(app.page(), QStringLiteral("chart"));
+
+            // Few new things are ticked already, and none is on the chart before the user says so.
+            QByteArray text("day,noise,win,room\n");
+            for (QDate day(2025, 1, 1); day.year() == 2025; day = day.addDays(1))
+                text += day.toString(Qt::ISODate).toUtf8() + ',' + QByteArray::number(40 + day.day() % 9)
+                    + (day.month() > 6 ? ",y," : ",n,") + (day.month() % 2 ? "Front" : "Back") + '\n';
+            app.importFile(write(text, QStringLiteral("house.csv")));
+            QVERIFY(app.finishTidy());
+            QCOMPARE(app.page(), QStringLiteral("choose"));
+            QCOMPARE(app.layerList()->onCount(), 3);
+            QCOMPARE(app.layerList()->newText(), QStringLiteral("3 new things came in from house.csv."));
+            QCOMPARE(app.layerList()->data(app.layerList()->index(0), LayerList::HeadingRole).toString(), QStringLiteral("house.csv"));
+            QVERIFY(app.layers().isEmpty());
+            app.layerList()->tick(keyOf(app, QStringLiteral("win")));
+            app.layerList()->tick(keyOf(app, QStringLiteral("Sleep")));
+            QCOMPARE(keyOf(app, QStringLiteral("Note")), QString()); // nothing to draw
+            QCOMPARE(keyOf(app, QStringLiteral("Mood")), QString()); // it is what the chart opens on
+            app.finishChoosing();
+            QCOMPARE(app.page(), QStringLiteral("chart"));
+            QCOMPARE(names(app), QStringList({QStringLiteral("noise"), QStringLiteral("room"), QStringLiteral("Sleep")}));
+            QCOMPARE(app.layerList()->featured(), keyOf(app, QStringLiteral("noise")));
+
+            // Each kind of data has an answer.
+            for (const char *name : {"noise", "room", "Sleep"})
+                QVERIFY(!app.layerAnswer(keyOf(app, QString::fromLatin1(name)), 0)[QStringLiteral("sentence")].toString().isEmpty());
+            QCOMPARE(app.layerAnswer(keyOf(app, QStringLiteral("room")), 0)[QStringLiteral("groups")].toList().size(), 2);
+            QVERIFY(app.layerAnswer(keyOf(app, QStringLiteral("Sleep")), 0)[QStringLiteral("sentence")].toString()
+                        .contains(QStringLiteral("higher Sleep")));
+            id = app.projects()[0].toMap()[QStringLiteral("id")].toString();
+        }
+        AppModel app(folder.path());
+        app.openProject(id);
+        QCOMPARE(names(app), QStringList({QStringLiteral("noise"), QStringLiteral("room"), QStringLiteral("Sleep")}));
+
+        // What is added goes on top. A full chart lets go of the lowest one, and says so.
+        app.layerList()->setLimit(3);
+        app.addLayer(keyOf(app, QStringLiteral("win")));
+        QCOMPARE(names(app), QStringList({QStringLiteral("win"), QStringLiteral("noise"), QStringLiteral("room")}));
+        QVERIFY(app.layerList()->message().contains(QStringLiteral("Sleep")));
+        app.removeLayer(keyOf(app, QStringLiteral("win")));
+        QVERIFY(app.layerList()->message().isEmpty());
+
+        // Deleting data takes it off the chart too.
+        app.editData();
+        app.deleteDataSet(keyOf(app, QStringLiteral("room")).section(u':', 1));
+        QCOMPARE(names(app), QStringList(QStringLiteral("noise")));
+
+        // When a layer becomes the main measure it is not drawn twice, and comes back later.
+        app.addLayer(keyOf(app, QStringLiteral("Sleep")));
+        app.editData();
+        app.tidy()->setMainKey(keyOf(app, QStringLiteral("Sleep")).section(u':', 1));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.page(), QStringLiteral("chart")); // nothing new, so no question
+        QCOMPARE(app.measureName(), QStringLiteral("Sleep"));
+        QCOMPARE(names(app), QStringList(QStringLiteral("noise")));
+        app.addLayer(keyOf(app, QStringLiteral("Mood")));
+        QVERIFY(app.layerAnswer(keyOf(app, QStringLiteral("Mood")), 0)[QStringLiteral("sentence")].toString()
+                    .contains(QStringLiteral("mood")));
+        app.editData();
+        app.tidy()->setMainKey(keyOf(app, QStringLiteral("Mood")).section(u':', 1));
+        QVERIFY(app.finishTidy());
+        const QStringList after{QStringLiteral("Sleep"), QStringLiteral("noise")};
+        QCOMPARE(names(app), after);
+        AppModel again(folder.path());
+        again.openProject(id);
+        QCOMPARE(names(again), after);
+    }
+
+    void manyColumnsAreCutShort()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.openSample();
+        app.addLayer(QStringLiteral("daylight"));
+        QByteArray text("Day");
+        for (int i = 1; i <= 40; ++i)
+            text += ",Sensor " + QByteArray::number(i);
+        for (int day = 1; day <= 28; ++day) {
+            text += "\n2025-02-" + QByteArray::number(day).rightJustified(2, '0');
+            for (int i = 1; i <= 40; ++i)
+                text += ',' + QByteArray::number((day * i) % 17 + 0.5);
+        }
+        app.importFile(write(text, QStringLiteral("many.csv")));
+        QVERIFY(app.finishTidy());
+        LayerList &list = *app.layerList();
+        QCOMPARE(app.page(), QStringLiteral("choose"));
+        QCOMPARE(list.onCount(), 1); // daylight stays, and nothing new is ticked
+        QVERIFY(list.rowCount() < 20);
+        QCOMPARE(list.data(list.index(4), LayerList::HiddenRole).toInt(), 40);
+        list.setSearch(QStringLiteral("SENSOR 3"));
+        QCOMPARE(list.rowCount(), 11); // 3 and 30 to 39
+        for (int row = 0; row < 5; ++row)
+            list.tick(list.data(list.index(row), LayerList::KeyRole).toString());
+        QCOMPARE(list.onCount(), 5); // with daylight, that is all it holds
+        QVERIFY(!list.message().isEmpty());
+        list.setSearch({});
+        list.showAll(QStringLiteral("many.csv"));
+        QVERIFY(list.rowCount() > 40);
+
+        // Turning back keeps the import, and leaves the chart as it was.
+        const QString id = app.projects()[0].toMap()[QStringLiteral("id")].toString();
+        app.showProjects();
+        app.openProject(id);
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+        QCOMPARE(app.layers().size(), 1);
+        QCOMPARE(list.offCount(), 47); // 40 sensors, Sleep, Coffee and five kinds of weather
+
+        // The same file again brings nothing new, so there is nothing to ask.
+        app.importFile(write(text, QStringLiteral("again.csv")));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.page(), QStringLiteral("chart"));
     }
 
     void unitsFollowTheCountry()

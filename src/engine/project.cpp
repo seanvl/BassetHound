@@ -5,9 +5,11 @@
 #include "project.h"
 
 #include "json.h"
+#include "text.h"
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 
 namespace basset {
 namespace {
@@ -19,10 +21,14 @@ constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", 
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
                                                        "lowest"};
 
+// Comes before the id of a data set in the list of layers. Apps from before data sets
+// could be layers leave such a word alone.
+constexpr std::string_view DataPrefix = "data:";
+
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
 const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
-                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather"};
+                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather", "showDots"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
                                                  "replaced"};
@@ -180,9 +186,55 @@ std::optional<Weather> weatherFrom(const Json &json)
 }
 }
 
-bool Project::shows(Layer layer) const
+std::string itemKey(const ChartItem &item)
 {
-    return std::find(layers.begin(), layers.end(), layer) != layers.end();
+    if (const auto *id = std::get_if<std::string>(&item))
+        return std::string(DataPrefix) + *id;
+    return std::string(layerKey(std::get<Layer>(item)));
+}
+
+std::optional<ChartItem> itemFromKey(std::string_view key)
+{
+    if (startsWith(key, DataPrefix) && key.size() > DataPrefix.size())
+        return ChartItem(std::string(key.substr(DataPrefix.size())));
+    if (const auto layer = layerFromKey(key))
+        return ChartItem(*layer);
+    return std::nullopt;
+}
+
+bool isWeather(const ChartItem &item)
+{
+    const auto *layer = std::get_if<Layer>(&item);
+    return layer && isWeather(*layer);
+}
+
+bool Project::shows(const ChartItem &item) const
+{
+    return std::find(layers.begin(), layers.end(), item) != layers.end();
+}
+
+bool Project::canShow(const ChartItem &item) const
+{
+    const auto *id = std::get_if<std::string>(&item);
+    if (!id)
+        return true;
+    const DataSet *set = find(*id);
+    return set && set != mainMeasure() && set->reading.kind != Kind::Note && set->reading.kind != Kind::LeaveOut;
+}
+
+std::vector<ChartItem> Project::shownLayers() const
+{
+    std::vector<ChartItem> shown;
+    std::copy_if(layers.begin(), layers.end(), std::back_inserter(shown),
+                 [this](const ChartItem &item) { return canShow(item); });
+    return shown;
+}
+
+const DataSet *Project::find(std::string_view dataSet) const
+{
+    const auto it = std::find_if(dataSets.begin(), dataSets.end(),
+                                 [&](const DataSet &set) { return set.id == dataSet; });
+    return it == dataSets.end() ? nullptr : &*it;
 }
 
 std::optional<DayRange> Project::recordedDays() const
@@ -234,28 +286,36 @@ std::string Project::write() const
         place.addMissing(city->others);
         json.set("city", std::move(place));
     }
-    Json shown = Json::list();
-    std::vector<Layer> written;
-    const auto show = [&](Layer layer) {
-        if (!shows(layer) || std::find(written.begin(), written.end(), layer) != written.end())
-            return;
-        shown.add(std::string(layerKey(layer)));
-        written.push_back(layer);
-    };
-    for (const Json &saved : savedLayers) { // the layers of a newer app keep their places
-        if (const auto layer = layerFromKey(saved.toText()))
-            show(*layer);
-        else
-            shown.add(saved);
+    // A layer of a newer app keeps its place before the one that followed it.
+    std::vector<std::pair<Json, std::optional<ChartItem>>> unknown;
+    std::optional<ChartItem> next;
+    for (auto saved = savedLayers.rbegin(); saved != savedLayers.rend(); ++saved) {
+        if (const auto item = itemFromKey(saved->toText()); !item)
+            unknown.emplace_back(*saved, next);
+        else if (shows(*item))
+            next = item;
     }
-    for (const Layer layer : layers)
-        show(layer);
+    std::reverse(unknown.begin(), unknown.end());
+    Json shown = Json::list();
+    const auto addUnknown = [&](const std::optional<ChartItem> &before) {
+        for (const auto &[layer, following] : unknown) {
+            if (following == before)
+                shown.add(layer);
+        }
+    };
+    for (const ChartItem &item : layers) {
+        addUnknown(item);
+        shown.add(itemKey(item));
+    }
+    addUnknown(std::nullopt);
     json.set("layers", std::move(shown));
     json.set("mayAskNasa", mayAskNasa);
     Json places = Json::list();
     for (const Weather &saved : weather)
         places.add(toJson(saved));
     json.set("weather", std::move(places));
+    if (showDots)
+        json.set("showDots", true);
     json.addMissing(others);
     return json.write();
 }
@@ -272,6 +332,7 @@ std::optional<Project> Project::read(std::string_view text)
     project.mainSet = (*json)["main"].toText();
     project.created = (*json)["created"].toText();
     project.mayAskNasa = (*json)["mayAskNasa"].toBool();
+    project.showDots = (*json)["showDots"].toBool();
     if (format < 1 || format > FileFormat || project.id.empty())
         return std::nullopt;
     for (const Json &item : (*json)["dataSets"].items()) {
@@ -287,7 +348,7 @@ std::optional<Project> Project::read(std::string_view text)
                             city.except(CityNames)};
     for (const Json &item : (*json)["layers"].items()) {
         project.savedLayers.push_back(item);
-        const auto layer = layerFromKey(item.toText());
+        const auto layer = itemFromKey(item.toText());
         if (layer && !project.shows(*layer))
             project.layers.push_back(*layer);
     }
