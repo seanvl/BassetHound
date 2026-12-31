@@ -48,7 +48,8 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
 {
     return {{NameRole, "name"}, {UnitRole, "unit"}, {KindRole, "kind"}, {CombineRole, "combine"},
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
-            {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"}};
+            {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
+            {MatchRole, "match"}, {JoinRole, "join"}};
 }
 
 QVariant ColumnsModel::data(const QModelIndex &index, int role) const
@@ -86,6 +87,10 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.scaleError;
     case KeyRole:
         return column.key;
+    case MatchRole:
+        return column.match;
+    case JoinRole:
+        return int(column.join);
     }
     return {};
 }
@@ -134,6 +139,15 @@ void ColumnsModel::setCombine(int row, int combine)
     Column *column = at(row);
     if (column && combine >= 0 && combine <= int(Combine::Lowest)) {
         column->reading.combine = Combine(combine);
+        changed(row);
+    }
+}
+
+void ColumnsModel::setJoin(int row, int join)
+{
+    Column *column = at(row);
+    if (column && !column->match.isEmpty() && join >= int(Join::Ask) && join <= int(Join::UseNew)) {
+        column->join = Join(join);
         changed(row);
     }
 }
@@ -204,7 +218,7 @@ bool ColumnsModel::validate(const QStringList &taken)
         Column &column = m_columns[m_shown[row]];
         Reading &reading = column.reading;
         column.nameError.clear();
-        if (reading.kind != Kind::LeaveOut) {
+        if (reading.kind != Kind::LeaveOut && !column.isJoined()) {
             reading.name = simplified(reading.name);
             const QString name = toQt(reading.name);
             if (name.isEmpty())

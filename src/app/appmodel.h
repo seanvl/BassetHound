@@ -35,6 +35,8 @@ class AppModel : public QObject
 
     Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
     Q_PROPERTY(bool importing READ isImporting NOTIFY tidyChanged)
+    // Everything in the file is in the project already.
+    Q_PROPERTY(bool nothingNew READ nothingNew NOTIFY tidyChanged)
     Q_PROPERTY(QString tidyText READ tidyText NOTIFY tidyChanged)
     Q_PROPERTY(QStringList dateColumns READ dateColumns NOTIFY tidyChanged)
     Q_PROPERTY(int dateColumn READ dateColumn WRITE setDateColumn NOTIFY tidyChanged)
@@ -63,6 +65,7 @@ public:
     bool hasData() const;
     ColumnsModel *columns() { return &m_columns; }
     bool isImporting() const { return bool(m_draft); }
+    bool nothingNew() const;
     QString tidyText() const;
     QStringList dateColumns() const;
     int dateColumn() const;
@@ -137,6 +140,9 @@ private:
     void setNotice(const QString &notice);
     void setTidyError(const QString &error);
     void showDraft();
+    // Compares the draft with what the project has.
+    void findMatches();
+    void putMatches(QList<ColumnsModel::Column> &columns) const;
     void reject(const QString &fileName, const QString &title, const QString &fix);
     void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
     // Swaps in a changed project if it can be saved.
@@ -151,6 +157,7 @@ private:
     QString m_notice;
     ColumnsModel m_columns;
     std::unique_ptr<basset::ImportDraft> m_draft;
+    std::vector<std::optional<basset::Match>> m_matches; // for each column of the draft
     QString m_fileName; // of the draft
     QString m_tidyError;
     QString m_mainKey;

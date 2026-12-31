@@ -4,10 +4,11 @@
 
 #pragma once
 
-#include "column.h"
+#include "overlap.h"
 
 #include <QAbstractListModel>
 #include <QStringList>
+#include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
 // The columns on the tidy-up screen: what the app guessed for each one, and
@@ -27,10 +28,16 @@ public:
         QString nameError;
         QString scaleError;
         bool shown = true; // false for the column that holds the dates
+
+        // When importing: the data set in the project that this column goes with,
+        // in words for the screen, and what to do about it. Empty if there is none.
+        QVariantMap match = {};
+        basset::Join join = basset::Join::Separate;
+        bool isJoined() const { return join != basset::Join::Separate; }
     };
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
-                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole };
+                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -42,6 +49,7 @@ public:
     Q_INVOKABLE void setUnit(int row, const QString &unit);
     Q_INVOKABLE void setKind(int row, int kind);
     Q_INVOKABLE void setCombine(int row, int combine);
+    Q_INVOKABLE void setJoin(int row, int join);
     Q_INVOKABLE void setScale(int row, const QString &low, const QString &high);
 
     const QList<Column> &columns() const { return m_columns; }

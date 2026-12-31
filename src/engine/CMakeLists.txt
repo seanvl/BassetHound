@@ -20,6 +20,7 @@ add_library(basset_engine STATIC
     importer.cpp importer.h
     json.cpp json.h
     link.cpp link.h
+    overlap.cpp overlap.h
     project.cpp project.h
     series.cpp series.h
     text.cpp text.h

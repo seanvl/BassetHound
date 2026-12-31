@@ -13,6 +13,7 @@ struct DataSet
     std::string id;
     Reading reading;
     std::string source; // the name of the file it came from
+    std::string column; // what the file called it; empty in older projects
     std::vector<Record> records; // in order of time
 };
 

@@ -52,6 +52,7 @@ The files in `samples` are made up. `tools/make_samples.py` writes them.
 | `mood-and-sleep.csv` | A year of mood, sleep, coffee and notes |
 | `mood-with-mistakes.csv` | How the app refuses a file with mistakes in it |
 | `house-log.csv` | Columns that the app has to guess at |
+| `house-log-later.csv` | The same log a month later, to import into the same project |
 | `unclear-dates.csv` | Dates that can be read two ways |
 
 The app keeps its projects in `~/.local/share/Basset Hound`. To leave them alone

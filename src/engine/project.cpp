@@ -45,6 +45,8 @@ Json toJson(const DataSet &set)
     json.set("high", set.reading.high);
     json.set("decimalComma", set.reading.decimalComma);
     json.set("source", set.source);
+    if (!set.column.empty())
+        json.set("column", set.column);
     json.set("records", std::move(records));
     return json;
 }
@@ -65,6 +67,7 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     set.reading.high = json["high"].toNumber(1);
     set.reading.decimalComma = json["decimalComma"].toBool();
     set.source = json["source"].toText();
+    set.column = json["column"].toText();
     for (const Json &pair : json["records"].items()) {
         const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
         if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text)

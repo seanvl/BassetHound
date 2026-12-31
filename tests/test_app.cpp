@@ -71,14 +71,83 @@ private slots:
         QCOMPARE(app.measureName(), QStringLiteral("Rest"));
         QCOMPARE(app.mainMeasure()->records.size(), size_t(2));
 
-        // A second file gets names that are free, and the main measure stays.
+        // A second file kept separate gets names that are free, and the main measure
+        // stays.
         app.importFile(write("Date,Mood\n2026-02-01,7\n"));
         QCOMPARE(rowNamed(app.columns(), QStringLiteral("Mood 2")), 0);
+        app.columns()->setJoin(0, int(Join::Separate));
         QVERIFY(app.finishTidy());
         QCOMPARE(app.measureName(), QStringLiteral("Rest"));
 
         app.deleteProject(app.projects()[0].toMap()[QStringLiteral("id")].toString());
         QCOMPARE(AppModel(folder.path()).projects().size(), 0);
+    }
+
+    void sameDataIsNotAddedTwice()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        const QByteArray file("Date,Noise,Note\n2026-01-01,40,a\n2026-01-02,50,b\n2026-01-03,45,b\n");
+        const auto holds = [&app] {
+            return app.projects()[0].toMap()[QStringLiteral("holds")].toString();
+        };
+        const auto join = [&app](int row) {
+            return app.columns()->index(row).data(ColumnsModel::JoinRole).toInt();
+        };
+        const auto records = [&app] { return app.mainMeasure()->records.size(); };
+        app.importFile(write(file));
+        QVERIFY(!app.nothingNew());
+        app.columns()->setName(0, QStringLiteral("Loudness"));
+        QVERIFY(app.finishTidy());
+
+        // The file's name and the new name of the data set make no difference.
+        app.importFile(write(file, QStringLiteral("other.csv")));
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QVERIFY(app.nothingNew());
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+        QCOMPARE(holds(), QStringLiteral("Loudness, Note"));
+        QCOMPARE(records(), size_t(3));
+
+        // Unless the user wants a copy.
+        app.importFile(write(file));
+        app.columns()->setJoin(0, int(Join::Separate));
+        QVERIFY(!app.nothingNew());
+        QVERIFY(app.finishTidy());
+        QCOMPARE(holds(), QStringLiteral("Loudness, Note, Noise"));
+        app.editData();
+        app.deleteDataSet(app.columns()->index(2).data(ColumnsModel::KeyRole).toString());
+
+        // More records go into the data sets that are there.
+        app.importFile(write(file + "2026-01-04,60,c\n"));
+        QCOMPARE(join(0), int(Join::KeepOld));
+        QVERIFY(!app.nothingNew());
+        QVERIFY(app.finishTidy());
+        QCOMPARE(holds(), QStringLiteral("Loudness, Note"));
+        QCOMPARE(records(), size_t(4));
+
+        // Values that differ are asked about, and nothing is saved until then.
+        app.importFile(write("Date,Noise\n2026-01-03,45\n2026-01-04,61\n2026-01-05,30\n"));
+        QCOMPARE(join(0), int(Join::Ask));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidyError().isEmpty());
+        QCOMPARE(records(), size_t(4));
+        app.columns()->setJoin(0, int(Join::UseNew));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(records(), size_t(5));
+        QCOMPARE(app.mainMeasure()->records[3].text, std::string("61"));
+
+        // It is saved, and dates that have to be asked about are compared afterwards.
+        AppModel again(folder.path());
+        again.openProject(again.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QCOMPARE(again.mainMeasure()->records.size(), size_t(5));
+        again.importFile(write("Date,Noise\n01/02/2026,50\n01/03/2026,45\n"));
+        QVERIFY(!again.nothingNew());
+        again.setDateOrder(int(DateOrder::MonthFirst));
+        QVERIFY(again.nothingNew());
+        again.setDateOrder(int(DateOrder::DayFirst));
+        QVERIFY(!again.nothingNew());
     }
 
     void deletesOneDataSet()

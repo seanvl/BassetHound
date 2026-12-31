@@ -61,6 +61,13 @@ def main():
                      ["Front", "Back", "Attic"][i // 19 % 3]])
     write("house-log.csv", rows)
 
+    # The same log a month later: December again, with one value corrected, and January.
+    later = [rows[0]] + [list(row) for row in rows[-31:]]
+    later[10][1] += 3
+    for i in range(31):
+        later.append([f"Jan {i + 1}, 2026", 40 + i * 7 % 19, "yn"[i % 3 == 0], "Front"])
+    write("house-log-later.csv", later)
+
     # Every date here can be read two ways, so the app has to ask.
     rows = [["Date", "Weight (kg)"]]
     for month in range(1, 13):
