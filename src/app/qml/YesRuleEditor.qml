@@ -14,6 +14,8 @@ Rectangle {
     readonly property var rule: App.yesNo.editor
     readonly property string way: rule.way ?? ""
 
+    readonly property bool first: App.yesNo.rows.length > 0 && App.yesNo.rows[0].key === App.yesNo.editing
+
     height: column.height + 36
     radius: 20
     color: Theme.back
@@ -54,13 +56,13 @@ Rectangle {
                             anchors.bottom: parent.bottom
                             width: parent.width - 2
                             height: parent.height * bar.modelData.yes
-                            color: App.yesNo.rows.length > 0 && App.yesNo.rows[0].key === App.yesNo.editing ? Theme.up : Theme.layer
+                            color: box.first ? Theme.up : Theme.layer
                         }
                         Rectangle {
                             anchors.bottom: yes.top
                             width: parent.width - 2
                             height: parent.height * bar.modelData.no
-                            color: Theme.line
+                            color: box.first ? Theme.down : Theme.layerNo
                         }
                     }
                 }
@@ -143,19 +145,34 @@ Rectangle {
             }
         }
         Words { text: box.rule.count ?? "" }
-        Field {
-            id: name
+        Row {
             width: parent.width
-            label: qsTr("What to call it (optional)")
-            placeholder: box.rule.suggestedName ?? ""
-            input.maximumLength: 30
-            input.onEditingFinished: App.yesNo.setYesName(text)
-            Component.onCompleted: text = box.rule.yesName ?? ""
+            spacing: 12
+            Field {
+                id: yesName
+                width: (parent.width - 12) / 2
+                label: qsTr("Name for yes")
+                placeholder: box.rule.suggestedYes ?? ""
+                input.maximumLength: 30
+                input.onEditingFinished: App.yesNo.setYesName(text)
+                Component.onCompleted: text = box.rule.yesName ?? ""
+            }
+            Field {
+                id: noName
+                width: (parent.width - 12) / 2
+                label: qsTr("Name for no")
+                placeholder: box.rule.suggestedNo ?? ""
+                input.maximumLength: 30
+                input.onEditingFinished: App.yesNo.setNoName(text)
+                Component.onCompleted: text = box.rule.noName ?? ""
+            }
             Connections {
                 target: App.yesNo
                 function onChanged() {
-                    if (!name.input.activeFocus)
-                        name.text = box.rule.yesName ?? ""
+                    if (!yesName.input.activeFocus)
+                        yesName.text = box.rule.yesName ?? ""
+                    if (!noName.input.activeFocus)
+                        noName.text = box.rule.noName ?? ""
                 }
             }
         }
@@ -171,7 +188,8 @@ Rectangle {
                 look: "main"
                 text: qsTr("Done")
                 onClicked: {
-                    App.yesNo.setYesName(name.text)
+                    App.yesNo.setYesName(yesName.text)
+                    App.yesNo.setNoName(noName.text)
                     App.yesNo.editing = ""
                 }
             }

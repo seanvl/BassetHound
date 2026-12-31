@@ -53,14 +53,19 @@ private slots:
         open(app);
         YesNoModel &view = *app.yesNo();
         QCOMPARE(view.rowList().size(), 4);
-        QCOMPARE(of(view.rowList()[0].toMap(), "title").toString(), QStringLiteral("Good mood"));
+        QCOMPARE(of(view.rowList()[0].toMap(), "yes").toString(), QStringLiteral("Good mood"));
+        QCOMPARE(of(view.rowList()[0].toMap(), "no").toString(), QStringLiteral("Bad mood"));
         app.removeLayer(QStringLiteral("data:") + QString::fromStdString(std::get<std::string>(view.rows()[3].item)));
         const QVariantMap answer = view.answer();
         QCOMPARE(of(answer, "sentence").toString(), QStringLiteral("Good mood went with sleep 8.5 or more."));
-        QVERIFY(of(answer, "more").toString().startsWith(QStringLiteral("24 of 30 such days, and 0 of 30 other days.")));
+        QVERIFY(of(answer, "more").toString().startsWith(QStringLiteral("That was so on 80% of those 30 days, and on 0% of the other 30.")));
         QVERIFY(of(answer, "rest").toString().contains(QStringLiteral("No clear link: coffee.")));
         QCOMPARE(view.mixes().mixes.size(), size_t(4));
         QCOMPARE(view.againstList().size(), 6);
+        const QVariantMap group = view.mixList()[0].toMap();
+        QVERIFY(of(group, "name").toString().startsWith(QStringLiteral("More sleep, ")));
+        QCOMPARE(of(group, "percent").toString(), QStringLiteral("80% good"));
+        QCOMPARE(of(group, "days").toString(), QStringLiteral("15 days"));
         view.pickDay(view.againstList()[0].toMap()[QStringLiteral("day")].toInt());
         QVERIFY(view.pickedText().contains(QStringLiteral("went against")));
         QVERIFY(view.pickedText().contains(QStringLiteral("Sleep: 8.5")));
@@ -89,11 +94,12 @@ private slots:
                 QCOMPARE(of(view.editor(), "from").toDouble(), 8.5);
                 QVERIFY(!of(view.editor(), "isChanged").toBool());
                 view.tryFrom(6); // while it moves, nothing is saved
-                QCOMPARE(of(view.editor(), "count").toString(), QStringLiteral("60 yes and 0 no in these dates."));
+                QCOMPARE(of(view.editor(), "count").toString(), QStringLiteral("In these dates: more sleep on 60 days, less sleep on 0."));
                 QVERIFY(!of(view.editor(), "isChanged").toBool());
                 view.saveFrom(6.5);
                 view.setBelow(true);
                 QCOMPARE(of(view.editor(), "rule").toString(), QStringLiteral("6.5 or less"));
+                QCOMPARE(of(view.editor(), "suggestedYes").toString(), QStringLiteral("Less sleep")); // turned around
                 view.setYesName(QStringLiteral("Slept badly"));
             }
             view.setEditing(place);
@@ -112,6 +118,31 @@ private slots:
         view.useSuggested();
         QCOMPARE(of(view.editor(), "from").toDouble(), 8.5);
         QCOMPARE(of(view.editor(), "yesName").toString(), QStringLiteral("Slept badly"));
+    }
+
+    // Both sides can have a name of their own, and an empty one brings back the suggestion.
+    void bothSidesHaveNames()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            open(app);
+            YesNoModel &view = *app.yesNo();
+            view.setEditing(of(view.rowList()[0].toMap(), "key").toString());
+            view.setNoName(QStringLiteral("Low mood"));
+            QCOMPARE(view.sideName(0, true), QStringLiteral("Good mood"));
+            view.setYesName(QStringLiteral("Fine"));
+            QCOMPARE(view.sideName(0, false), QStringLiteral("Low mood")); // still there
+        }
+        AppModel app(folder.path());
+        app.openProject(of(app.projects()[0].toMap(), "id").toString());
+        YesNoModel &view = *app.yesNo();
+        QCOMPARE(view.sideName(0, true), QStringLiteral("Fine"));
+        QCOMPARE(view.sideName(0, false), QStringLiteral("Low mood"));
+        view.setEditing(of(view.rowList()[0].toMap(), "key").toString());
+        view.setYesName({});
+        view.setNoName({});
+        QCOMPARE(view.sideName(0, false), QStringLiteral("Bad mood"));
     }
 
     // Changing something else keeps the rules, and a rule never changes the other view.

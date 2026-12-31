@@ -80,6 +80,10 @@ public:
     // For the chart.
     const std::vector<Row> &rows() const { return m_rows; }
     const basset::Mixes &mixes() const { return m_mixes; }
+    // The name of one side of a row, such as "Cloudy".
+    QString sideName(size_t row, bool yes) const;
+    // How many of the days are a yes for the first row: "82%", or "82% good".
+    QString shareOf(const basset::Mix &mix, bool withName) const;
     bool isAgainst(basset::Day day) const { return m_against.count(day) > 0; }
     basset::Day from() const { return m_from; }
     basset::Day to() const { return m_to; }
@@ -91,7 +95,9 @@ public:
     Q_INVOKABLE void saveFrom(double from);
     Q_INVOKABLE void setBelow(bool below);
     Q_INVOKABLE void toggleWord(const QString &word);
+    // What the user calls the two sides. An empty name goes back to the suggested one.
     Q_INVOKABLE void setYesName(const QString &name);
+    Q_INVOKABLE void setNoName(const QString &name);
     Q_INVOKABLE void useSuggested();
 
     // Reads the project again.

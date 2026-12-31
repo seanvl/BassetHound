@@ -32,6 +32,13 @@ DailyValues asNumbers(const YesDays &days)
     return values;
 }
 
+// Only all of the days are 100%, and only none of them are 0%.
+QString percent(double share)
+{
+    const int rounded = share <= 0 ? 0 : share >= 1 ? 100 : std::clamp(int(std::lround(share * 100)), 1, 99);
+    return QStringLiteral("%1%").arg(rounded);
+}
+
 QString date(Day day, const QString &format)
 {
     return QLocale().toString(toQt(day), format);
@@ -169,7 +176,8 @@ QVariantList YesNoModel::rowList() const
     QVariantList list;
     for (const Row &row : m_rows) {
         list.append(QVariantMap{{QStringLiteral("key"), toQt(itemKey(row.item))},
-                                {QStringLiteral("title"), textOf(row).title()},
+                                {QStringLiteral("yes"), textOf(row).name(true)},
+                                {QStringLiteral("no"), textOf(row).name(false)},
                                 {QStringLiteral("rule"), textOf(row).rule()}});
     }
     return list;
@@ -219,16 +227,16 @@ QVariantMap YesNoModel::answer() const
         const bool withYes = *best.answer.correlation > 0;
         const Group &with = best.groups[withYes ? 1 : 0];
         const Group &without = best.groups[withYes ? 0 : 1];
-        const auto count = [](const Group &group) { return int(std::lround(group.average * group.days)); };
         return say(best.answer.verdict == Verdict::StrongLink ? tr("There is a strong link") : tr("There is a link"),
-                   tr("%1 went with %2.").arg(main.yes(), YesNoText::inSentence(withYes ? other.yes() : other.no())),
-                   tr("%1 of %2 such days, and %3 of %4 other days. That does not prove that one caused the other.")
-                       .arg(count(with)).arg(with.days).arg(count(without)).arg(without.days),
+                   tr("%1 went with %2.").arg(main.exact(true), YesNoText::inSentence(other.exact(withYes))),
+                   tr("That was so on %1 of those %2 days, and on %3 of the other %4. It does not prove that one "
+                      "caused the other.")
+                       .arg(percent(with.average)).arg(with.days).arg(percent(without.average)).arg(without.days),
                    unlinked.isEmpty() ? QString() : tr("No clear link: %1.").arg(unlinked.join(QStringLiteral(", "))));
     }
     if (!unlinked.isEmpty())
         return say(tr("No clear link"), tr("No clear link between %1 and %2.")
-                       .arg(YesNoText::inSentence(main.yes()), unlinked.size() < 2 ? unlinked.join(QString())
+                       .arg(YesNoText::inSentence(main.exact(true)), unlinked.size() < 2 ? unlinked.join(QString())
                                 : tr("%1 or %2").arg(unlinked.mid(0, unlinked.size() - 1).join(QStringLiteral(", ")), unlinked.last())),
                    tr("That is worth knowing too."));
     if (moreNeeded > 0)
@@ -240,31 +248,37 @@ QVariantMap YesNoModel::answer() const
 
 QString YesNoModel::mixesTitle() const
 {
-    return m_rows.empty() ? QString() : tr("%1 in each mix").arg(textOf(m_rows[0]).title());
+    return m_rows.empty() ? QString() : tr("%1 in each group").arg(textOf(m_rows[0]).name(true));
 }
 
 QString YesNoModel::mixName(const Mix &mix) const
 {
     QStringList parts;
     for (size_t i = 0; i < mix.answers.size(); ++i) {
-        const YesNoText text = textOf(m_rows[i + 1]);
-        const QString part = mix.answers[i] ? text.yes() : text.no();
+        const QString part = sideName(i + 1, mix.answers[i]);
         parts.append(i ? YesNoText::inSentence(part) : part);
     }
     return parts.isEmpty() ? tr("All days") : parts.join(QStringLiteral(", "));
 }
 
-static QString countOf(const Mix &mix)
+QString YesNoModel::sideName(size_t row, bool yes) const
 {
-    return YesNoModel::tr("%1 of %2").arg(mix.yes.size()).arg(mix.days());
+    return textOf(m_rows[row]).name(yes);
+}
+
+QString YesNoModel::shareOf(const Mix &mix, bool withName) const
+{
+    const QString share = percent(mix.share());
+    return withName ? tr("%1 %2").arg(share, textOf(m_rows[0]).brief(true)) : share;
 }
 
 QVariantList YesNoModel::mixList() const
 {
     QVariantList list;
     for (const Mix &mix : m_mixes.mixes) {
-        list.append(QVariantMap{{QStringLiteral("name"), mixName(mix)}, {QStringLiteral("count"), countOf(mix)},
-                                {QStringLiteral("share"), mix.share()}});
+        list.append(QVariantMap{{QStringLiteral("name"), mixName(mix)}, {QStringLiteral("percent"), shareOf(mix, true)},
+                                {QStringLiteral("share"), mix.share()},
+                                {QStringLiteral("days"), mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days())}});
     }
     return list;
 }
@@ -304,7 +318,10 @@ QString YesNoModel::note() const
                         "the most gaps, or choose a longer time range."));
     } else {
         if (m_grouped)
-            parts.append(tr("On top is how many days were %1.").arg(YesNoText::inSentence(textOf(m_rows[0]).title())));
+            parts.append(tr("Each group holds days that are alike in every row but the first. On top is the share of them "
+                            "with %1.").arg(YesNoText::inSentence(sideName(0, true))));
+        else
+            parts.append(tr("A gap is a day with nothing recorded."));
         parts.append(tr("A pattern needs %1 or more alike days, with at least %2 in 10 the same.")
                          .arg(PatternDays).arg(int(std::lround(PatternShare * 10))));
         if (m_mixes.leftOut)
@@ -356,7 +373,8 @@ QString YesNoModel::pickedText() const
     if (m_day)
         return valuesOn(*m_day) + (isAgainst(*m_day) ? QStringLiteral(". ") + tr("This day went against the others like it.")
                                                      : QString());
-    return m_mix >= 0 ? tr("%1 on %2 days.").arg(textOf(m_rows[0]).title(), countOf(m_mixes.mixes[size_t(m_mix)]))
+    return m_mix >= 0 ? tr("%1: %2 of these %3 days.").arg(shareOf(m_mixes.mixes[size_t(m_mix)], true))
+                            .arg(m_mixes.mixes[size_t(m_mix)].yes.size()).arg(m_mixes.mixes[size_t(m_mix)].days())
                       : tr("What was recorded shows up here.");
 }
 
@@ -381,12 +399,18 @@ QVariantMap YesNoModel::editor() const
     if (!row)
         return {};
     const YesNoText text = textOf(*row);
+    YesRule unnamed = row->rule;
+    unnamed.yes.clear();
+    unnamed.no.clear();
+    const YesNoText suggested(row->layer, row->reading ? &*row->reading : nullptr, unnamed);
     const bool isMood = row->reading && row->reading->kind == Kind::Mood;
     const bool isWords = row->layer.form == ChartLayer::Form::Words;
     const bool isYesNo = row->layer.form == ChartLayer::Form::YesNo;
     QVariantMap map{{QStringLiteral("name"), row->layer.name},
                     {QStringLiteral("yesName"), toQt(row->rule.yes)},
-                    {QStringLiteral("suggestedName"), text.title()},
+                    {QStringLiteral("noName"), toQt(row->rule.no)},
+                    {QStringLiteral("suggestedYes"), suggested.name(true)},
+                    {QStringLiteral("suggestedNo"), suggested.name(false)},
                     {QStringLiteral("rule"), text.rule()},
                     {QStringLiteral("way"), isWords ? QStringLiteral("words") : isYesNo ? QStringLiteral("none")
                                                                                        : QStringLiteral("from")},
@@ -454,7 +478,9 @@ QVariantMap YesNoModel::editor() const
     int no = 0;
     for (auto it = row->days.lower_bound(m_from); it != row->days.end() && !(m_to < it->first); ++it)
         ++(it->second ? yes : no);
-    map[QStringLiteral("count")] = tr("%1 yes and %2 no in these dates.").arg(yes).arg(no);
+    map[QStringLiteral("count")] = tr("In these dates: %1 on %2 days, %3 on %4.")
+                                       .arg(YesNoText::inSentence(text.name(true))).arg(yes)
+                                       .arg(YesNoText::inSentence(text.name(false))).arg(no);
     return map;
 }
 
@@ -545,7 +571,16 @@ void YesNoModel::setYesName(const QString &name)
     if (!edited() || rule.yes == wanted)
         return;
     rule.yes = wanted;
-    rule.no.clear(); // it belonged to the old name
+    saveRule(rule);
+}
+
+void YesNoModel::setNoName(const QString &name)
+{
+    YesRule rule = savedRule();
+    const std::string wanted = name.simplified().toStdString();
+    if (!edited() || rule.no == wanted)
+        return;
+    rule.no = wanted;
     saveRule(rule);
 }
 
