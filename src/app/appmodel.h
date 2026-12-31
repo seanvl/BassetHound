@@ -6,6 +6,7 @@
 
 #include "columnsmodel.h"
 #include "importer.h"
+#include "projectlist.h"
 #include "projectstore.h"
 #include "series.h"
 #include "weatherlookup.h"
@@ -29,6 +30,7 @@ class AppModel : public QObject
 
     // "projects", "import", "tidy" or "chart"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
+    Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     Q_PROPERTY(QString projectName READ projectName NOTIFY projectChanged)
@@ -65,6 +67,7 @@ public:
     static AppModel *create(QQmlEngine *, QJSEngine *);
 
     QString page() const { return m_page; }
+    ProjectList *list() { return &m_list; }
     QVariantList projects() const;
     QString notice() const { return m_notice; }
     QString projectName() const;
@@ -110,11 +113,15 @@ public:
     // Where to look up weather instead of NASA, for tests.
     void setWeatherAddress(const QUrl &address) { m_lookup.setAddress(address); }
 
-    // Creates a project and opens it. Returns what is wrong with the name, if
-    // anything is.
-    Q_INVOKABLE QString createProject(const QString &name);
+    // Creates a project, in a folder or at the top, and opens it. Returns what is
+    // wrong with the name, if anything is.
+    Q_INVOKABLE QString createProject(const QString &name, const QString &folder = {},
+                                      const QString &description = {});
+    Q_INVOKABLE QString editProject(const QString &id, const QString &name, const QString &description);
     Q_INVOKABLE void openProject(const QString &id);
     Q_INVOKABLE void deleteProject(const QString &id);
+    // What is in the folder moves up. No project is deleted.
+    Q_INVOKABLE void deleteFolder(const QString &id);
     Q_INVOKABLE void openSample();
     Q_INVOKABLE void showProjects();
     Q_INVOKABLE void showImport();
@@ -162,6 +169,7 @@ private:
     basset::Project *current();
     const basset::Project *current() const;
     QStringList takenNames() const;
+    QString nameProblem(const QString &name, const QString &self) const;
     void setPage(const QString &page);
     void setNotice(const QString &notice);
     void setTidyError(const QString &error);
@@ -179,6 +187,7 @@ private:
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;
+    ProjectList m_list; // needs the two above
     QString m_current;
     QString m_page = QStringLiteral("projects");
     QString m_notice;

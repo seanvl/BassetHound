@@ -124,28 +124,28 @@ static void weather()
 
     // What to ask for.
     const Day today(20500);
-    const auto ask = [&](const std::optional<Weather> &saved, int first, int last, Place place) {
+    const auto ask = [&](const std::vector<Weather> &saved, int first, int last, Place place) {
         const auto days = weatherToAsk(saved, place, {Day(first), Day(last)}, today);
         return days ? std::to_string(days->first.number()) + '-' + std::to_string(days->last.number()) : "";
     };
-    std::optional<Weather> saved;
+    std::vector<Weather> saved;
     SAME(ask(saved, 20000, 20499, oslo), "20000-20499");
     SAME(ask(saved, 100, 20600, oslo), "4018-20500"); // from 1981 until today
     SAME(Day(FirstWeatherDay).toString(), "1981-01-01");
     SAME(ask(saved, 20501, 20600, oslo), "");
     SAME(ask(saved, 100, 200, oslo), "");
 
-    saved = Weather{roughly(oslo), {Day(20000), Day(20499)}, today, "", {}};
+    saved = {Weather{roughly(oslo), {Day(20000), Day(20499)}, today, "", {}}};
     SAME(ask(saved, 20000, 20499, oslo), ""); // at most once a day
     SAME(ask(saved, 20000, 20500, oslo), "20350-20500"); // a new record
     SAME(ask(saved, 19000, 20499, oslo), "19000-20499"); // older records
     SAME(ask(saved, 20000, 20499, {51.5, -0.1}), "20000-20499"); // another city
-    saved->asked = Day(20499);
+    saved[0].asked = Day(20499);
     SAME(ask(saved, 20000, 20499, oslo), "20349-20499"); // late and early figures again
     SAME(ask(saved, 20000, 20100, oslo), ""); // final by now
-    saved->days = {Day(20000), Day(20100)};
+    saved[0].days = {Day(20000), Day(20100)};
     SAME(ask(saved, 20450, 20499, oslo), "20101-20499"); // no hole in between
-    saved->days = {Day(20400), Day(20499)};
+    saved[0].days = {Day(20400), Day(20499)};
     SAME(ask(saved, 20000, 20100, oslo), "20000-20399");
 
     CHECK(mayStillCome(Layer::Rain, Day(20490), today));
@@ -153,14 +153,17 @@ static void weather()
     CHECK(mayStillCome(Layer::Cloud, Day(20410), today));
 
     // Newer figures replace older ones, but a missing one never does.
-    saved = Weather{roughly(oslo), {Day(1), Day(3)}, Day(5), "a", {{Layer::Rain, {{Day(1), 1.0}, {Day(2), 2.0}}}}};
+    saved = {Weather{roughly(oslo), {Day(1), Day(3)}, Day(5), "a", {{Layer::Rain, {{Day(1), 1.0}, {Day(2), 2.0}}}}}};
     addWeather(saved, {roughly(oslo), {Day(2), Day(4)}, Day(6), "b", {{Layer::Rain, {{Day(3), 3.0}, {Day(1), 9.0}}}}});
-    CHECK((saved->figures[Layer::Rain] == DailyValues{{Day(1), 9.0}, {Day(2), 2.0}, {Day(3), 3.0}}));
-    SAME(saved->days.first.number(), 1);
-    SAME(saved->days.last.number(), 4);
-    SAME(saved->asked.number(), 6);
+    CHECK((saved[0].figures[Layer::Rain] == DailyValues{{Day(1), 9.0}, {Day(2), 2.0}, {Day(3), 3.0}}));
+    SAME(saved[0].days.first.number(), 1);
+    SAME(saved[0].days.last.number(), 4);
+    SAME(saved[0].asked.number(), 6);
     addWeather(saved, {{51.5, -0.1}, {Day(2), Day(4)}, Day(6), "b", {}});
-    CHECK(saved->figures.empty()); // another place
+    SAME(saved.size(), 2u); // another place
+    CHECK(weatherAt(saved, {51.52, -0.09}) == &saved[1]);
+    CHECK(weatherAt(saved, oslo) == &saved[0]);
+    CHECK(!weatherAt(saved, {0, 0}));
 
     // Many dry days would all land in the same third.
     const auto groups = halves(pairsOf({1, 2, 3, 4, 8}, {0, 0, 0.9, 1, 20}), 1);

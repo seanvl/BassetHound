@@ -71,14 +71,23 @@ bool samePlace(Place a, Place b)
     return std::abs(a.latitude - b.latitude) < 0.01 && std::abs(a.longitude - b.longitude) < 0.01;
 }
 
-std::optional<DayRange> weatherToAsk(const std::optional<Weather> &saved, Place place, DayRange wanted,
+const Weather *weatherAt(const std::vector<Weather> &saved, Place place)
+{
+    const auto it = std::find_if(saved.begin(), saved.end(), [&](const Weather &weather) {
+        return samePlace(weather.place, roughly(place));
+    });
+    return it == saved.end() ? nullptr : &*it;
+}
+
+std::optional<DayRange> weatherToAsk(const std::vector<Weather> &all, Place place, DayRange wanted,
                                      Day today)
 {
     int first = std::max(wanted.first.number(), FirstWeatherDay);
     int last = std::min(wanted.last.number(), today.number());
     if (first > last)
         return std::nullopt;
-    if (!saved || !samePlace(saved->place, roughly(place)))
+    const Weather *saved = weatherAt(all, place);
+    if (!saved)
         return DayRange{Day(first), Day(last)};
 
     const int from = saved->days.first.number();
@@ -138,7 +147,7 @@ std::optional<Weather> readNasa(std::string_view reply)
         return std::nullopt;
     const double missing = header["fill_value"].toNumber(-999);
 
-    Weather weather;
+    Weather weather{};
     weather.version = header["api"]["version"].toText();
     for (const Names &names : AllNames) {
         const Json &days = parameters[names.nasa];
@@ -160,10 +169,13 @@ std::optional<Weather> readNasa(std::string_view reply)
     return weather;
 }
 
-void addWeather(std::optional<Weather> &saved, Weather fresh)
+void addWeather(std::vector<Weather> &all, Weather fresh)
 {
-    if (!saved || !samePlace(saved->place, fresh.place)) {
-        saved = std::move(fresh);
+    const auto saved = std::find_if(all.begin(), all.end(), [&](const Weather &weather) {
+        return samePlace(weather.place, fresh.place);
+    });
+    if (saved == all.end()) {
+        all.push_back(std::move(fresh));
         return;
     }
     saved->days.first = std::min(saved->days.first, fresh.days.first);

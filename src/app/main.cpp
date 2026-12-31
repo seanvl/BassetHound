@@ -44,7 +44,9 @@ int main(int argc, char *argv[])
         QStringLiteral("With --import, accept what the app guessed and show the chart."));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
-    parser.addOptions({screenshot, size, theme, folder, sample, layers, weather,
+    const QCommandLineOption search(QStringLiteral("search"),
+        QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
+    parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, edit});
     parser.process(app);
 
@@ -70,6 +72,8 @@ int main(int argc, char *argv[])
         if (parser.isSet(accept))
             model.finishTidy();
     }
+    if (parser.isSet(search))
+        model.list()->setSearch(parser.value(search));
     if (parser.isSet(edit))
         model.editData();
 

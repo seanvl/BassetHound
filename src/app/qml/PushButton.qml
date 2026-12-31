@@ -13,9 +13,10 @@ Button {
     // is quieter still.
     property string look: "plain"
     property bool chosen: false
+    property bool underlined: true // for the "link" look
     property string hint: "" // a quieter second line
 
-    readonly property color ink: look === "main" ? Theme.upText
+    property color ink: look === "main" ? Theme.upText
         : chosen ? Theme.back : look === "link" ? Theme.muted : Theme.ink
 
     implicitHeight: hint !== "" ? 58 : look === "main" ? 54 : 46
@@ -36,7 +37,7 @@ Button {
             color: button.ink
             font.pixelSize: button.font.pixelSize
             font.weight: button.font.weight
-            font.underline: button.look === "link"
+            font.underline: button.look === "link" && button.underlined
             horizontalAlignment: button.look === "link" || button.hint !== "" ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight
         }

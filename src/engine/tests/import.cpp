@@ -5,6 +5,7 @@
 #include "check.h"
 #include "importer.h"
 #include "json.h"
+#include "library.h"
 #include "text.h"
 
 #include <chrono>
@@ -222,23 +223,18 @@ static void projects()
     project.city = City{"Oslo, Norway", {59.91, 10.75}};
     project.layers = {Layer::Rain, Layer::Daylight};
     project.mayAskNasa = true;
-    project.weather = Weather{{59.9, 10.8}, {Day(20454), Day(20456)}, Day(20460), "v2.8",
-                              {{Layer::Rain, {{Day(20454), 0.1}, {Day(20456), 7.25}}}, {Layer::Cloud, {}}}};
+    project.weather = {Weather{{59.9, 10.8}, {Day(20454), Day(20456)}, Day(20460), "v2.8",
+                              {{Layer::Rain, {{Day(20454), 0.1}, {Day(20456), 7.25}}}, {Layer::Cloud, {}}}}};
     const auto loaded = Project::read(project.write());
     CHECK(loaded.has_value());
     SAME(loaded->write(), project.write());
     SAME(loaded->name, project.name);
     SAME(loaded->city->place.latitude, 59.91);
     CHECK(loaded->layers == project.layers);
-    CHECK(loaded->weather->figures == project.weather->figures); // the missing day stays missing
-    SAME(loaded->weather->asked.number(), 20460);
+    CHECK(loaded->weather[0].figures == project.weather[0].figures); // the missing day stays missing
+    SAME(loaded->weather[0].asked.number(), 20460);
     SAME(loaded->recordedDays()->first.toString(), "2026-01-01");
     SAME(loaded->recordedDays()->last.toString(), "2026-01-02");
-    // Weather needs the user's agreement, and a layer from a newer app is skipped.
-    const auto careful = Project::read(R"({"format": 1, "id": "x", "dataSets": [], "weather": {"first": "?"},
-        "city": {"name": "Oslo", "latitude": 59.91, "longitude": 10.75},
-        "layers": ["temperature", "moonlight", "daylight", "daylight"]})");
-    CHECK(careful && careful->layers == std::vector<Layer>{Layer::Daylight} && !careful->weather);
     // A file from before there were cities and layers.
     const auto older = Project::read(R"({"format": 1, "id": "x", "dataSets": []})");
     CHECK(older && !older->city && older->layers.empty() && !older->recordedDays());
@@ -251,6 +247,43 @@ static void projects()
     SAME(loaded->dataSets[0].records[0].when.toString(), "2026-01-01T08:00:00.000");
     CHECK(!Project::read(project.write().substr(0, 100))); // cut short
     CHECK(!Project::read(R"({"format": 99, "id": "x"})")); // from a newer app
+}
+
+// Saving never drops the weather and layers of a newer app.
+static void newerWeather()
+{
+    const auto file = [](const std::string &layers, const std::string &weather) {
+        return R"({"format":1,"id":"p","layers":)" + layers + R"(,"mayAskNasa":true,"weather":)" + weather + '}';
+    };
+    const std::string newer = R"([{"latitude":59.5,"longitude":10.5,"first":"2026-01-02","last":"2026-01-03",)"
+        R"("asked":"2026-01-05","version":"v2","figures":{"temperature":[1.5,null],"wind":[null,{"gust":8}]},)"
+        R"("hours":[1,2]},{"latitude":60.5,"longitude":5.5,"first":"2026-01-02","last":"2026-01-02",)"
+        R"("asked":"2026-01-05","version":"v2","figures":{"rain":[4]}}])";
+    auto project = Project::read(file(R"(["moonlight","rain",{"new":1},"daylight"])", newer));
+    CHECK(project.has_value());
+    const auto saved = [&](const char *name) { return (*Json::read(project->write()))[name].write(); };
+    SAME(saved("weather"), newer);
+    SAME(saved("layers"), R"(["moonlight","rain",{"new":1},"daylight"])");
+    project->layers = {Layer::Daylight, Layer::Snow};
+    SAME(saved("layers"), R"(["moonlight",{"new":1},"daylight","snow"])");
+
+    // More days before the first one: each figure stays with its own day.
+    addWeather(project->weather, {{59.5, 10.5}, {*Day::from(2026, 1, 1), *Day::from(2026, 1, 2)},
+                                  *Day::from(2026, 1, 6), "v3", {{Layer::Temperature, {{*Day::from(2026, 1, 1), 9}}}}});
+    SAME(project->weather.size(), std::size_t(2)); // the other place is still there
+    const auto grown = *Json::read(project->write());
+    SAME(grown["weather"].at(0)["figures"].write(),
+         R"({"temperature":[9,1.5,null],"wind":[null,null,{"gust":8}]})");
+    SAME(grown["weather"].at(0)["hours"].write(), "[1,2]");
+
+    // With something this app can't keep, the file is left alone.
+    const std::string start = R"([{"first":"2026-01-02","last":"2026-01-03","asked":"2026-01-05","figures":)";
+    CHECK(Project::read(file("[]", start + R"({"rain":[1,2]}}])")).has_value());
+    CHECK(Project::read(file("[]", start.substr(1) + R"({"rain":[1,2]}})"))->weather.size() == 1); // as first saved
+    for (const std::string figures : {R"({"rain":[1,2,3]})", R"({"rain":[1,"wet"]})", R"({"wind":{"a":1}})"})
+        CHECK(!Project::read(file("[]", start + figures + "}]")));
+    CHECK(!Project::read(file("[]", R"([{"first":"?"}])")));
+    CHECK(!Project::read(file("[]", R"({"days":[]})")));
 }
 
 static void badFiles()
@@ -308,6 +341,54 @@ static void samples()
     SAME(problems[0].title, "Line 14 has no date");
 }
 
+static void library()
+{
+    Library library;
+    library.folders = {{"a", "Health", "", true}, {"b", "Sleep", "a", false}, {"c", "Naps", "b", true}};
+    library.projects = {{"p", {"b", "2026-01-02T03:04:05Z", true}}, {"q", {"c", "", false}}};
+    library.sort = "name";
+
+    auto again = Library::read(library.write());
+    CHECK(again);
+    SAME(again->folders.size(), 3u);
+    SAME(again->find("b")->name, "Sleep");
+    SAME(again->find("b")->parent, "a");
+    CHECK(!again->find("b")->open);
+    SAME(again->projects["p"].folder, "b");
+    SAME(again->projects["p"].opened, "2026-01-02T03:04:05Z");
+    CHECK(again->projects["p"].favorite);
+    CHECK(!again->projects["q"].favorite);
+    SAME(again->sort, "name");
+
+    CHECK(again->isWithin("c", "a"));
+    CHECK(again->isWithin("a", "a"));
+    CHECK(!again->isWithin("a", "c"));
+    CHECK(!again->isWithin("", "a"));
+
+    // What was in a deleted folder moves up one level.
+    again->removeFolder("b");
+    SAME(again->folders.size(), 2u);
+    SAME(again->find("c")->parent, "a");
+    SAME(again->projects["p"].folder, "a");
+    SAME(again->projects["q"].folder, "c");
+    again->removeFolder("a");
+    SAME(again->projects["p"].folder, "");
+
+    // Nothing gets lost when the file is wrong: circles and missing folders.
+    library.folders = {{"a", "A", "b", true}, {"b", "B", "a", true}, {"c", "C", "gone", true}, {"d", "D", "d", true}};
+    library.projects = {{"p", {"gone", "", false}}};
+    again = Library::read(library.write());
+    CHECK(again);
+    int atTop = 0;
+    for (const Folder &folder : again->folders)
+        atTop += folder.parent.empty();
+    SAME(atTop, 3); // one of the circle, and the last two
+    SAME(again->projects["p"].folder, "");
+
+    CHECK(!Library::read("{\"format\": 2}"));
+    CHECK(!Library::read("{\"format\": 1"));
+}
+
 static void largeFile()
 {
     std::string bytes = "Date,Mood,Value\n";
@@ -336,6 +417,8 @@ int main()
     combining();
     json();
     projects();
+    library();
+    newerWeather();
     badFiles();
     badRows();
     samples();

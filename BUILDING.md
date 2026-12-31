@@ -55,6 +55,13 @@ made-up weather in `tests`.
 | `house-log.csv` | Columns that the app has to guess at |
 | `unclear-dates.csv` | Dates that can be read two ways |
 
+To see how the app copes with many projects, let it make up to 500 of them:
+
+```
+tools/make_projects.py /tmp/many 500
+build/linux/src/app/bassethound --data /tmp/many
+```
+
 The app keeps its projects in `~/.local/share/Basset Hound`. To leave them alone
 while testing, name another folder:
 `build/linux/src/app/bassethound --data /tmp/basset`. `--help` lists the other
@@ -101,10 +108,15 @@ pictures of the app, listed under "Artifacts" on the run's page.
   itself. Use Qt there too where it makes the code better. `src/app` holds the chart and what the screens do, and `src/app/qml` holds the screens.
 - A project file keeps every value as it was written in the imported file. How a
   value is read can change later, but the value itself never does.
+- Folders, favorites and the date a project was last opened are in `library.json`,
+  apart from the projects. If that file is lost, every project is still listed.
 - Import errors say what is wrong, where, and how to fix it. The import log must
   never hold values from a file.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
   possible.
+- Saving never drops saved weather or layers that a newer app put in a project.
+  Names that `WeatherNames` in `src/engine/project.cpp` does not list are written
+  back as they were, so add new ones to it.
 - Only `src/app/weatherlookup.cpp` goes online, and only after the user agreed.
   Tests never ask NASA: `--weather tests/made-up-weather.json` starts the app with
   made-up weather.

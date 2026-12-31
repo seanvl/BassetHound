@@ -1,0 +1,74 @@
+{
+ "format": 1,
+ "id": "made-up-001",
+ "name": "My mood",
+ "description": "Does more daylight help?",
+ "main": "",
+ "created": "2026-03-02T12:00:00Z",
+ "dataSets": [
+  {
+   "id": "made-up-001-0",
+   "name": "Mood",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "0"
+    ],
+    [
+     "2026-01-02",
+     "7"
+    ]
+   ]
+  },
+  {
+   "id": "made-up-001-1",
+   "name": "Sleep",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "1"
+    ],
+    [
+     "2026-01-02",
+     "8"
+    ]
+   ]
+  },
+  {
+   "id": "made-up-001-2",
+   "name": "Coffee",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "2"
+    ],
+    [
+     "2026-01-02",
+     "9"
+    ]
+   ]
+  }
+ ],
+ "layers": []
+}

@@ -40,6 +40,10 @@ public:
     // Null if there is nothing by that name, or in that place.
     const Json &operator[](std::string_view name) const;
     const Json &at(std::size_t index) const;
+    // What an object holds under other names than these.
+    Json except(const std::vector<std::string_view> &names) const;
+    // Adds what another object holds, but only under names that this one lacks.
+    void addMissing(const Json &other);
 
     std::string write() const;
     // Nothing if the text is not complete, correct JSON.

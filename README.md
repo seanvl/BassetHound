@@ -8,7 +8,8 @@ open source.
 
 **Status:** early. You can create a project, import a CSV file, check how the app
 reads it, and see it on a chart. You can also add the daylight and weather in
-your city and read whether they go together.
+your city and read whether they go together. Projects can go in
+folders, and the list can be searched, sorted and filtered.
 
 ## Privacy
 

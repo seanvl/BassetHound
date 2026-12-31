@@ -5,6 +5,7 @@
 #pragma once
 
 #include "daylight.h"
+#include "json.h"
 
 #include <array>
 #include <map>
@@ -41,6 +42,9 @@ struct Weather
     Day asked; // when
     std::string version; // of NASA's service, for its reference
     std::map<Layer, DailyValues> figures;
+    // What a newer app saved: its kinds of weather, day by day, and other details.
+    std::map<std::string, std::map<Day, Json>> otherFigures = {};
+    Json others = {};
 };
 
 // The place that is sent instead of the real one: rounded to a tenth of a degree,
@@ -51,9 +55,12 @@ bool samePlace(Place a, Place b);
 // The days to ask for so that `wanted` is covered, or nothing when there is no
 // need. Recent days are asked for again, at most once a day, because figures
 // arrive late and NASA replaces the first ones with better ones.
-std::optional<DayRange> weatherToAsk(const std::optional<Weather> &saved, Place place, DayRange wanted,
+std::optional<DayRange> weatherToAsk(const std::vector<Weather> &saved, Place place, DayRange wanted,
                                      Day today);
 constexpr int FirstWeatherDay = 4018; // January 1, 1981
+
+// What was looked up for a place, or null.
+const Weather *weatherAt(const std::vector<Weather> &saved, Place place);
 
 // Whether a missing figure may only be late. Most arrive within days, but cloud
 // takes about three months.
@@ -66,8 +73,8 @@ std::string nasaQuery(Place place, DayRange days);
 // can't be read.
 std::optional<Weather> readNasa(std::string_view reply);
 
-// Adds a newer answer. One for another place replaces everything, and a figure
-// that is missing from the new answer keeps its old value.
-void addWeather(std::optional<Weather> &saved, Weather fresh);
+// Adds a newer answer. Weather for other places stays, and a figure that is
+// missing from the new answer keeps its old value.
+void addWeather(std::vector<Weather> &saved, Weather fresh);
 
 }

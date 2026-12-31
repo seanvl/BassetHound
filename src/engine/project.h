@@ -26,9 +26,11 @@ struct Project
     std::string created; // date and time, for putting projects in order
     std::vector<DataSet> dataSets;
     std::optional<City> city; // where the user is, for daylight and weather
-    std::vector<Layer> layers; // on the chart, from top to bottom; only with a city
+    std::vector<Layer> layers = {}; // on the chart, from top to bottom
     bool mayAskNasa = false; // whether the user agreed to look up weather
-    std::optional<Weather> weather; // looked up so far, also when no layer shows it
+    std::vector<Weather> weather = {}; // looked up so far, one for each place
+    std::string description = {}; // in the user's own words
+    std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
 
     bool shows(Layer layer) const;
     // From the first record to the last one, in any of the data sets.

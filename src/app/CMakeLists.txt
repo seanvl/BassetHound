@@ -15,12 +15,15 @@ qt_add_qml_module(bassethound
         qml/ChartPage.qml
         qml/Choice.qml
         qml/ColumnCard.qml
+        qml/EditDialog.qml
         qml/ErrorText.qml
         qml/Field.qml
         qml/ImportPage.qml
-        qml/Page.qml
         qml/LayerDialog.qml
+        qml/LongField.qml
+        qml/Page.qml
         qml/ProblemDialog.qml
+        qml/ProjectRow.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml
         qml/Sheet.qml
@@ -34,6 +37,7 @@ qt_add_qml_module(bassethound
         columnsmodel.cpp columnsmodel.h
         convert.h
         measurechart.cpp measurechart.h
+        projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h

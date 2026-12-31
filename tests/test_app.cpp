@@ -237,6 +237,160 @@ private slots:
                  QStringLiteral("Not enough data"));
     }
 
+    void foldersHoldProjects()
+    {
+        QTemporaryDir folder;
+        const auto rows = [](AppModel &app) { // such as "Health, .Mood", a point for each level
+            QStringList names;
+            for (int row = 0; row < app.list()->rowCount(); ++row) {
+                const QModelIndex at = app.list()->index(row);
+                names.append(QString(at.data(ProjectList::DepthRole).toInt(), u'.')
+                             + at.data(ProjectList::NameRole).toString());
+            }
+            return names.join(QStringLiteral(", "));
+        };
+        const auto idOf = [](AppModel &app, const QString &name) {
+            for (int row = 0; row < app.list()->rowCount(); ++row) {
+                const QModelIndex at = app.list()->index(row);
+                if (at.data(ProjectList::NameRole) == name)
+                    return at.data(ProjectList::IdRole).toString();
+            }
+            return QString();
+        };
+        {
+            AppModel app(folder.path());
+            ProjectList *list = app.list();
+            QVERIFY(!list->createFolder(QStringLiteral(" "), {}).isEmpty());
+            QCOMPARE(list->createFolder(QStringLiteral("Health"), {}), QString());
+            QVERIFY(!list->createFolder(QStringLiteral("health"), {}).isEmpty()); // taken
+            const QString health = idOf(app, QStringLiteral("Health"));
+            QCOMPARE(list->createFolder(QStringLiteral("Sleep"), health), QString());
+            const QString sleep = idOf(app, QStringLiteral("Sleep"));
+            app.createProject(QStringLiteral("Naps"), sleep, QStringLiteral(" Short ones \n"));
+            app.createProject(QStringLiteral("Gold"));
+            QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, ..Naps, Gold"));
+            QCOMPARE(list->index(0).data(ProjectList::CountRole).toInt(), 1);
+            QCOMPARE(list->index(2).data(ProjectList::DescriptionRole).toString(), QStringLiteral("Short ones"));
+            QCOMPARE(list->index(2).data(ProjectList::OpenedRole).toString(), QStringLiteral("today"));
+
+            // A folder can't go into itself, or next to one with its name.
+            QVERIFY(!list->editFolder(health, QStringLiteral("Health"), sleep).isEmpty());
+            QCOMPARE(list->places(health).size(), 1);
+            QCOMPARE(list->places(sleep).size(), 2);
+            QVERIFY(!list->editFolder(sleep, QStringLiteral("Health"), {}).isEmpty());
+
+            QCOMPARE(list->moveProject(idOf(app, QStringLiteral("Gold")), health), QString());
+            list->setFavorite(idOf(app, QStringLiteral("Gold")), true);
+            QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, ..Naps, .Gold"));
+            list->setOpen(sleep, false);
+        }
+        AppModel app(folder.path());
+        QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, .Gold"));
+        QVERIFY(app.list()->index(2).data(ProjectList::FavoriteRole).toBool());
+
+        // Deleting a folder never deletes a project.
+        app.deleteFolder(idOf(app, QStringLiteral("Health")));
+        QCOMPARE(rows(app), QStringLiteral("Sleep, Gold"));
+        app.deleteFolder(idOf(app, QStringLiteral("Sleep")));
+        QCOMPARE(app.projects().size(), 2);
+        QCOMPARE(app.list()->rowCount(), 2);
+    }
+
+    void projectsCanBeEdited()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+            app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+            QVERIFY(app.finishTidy());
+            app.createProject(QStringLiteral("Other"));
+            const QString id = app.projects()[0].toMap()[QStringLiteral("id")].toString();
+            QVERIFY(!app.editProject(id, QStringLiteral("other"), {}).isEmpty()); // taken
+            QVERIFY(!app.editProject(id, QString(), {}).isEmpty());
+            QCOMPARE(app.editProject(id, QStringLiteral("mine"), QStringLiteral("One\nTwo")), QString());
+            QCOMPARE(app.projectName(), QStringLiteral("Other")); // the open one is another
+        }
+        AppModel app(folder.path());
+        app.list()->setSort(ProjectList::ByName);
+        const QModelIndex first = app.list()->index(0);
+        QCOMPARE(first.data(ProjectList::NameRole).toString(), QStringLiteral("mine"));
+        QCOMPARE(first.data(ProjectList::DescriptionRole).toString(), QStringLiteral("One\nTwo"));
+        QCOMPARE(first.data(ProjectList::HoldsRole).toString(), QStringLiteral("Mood"));
+    }
+
+    void theListCanBeNarrowed()
+    {
+        // Made-up projects in folders, as an older app and this one save them.
+        QTemporaryDir folder;
+        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
+        const QDateTime today = QDateTime::currentDateTimeUtc();
+        const auto add = [&](const QString &name, int daysAgo) {
+            QFile file(folder.filePath(QStringLiteral("projects/%1.json").arg(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QStringLiteral("{\"format\":1,\"id\":\"%1\",\"name\":\"%1\",\"created\":\"%2\"}")
+                           .arg(name, today.addDays(-daysAgo).toString(Qt::ISODate)).toUtf8());
+        };
+        add(QStringLiteral("Caf\u00e9"), 500);
+        add(QStringLiteral("Bread"), 100);
+        add(QStringLiteral("Apples"), 2);
+
+        AppModel app(folder.path());
+        ProjectList *list = app.list();
+        const auto names = [&] {
+            QStringList names;
+            for (int row = 0; row < list->rowCount(); ++row)
+                names.append(list->index(row).data(ProjectList::NameRole).toString());
+            return names.join(u' ');
+        };
+        // With no date of opening, the date of creation puts them in order.
+        QCOMPARE(names(), QStringLiteral("Apples Bread Caf\u00e9"));
+        app.openProject(QStringLiteral("Bread"));
+        QCOMPARE(names(), QStringLiteral("Bread Apples Caf\u00e9"));
+        list->setSort(ProjectList::ByCreated);
+        QCOMPARE(names(), QStringLiteral("Apples Bread Caf\u00e9"));
+
+        list->setSearch(QStringLiteral(" CAFE "));
+        QCOMPARE(names(), QStringLiteral("Caf\u00e9"));
+        list->setSearch({});
+        list->setCreatedFilter(ProjectList::Older);
+        QCOMPARE(names(), QStringLiteral("Caf\u00e9"));
+        list->setCreatedFilter(ProjectList::Year);
+        QCOMPARE(names(), QStringLiteral("Apples Bread"));
+        list->setOpenedFilter(ProjectList::Week);
+        QCOMPARE(names(), QStringLiteral("Bread"));
+        list->setOnlyFavorites(true);
+        QCOMPARE(names(), QString());
+        QCOMPARE(list->matching(), 0);
+        QCOMPARE(list->total(), 3);
+        list->clear();
+        QCOMPARE(names(), QStringLiteral("Apples Bread Caf\u00e9"));
+
+        // Every word has to be there, and the name of a folder counts.
+        QCOMPARE(list->createFolder(QStringLiteral("Bakery"), {}), QString());
+        list->moveProject(QStringLiteral("Bread"), list->index(0).data(ProjectList::IdRole).toString());
+        list->setSearch(QStringLiteral("bakery bre"));
+        QCOMPARE(names(), QStringLiteral("Bread"));
+        QCOMPARE(list->index(0).data(ProjectList::PathRole).toString(), QStringLiteral("Bakery"));
+    }
+
+    void damagedFoldersLoseNoProject()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+        }
+        QFile file(folder.filePath(QStringLiteral("library.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{\"format\": 1, \"fold");
+        file.close();
+        AppModel app(folder.path());
+        QVERIFY(!app.notice().isEmpty());
+        QCOMPARE(app.list()->rowCount(), 1);
+        QCOMPARE(QDir(folder.path()).entryList({QStringLiteral("library-*.json")}).size(), 1);
+    }
+
     void anEmptiedExampleIsFilledAgain()
     {
         QTemporaryDir folder;
@@ -469,6 +623,13 @@ private slots:
         QVERIFY(app.layerAnswer(temperature, 0).isEmpty());
         QTRY_COMPARE(nasa.requests.size(), 2);
         QTRY_VERIFY(!sentence(app).isEmpty());
+
+        // The first city's weather was not thrown away.
+        app.findCities(QStringLiteral("oslo"));
+        app.chooseCity(0);
+        QVERIFY(!app.weatherLoading());
+        QVERIFY(!sentence(app).isEmpty());
+        QCOMPARE(nasa.requests.size(), 2);
 
         // Without weather on the chart, nothing is asked.
         app.removeLayer(temperature);
