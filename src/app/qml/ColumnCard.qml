@@ -26,22 +26,37 @@ Card {
 
     // These are in the order that the app keeps them in.
     readonly property var kindNames: [qsTr("Mood"), qsTr("Number"), qsTr("Yes or no"),
-        qsTr("Category"), qsTr("Note"), qsTr("Leave it out")]
+        qsTr("Category"), qsTr("Note")]
     readonly property bool isMood: kind === 0
     readonly property bool isNumber: kind === 1
     readonly property bool isLeftOut: kind === 5
     readonly property real half: width < 560 ? width - 40 : (width - 52) / 2
 
-    Words {
-        text: card.name === "" ? qsTr("(no name)") : card.name
-        font { pixelSize: 21; weight: Font.ExtraBold }
-        opacity: card.isLeftOut ? 0.5 : 1
+    Item {
+        width: parent.width
+        height: Math.max(title.height, leave.height)
+        Words {
+            id: title
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - leave.width - 12
+            text: card.name === "" ? qsTr("(no name)") : card.name
+            font { pixelSize: 21; weight: Font.ExtraBold }
+            opacity: card.isLeftOut ? 0.5 : 1
+        }
+        PushButton {
+            id: leave
+            anchors.right: parent.right
+            text: card.isLeftOut ? qsTr("Bring it back") : qsTr("Leave it out")
+            Accessible.name: (card.isLeftOut ? qsTr("Bring back %1") : qsTr("Leave out %1")).arg(card.name)
+            onClicked: App.columns.setLeftOut(card.index, !card.isLeftOut)
+        }
     }
     Words {
         quiet: true
-        text: card.why + (card.isMood ? " " + qsTr("Shown as seven named levels.") : "")
+        text: card.isLeftOut ? qsTr("Left out.") + " " + card.why : card.why + (card.isMood ? " " + qsTr("Shown as seven named levels.") : "")
     }
     Flow {
+        visible: !card.isLeftOut
         width: parent.width
         spacing: 12
         Choice {
@@ -52,7 +67,6 @@ Card {
             onChosen: index => App.columns.setKind(card.index, card.kinds[index])
         }
         Field {
-            visible: !card.isLeftOut
             width: card.half
             label: qsTr("Name")
             text: card.name
@@ -99,7 +113,7 @@ Card {
         text: card.isMood ? card.scaleError : ""
     }
     PushButton {
-        visible: !App.importing // until then, "Leave it out" does the same
+        visible: !App.importing // until then, leaving it out does the same
         text: qsTr("Delete")
         Accessible.name: qsTr("Delete %1").arg(card.name)
         onClicked: card.deleteAsked()

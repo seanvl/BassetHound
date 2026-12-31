@@ -74,7 +74,7 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
     case KindsRole: {
         // Only what the values could be, so that a choice can't break the import.
         QVariantList kinds;
-        for (int kind = 0; kind <= int(Kind::LeaveOut); ++kind) {
+        for (int kind = 0; kind < int(Kind::LeaveOut); ++kind) {
             if (column.facts.fits(Kind(kind)) || kind == int(column.reading.kind))
                 kinds.append(kind);
         }
@@ -121,12 +121,32 @@ void ColumnsModel::setUnit(int row, const QString &unit)
 void ColumnsModel::setKind(int row, int kind)
 {
     Column *column = at(row);
-    if (column && kind >= 0 && kind <= int(Kind::LeaveOut)) {
+    if (column && kind >= 0 && kind < int(Kind::LeaveOut)) {
         column->reading.kind = Kind(kind);
         column->scaleError.clear();
         column->nameError.clear();
         changed(row);
     }
+}
+
+void ColumnsModel::setLeftOut(int row, bool leftOut)
+{
+    Column *column = at(row);
+    if (!column || leftOut == (column->reading.kind == Kind::LeaveOut))
+        return;
+    if (leftOut) {
+        column->kindBefore = column->reading.kind;
+        column->reading.kind = Kind::LeaveOut;
+    } else {
+        // Left out in an earlier session, or empty: make a fresh guess.
+        Reading fresh = column->reading;
+        guess(fresh, column->facts);
+        if (fresh.kind == Kind::LeaveOut)
+            fresh.kind = Kind::Note;
+        column->reading.kind = column->kindBefore.value_or(fresh.kind);
+    }
+    column->nameError.clear();
+    changed(row);
 }
 
 void ColumnsModel::setCombine(int row, int combine)

@@ -14,6 +14,7 @@ qt_add_qml_module(bassethound
         qml/Card.qml
         qml/ChartPage.qml
         qml/Choice.qml
+        qml/DateCard.qml
         qml/ColumnCard.qml
         qml/ErrorText.qml
         qml/Field.qml

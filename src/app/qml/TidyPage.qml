@@ -19,31 +19,7 @@ Page {
         text: App.tidyText
     }
 
-    Card {
-        visible: App.dateOrders.length > 0
-        Words {
-            text: qsTr("Which way are the dates written?")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Words {
-            quiet: true
-            text: qsTr("Every date in this file could be read two ways. The first one is one of these:")
-        }
-        Flow {
-            width: parent.width
-            spacing: 10
-            Repeater {
-                model: App.dateOrders
-                PushButton {
-                    required property int index
-                    required property string modelData
-                    text: modelData
-                    chosen: App.dateOrder === index
-                    onClicked: App.dateOrder = index
-                }
-            }
-        }
-    }
+    DateCard { visible: App.importing }
 
     Card {
         visible: App.mainChoices.length > 1
@@ -69,25 +45,6 @@ Page {
     Repeater {
         model: App.columns
         ColumnCard { onDeleteAsked: remove.ask(key, name) }
-    }
-
-    Card {
-        visible: App.importing
-        Words {
-            text: qsTr("Dates")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Words {
-            quiet: true
-            text: App.dateText
-        }
-        Choice {
-            width: Math.min(320, parent.width)
-            label: qsTr("Column that holds the dates")
-            options: App.dateColumns
-            current: App.dateColumn
-            onChosen: index => App.dateColumn = index
-        }
     }
 
     Words {
@@ -122,7 +79,7 @@ Page {
         }
         heading: qsTr("Delete %1?").arg(name)
         body: qsTr("This deletes its records from this project right away. It cannot be undone. The "
-                 + "file you imported is not touched. To hide it but keep the records, treat it as "
+                 + "file you imported is not touched. To hide it but keep the records, choose "
                  + "\u201cLeave it out\u201d instead.")
         action: qsTr("Delete data set")
         onAgreed: App.deleteDataSet(key)

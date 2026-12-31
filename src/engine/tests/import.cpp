@@ -125,6 +125,33 @@ static void dateOrder()
     SAME(problems[0].line, 4);
 }
 
+static void dateColumns()
+{
+    const auto one = readFile("Name,Day,Score\nA,2026-01-01,1\nB,2026-01-02,2\n");
+    CHECK(one.dateColumnIsKnown());
+    SAME(one.dateColumns().size(), 1u);
+    SAME(one.dateColumn(), 1u);
+
+    auto two = readFile("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6,2026-02-02\n");
+    CHECK(!two.dateColumnIsKnown());
+    SAME(two.dateColumns().size(), 2u);
+    two.setDateColumn(2);
+    CHECK(two.dateColumnIsKnown());
+    SAME(two.dataSets().back().records[0].when.toString(), "2026-02-01");
+
+    // Dates that are mostly missing can't date the records, but one gap is worth
+    // asking about.
+    CHECK(readFile("Date,Paid\n2026-01-01,\n2026-01-02,\n2026-01-03,2026-02-01\n").dateColumnIsKnown());
+    CHECK(!readFile("Date,Paid\n2026-01-01,\n2026-01-02,2026-02-01\n2026-01-03,2026-02-01\n")
+               .dateColumnIsKnown());
+
+    // A second date column that starts late in a long file is noticed too.
+    std::string late = "Date,Paid\n";
+    for (int i = 0; i < 2000; ++i)
+        late += "2026-01-01," + std::string(i < 900 ? "" : "2026-02-01") + '\n';
+    CHECK(!readFile(late).dateColumnIsKnown());
+}
+
 static void values()
 {
     const struct { const char *text; bool comma; double expected; } cases[] = {
@@ -290,6 +317,8 @@ static void samples()
 {
     SAME(readFile(sample("mood-and-sleep.csv")).check().size(), 0u);
     SAME(readFile(sample("house-log.csv")).check().size(), 0u);
+    SAME(readFile(sample("two-dates.csv")).check().size(), 0u);
+    SAME(readFile(sample("two-dates.csv")).dateColumns().size(), 2u);
     CHECK(!readFile(sample("unclear-dates.csv")).dateOrder());
     const auto problems = readFile(sample("mood-with-mistakes.csv")).check();
     SAME(problems.size(), 3u);
@@ -319,6 +348,7 @@ int main()
     text();
     dates();
     dateOrder();
+    dateColumns();
     values();
     guesses();
     combining();
