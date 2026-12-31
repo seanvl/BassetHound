@@ -7,6 +7,7 @@
 #include "check.h"
 #include "entries.h"
 #include "health.h"
+#include "wholeproject.h"
 
 using namespace basset;
 
@@ -100,7 +101,7 @@ void changedAndGone()
     Project project = before;
     apply(refresh, project);
     SAME(look(project, records).questions.size(), 2u);
-    CHECK(project.write() == before.write());
+    CHECK(writeProject(project) == writeProject(before));
 
     for (const bool answer : {true, false}) {
         project = before;
@@ -112,7 +113,7 @@ void changedAndGone()
         SAME(mood.records[2].text, answer ? "0.1" : "-0.5");
         SAME(mood.replaced.size(), answer ? 2u : 1u);
         // It is not asked again, also after the project was closed.
-        const auto reopened = Project::read(project.write());
+        const auto reopened = readProject(writeProject(project));
         CHECK(reopened.has_value());
         if (reopened)
             CHECK(look(*reopened, records).nothingNew());

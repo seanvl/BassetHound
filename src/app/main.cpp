@@ -83,9 +83,13 @@ int main(int argc, char *argv[])
         QStringLiteral("Show the screen for importing."));
     const QCommandLineOption open(QStringLiteral("open"),
         QStringLiteral("Open the project with this <id>."), QStringLiteral("id"));
+    const QCommandLineOption myData(QStringLiteral("my-data"),
+        QStringLiteral("Show everything in My data."));
+    const QCommandLineOption deleteData(QStringLiteral("delete"),
+        QStringLiteral("Ask whether to delete the data with this <name>."), QStringLiteral("name"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({search, open, importPage, health, check, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({myData, deleteData, search, open, importPage, health, check, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -142,6 +146,12 @@ int main(int argc, char *argv[])
         model.editData();
     if (parser.isSet(newProject))
         model.createProject(QStringLiteral("My days"));
+    if (parser.isSet(myData))
+        model.showMyData();
+    for (const QVariant &item : model.myData()->items()) {
+        if (parser.isSet(deleteData) && item.toMap()[QStringLiteral("name")] == parser.value(deleteData))
+            model.askToDelete(item.toMap()[QStringLiteral("key")].toString());
+    }
     if (parser.isSet(logs)) {
         model.showLog();
         for (const QString &entry : parser.value(logs).split(u',', Qt::SkipEmptyParts)) {

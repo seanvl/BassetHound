@@ -35,6 +35,12 @@ private:
     int m_number = 0;
 };
 
+struct DayRange
+{
+    Day first;
+    Day last;
+};
+
 // When something was recorded: a day, or a day and a time. It is kept as it was
 // on the clock where it happened, so a day never shifts.
 struct When

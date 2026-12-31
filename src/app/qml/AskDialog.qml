@@ -5,7 +5,7 @@
 import QtQuick
 import BassetHound
 
-// Asks before something that can't be undone.
+// Asks before something is taken away.
 Sheet {
     id: ask
 

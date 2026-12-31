@@ -17,34 +17,25 @@
 
 namespace basset {
 namespace {
-constexpr int FileFormat = 1; // raise it when an older app could misread the file
-
-// These words are part of the saved file. Add to them, but never change them.
-constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", "category", "note",
-                                                    "leave-out"};
+// These words are part of what is saved. Add to them, but never change them.
+constexpr std::array<std::string_view, 7> KindWords{"mood", "number", "yes-no", "category", "note",
+                                                    "leave-out", "medication"};
 constexpr std::array<std::string_view, 6> EntryWords{"", "levels", "scale", "yes-no", "count", "span"};
-// A medication is saved as a category with choices of its own, so that an app from before
-// medications shows its doses as words instead of refusing the project.
-constexpr std::string_view CategoryWord = "category";
 constexpr std::array<std::string_view, 3> UnmarkedWords{"", "taken", "skipped"};
 constexpr std::array<std::string_view, 3> ViewWords{"time", "yes-no", "groups"};
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
                                                        "lowest"};
 
-// Comes before the id of a data set in the list of layers. Apps from before data sets
-// could be layers leave such a word alone.
+// Comes before the id of a data set in the list of layers.
 constexpr std::string_view DataPrefix = "data:";
 
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
-const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
-                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather", "showDots", "view",
-                                                 "yesRules"};
-const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
-                                                 "decimalComma", "source", "column", "records",
-                                                 "replaced", "medication", "aboutDay", "entry", "detail", "yes",
-                                                 "groups", "loggedHere"};
-const std::vector<std::string_view> MedicationNames{"is", "byDose", "unmarked"};
+const std::vector<std::string_view> ProjectNames{"description", "main", "created", "city", "layers",
+                                                 "mayAskNasa", "weather", "showDots", "view", "yesRules"};
+const std::vector<std::string_view> FactNames{"unit", "kind", "combine", "low", "high", "decimalComma",
+                                              "entry", "column", "unmarked"};
+const std::vector<std::string_view> UseNames{"combine", "asYesNo", "yes", "groups", "byDose", "leftOut"};
 const std::vector<std::string_view> GroupNames{"name", "from"};
 const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
@@ -56,18 +47,6 @@ int indexOf(const std::array<std::string_view, Size> &words, const std::string &
 {
     const auto it = std::find(words.begin(), words.end(), word);
     return it == words.end() ? -1 : static_cast<int>(it - words.begin());
-}
-
-Json toJson(const std::vector<Record> &from)
-{
-    Json records = Json::list();
-    for (const Record &record : from) {
-        Json pair = Json::list();
-        pair.add(record.when.toString());
-        pair.add(record.text);
-        records.add(std::move(pair));
-    }
-    return records;
 }
 
 Json toJson(const YesRule &rule)
@@ -105,23 +84,6 @@ YesRule ruleFrom(const Json &json)
     return rule;
 }
 
-// Nothing for something that is no medication, and never was.
-std::optional<Json> medicationJson(const Reading &reading)
-{
-    const MedicationChoices &choices = reading.medication;
-    const bool is = reading.kind == Kind::Medication;
-    if (!is && !choices.byDose && choices.unmarked == Unmarked::Unknown && choices.others.items().empty())
-        return std::nullopt;
-    Json json = Json::object();
-    json.set("is", is);
-    if (choices.byDose)
-        json.set("byDose", *choices.byDose);
-    if (choices.unmarked != Unmarked::Unknown)
-        json.set("unmarked", std::string(UnmarkedWords[static_cast<std::size_t>(choices.unmarked)]));
-    json.addMissing(choices.others);
-    return json;
-}
-
 Json toJson(const std::vector<MoodGroup> &groups)
 {
     Json list = Json::list();
@@ -157,150 +119,6 @@ void keepUnknown(Json &others, const Json &json, const char *name)
     if (others.type() != Json::Object)
         others = Json::object();
     others.set(name, json[name]);
-}
-
-Json toJson(const DataSet &set)
-{
-    Json json = Json::object();
-    json.set("id", set.id);
-    json.set("name", set.reading.name);
-    json.set("unit", set.reading.unit);
-    // Shown as yes or no is saved as a yes or no with a detail, as it was before that was
-    // only a way to look at it.
-    const bool asYesNo = set.reading.asYesNo && set.reading.canBeCharted();
-    json.set("kind", std::string(set.reading.kind == Kind::Medication ? CategoryWord
-                                     : KindWords[static_cast<std::size_t>(asYesNo ? Kind::YesNo : set.reading.kind)]));
-    if (auto medication = medicationJson(set.reading))
-        json.set("medication", std::move(*medication));
-    json.set("combine", std::string(CombineWords[static_cast<std::size_t>(set.reading.combine)]));
-    json.set("low", set.reading.low);
-    json.set("high", set.reading.high);
-    json.set("decimalComma", set.reading.decimalComma);
-    if (set.reading.entry != Entry::Plain)
-        json.set("entry", std::string(EntryWords[static_cast<std::size_t>(set.reading.entry)]));
-    if (asYesNo)
-        json.set("detail", std::string(KindWords[static_cast<std::size_t>(set.reading.kind)]));
-    if (!set.reading.yes.isEmpty())
-        json.set("yes", toJson(set.reading.yes));
-    if (!set.reading.groups.empty())
-        json.set("groups", toJson(set.reading.groups));
-    json.set("source", set.source);
-    if (!set.column.empty())
-        json.set("column", set.column);
-    json.set("records", toJson(set.records));
-    std::vector<Record> here;
-    std::copy_if(set.records.begin(), set.records.end(), std::back_inserter(here),
-                 [](const Record &record) { return record.here; });
-    if (!here.empty())
-        json.set("loggedHere", toJson(here));
-    if (!set.replaced.empty())
-        json.set("replaced", toJson(set.replaced));
-    if (!set.aboutDay.empty()) {
-        Json times = Json::list();
-        for (const When &when : set.aboutDay)
-            times.add(when.toString());
-        json.set("aboutDay", std::move(times));
-    }
-    json.addMissing(set.others);
-    return json;
-}
-
-// False if any of them is damaged.
-bool readRecords(const Json &json, std::vector<Record> &records)
-{
-    for (const Json &pair : json.items()) {
-        const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
-        // There is no place to keep more than a time and a value.
-        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text || pair.items().size() != 2)
-            return false;
-        records.push_back({when.when, pair.at(1).toText()});
-    }
-    return true;
-}
-
-// Marks what was logged by hand. False if the list is damaged.
-bool markHere(DataSet &set, const Json &json)
-{
-    std::vector<Record> here;
-    if (!readRecords(json, here))
-        return false;
-    std::set<std::pair<When, std::string>> marked;
-    for (const Record &record : here)
-        marked.emplace(record.when, record.text);
-    for (Record &record : set.records) {
-        record.here = marked.count({record.when, record.text}) > 0;
-        // Apple Health only has numbers for moods. Earlier versions did not write down
-        // which entries were made here.
-        if (set.source == "Apple Health" && set.reading.kind == Kind::Mood && !set.reading.number(record.text))
-            record.here = true;
-    }
-    return true;
-}
-
-std::optional<DataSet> dataSetFrom(const Json &json)
-{
-    const int kind = indexOf(KindWords, json["kind"].toText());
-    const int combine = indexOf(CombineWords, json["combine"].toText());
-    DataSet set;
-    set.id = json["id"].toText();
-    if (kind < 0 || combine < 0 || set.id.empty() || json["records"].type() != Json::List)
-        return std::nullopt;
-    set.reading.name = json["name"].toText();
-    set.reading.unit = json["unit"].toText();
-    set.reading.kind = static_cast<Kind>(kind);
-    set.reading.combine = static_cast<Combine>(combine);
-    set.reading.low = json["low"].toNumber(-1);
-    set.reading.high = json["high"].toNumber(1);
-    set.reading.decimalComma = json["decimalComma"].toBool();
-    set.source = json["source"].toText();
-    set.column = json["column"].toText();
-    if (!readRecords(json["records"], set.records) || !readRecords(json["replaced"], set.replaced))
-        return std::nullopt;
-    set.others = json.except(DataSetNames);
-    for (const Json &time : json["aboutDay"].items()) {
-        const auto when = readWhen(time.toText(), DateOrder::MonthFirst);
-        if (when.result != WhenReading::Read)
-            return std::nullopt;
-        set.aboutDay.push_back(when.when);
-    }
-    if (const Json &medication = json["medication"]; medication.type() == Json::Object) {
-        if (medication["is"].toBool() && set.reading.kind == Kind::Category)
-            set.reading.kind = Kind::Medication;
-        MedicationChoices &choices = set.reading.medication;
-        choices.others = medication.except(MedicationNames);
-        if (medication["byDose"].type() == Json::Bool)
-            choices.byDose = medication["byDose"].toBool();
-        if (const int unmarked = indexOf(UnmarkedWords, medication["unmarked"].toText()); unmarked >= 0)
-            choices.unmarked = static_cast<Unmarked>(unmarked);
-        else
-            keepUnknown(choices.others, medication, "unmarked");
-    } else {
-        keepUnknown(set.others, json, "medication");
-    }
-    if (const int entry = indexOf(EntryWords, json["entry"].toText()); entry >= 0)
-        set.reading.entry = static_cast<Entry>(entry);
-    else
-        keepUnknown(set.others, json, "entry");
-    const int detail = indexOf(KindWords, json["detail"].toText());
-    if (set.reading.kind == Kind::YesNo && (detail == static_cast<int>(Kind::Mood) || detail == static_cast<int>(Kind::Number))) {
-        set.reading.kind = static_cast<Kind>(detail);
-        set.reading.asYesNo = true;
-        // Before this was saved, a mood shown as yes or no was also logged as one.
-        if (set.reading.kind == Kind::Mood && set.source.empty() && set.reading.entry == Entry::Plain)
-            set.reading.entry = Entry::YesNo;
-    } else if (detail < 0) {
-        keepUnknown(set.others, json, "detail");
-    }
-    if (!markHere(set, json["loggedHere"]))
-        return std::nullopt;
-    if (json["yes"].type() == Json::Object)
-        set.reading.yes = ruleFrom(json["yes"]);
-    else
-        keepUnknown(set.others, json, "yes");
-    set.reading.groups = groupsFrom(json["groups"]);
-    if (set.reading.groups.empty())
-        keepUnknown(set.others, json, "groups");
-    return set;
 }
 
 Json toJson(const Weather &weather)
@@ -375,6 +193,103 @@ std::optional<Weather> weatherFrom(const Json &json)
     }
     return weather;
 }
+
+template<std::size_t Size, typename Value>
+Json word(const std::array<std::string_view, Size> &words, Value value)
+{
+    return Json(std::string(words[static_cast<std::size_t>(value)]));
+}
+}
+
+Json factsOf(const DataSet &set, const Json &before)
+{
+    const Reading &reading = set.reading;
+    Json json = Json::object();
+    json.set("unit", reading.unit);
+    const bool keepsKind = reading.kind == Kind::LeaveOut && before["kind"].type() == Json::Text;
+    json.set("kind", keepsKind ? before["kind"] : word(KindWords, reading.kind));
+    // It means something else now, so the suggestion has to go with that.
+    const bool isNew = json["kind"].toText() != before["kind"].toText()
+        || word(EntryWords, reading.entry).toText() != before["entry"].toText();
+    json.set("combine", isNew && !keepsKind ? word(CombineWords, reading.combine) : before["combine"]);
+    json.set("low", reading.low);
+    json.set("high", reading.high);
+    json.set("decimalComma", reading.decimalComma);
+    if (reading.entry != Entry::Plain)
+        json.set("entry", word(EntryWords, reading.entry));
+    if (!set.column.empty())
+        json.set("column", set.column);
+    if (reading.medication.unmarked != Unmarked::Unknown)
+        json.set("unmarked", word(UnmarkedWords, reading.medication.unmarked));
+    json.addMissing(set.others);
+    return json;
+}
+
+bool readFacts(DataSet &set, const Json &facts)
+{
+    const int kind = indexOf(KindWords, facts["kind"].toText());
+    const int combine = indexOf(CombineWords, facts["combine"].toText());
+    if (kind < 0 || combine < 0)
+        return false;
+    Reading &reading = set.reading;
+    reading.unit = facts["unit"].toText();
+    reading.kind = static_cast<Kind>(kind);
+    reading.combine = static_cast<Combine>(combine);
+    reading.low = facts["low"].toNumber(-1);
+    reading.high = facts["high"].toNumber(1);
+    reading.decimalComma = facts["decimalComma"].toBool();
+    set.column = facts["column"].toText();
+    set.others = facts.except(FactNames);
+    const int entry = indexOf(EntryWords, facts["entry"].toText());
+    reading.entry = static_cast<Entry>(std::max(entry, 0));
+    if (entry < 0)
+        keepUnknown(set.others, facts, "entry");
+    const int unmarked = indexOf(UnmarkedWords, facts["unmarked"].toText());
+    reading.medication.unmarked = static_cast<Unmarked>(std::max(unmarked, 0));
+    if (unmarked < 0)
+        keepUnknown(set.others, facts, "unmarked");
+    return true;
+}
+
+Json useOf(const DataSet &set)
+{
+    const Reading &reading = set.reading;
+    Json json = Json::object();
+    json.set("combine", word(CombineWords, reading.combine));
+    if (reading.asYesNo)
+        json.set("asYesNo", true);
+    if (!reading.yes.isEmpty())
+        json.set("yes", toJson(reading.yes));
+    if (!reading.groups.empty())
+        json.set("groups", toJson(reading.groups));
+    if (reading.medication.byDose)
+        json.set("byDose", *reading.medication.byDose);
+    if (reading.kind == Kind::LeaveOut)
+        json.set("leftOut", true);
+    json.addMissing(set.otherUse);
+    return json;
+}
+
+void readUse(DataSet &set, const Json &use)
+{
+    Reading &reading = set.reading;
+    set.otherUse = use.except(UseNames);
+    if (const int combine = indexOf(CombineWords, use["combine"].toText()); combine >= 0)
+        reading.combine = static_cast<Combine>(combine);
+    else
+        keepUnknown(set.otherUse, use, "combine");
+    reading.asYesNo = use["asYesNo"].toBool() && reading.canBeCharted();
+    if (use["yes"].type() == Json::Object)
+        reading.yes = ruleFrom(use["yes"]);
+    else
+        keepUnknown(set.otherUse, use, "yes");
+    reading.groups = groupsFrom(use["groups"]);
+    if (reading.groups.empty())
+        keepUnknown(set.otherUse, use, "groups");
+    if (use["byDose"].type() == Json::Bool)
+        reading.medication.byDose = use["byDose"].toBool();
+    if (use["leftOut"].toBool())
+        reading.kind = Kind::LeaveOut;
 }
 
 std::string itemKey(const ChartItem &item)
@@ -485,19 +400,12 @@ View Project::shownView() const
     return fits ? *view : set->reading.kind == Kind::YesNo || set->reading.asYesNo ? View::YesNo : View::OverTime;
 }
 
-std::string Project::write() const
+Json Project::settings() const
 {
-    Json sets = Json::list();
-    for (const DataSet &set : dataSets)
-        sets.add(toJson(set));
     Json json = Json::object();
-    json.set("format", FileFormat);
-    json.set("id", id);
-    json.set("name", name);
     json.set("description", description);
     json.set("main", mainSet);
     json.set("created", created);
-    json.set("dataSets", std::move(sets));
     if (city) {
         Json place = Json::object();
         place.set("name", city->name);
@@ -548,48 +456,30 @@ std::string Project::write() const
     if (!rules.items().empty())
         json.set("yesRules", std::move(rules));
     json.addMissing(others);
-    return json.write();
+    return json;
 }
 
-std::optional<Project> Project::read(std::string_view text)
+std::optional<Project> Project::from(std::string id, std::string name, const Json &settings)
 {
-    const auto json = Json::read(text);
-    if (!json)
-        return std::nullopt;
-    const double format = (*json)["format"].toNumber();
     Project project;
-    project.id = (*json)["id"].toText();
-    project.name = (*json)["name"].toText();
-    project.mainSet = (*json)["main"].toText();
-    project.created = (*json)["created"].toText();
-    project.mayAskNasa = (*json)["mayAskNasa"].toBool();
-    project.showDots = (*json)["showDots"].toBool();
-    if (format < 1 || format > FileFormat || project.id.empty())
-        return std::nullopt;
-    for (const Json &item : (*json)["dataSets"].items()) {
-        auto set = dataSetFrom(item);
-        if (!set)
-            return std::nullopt;
-        project.dataSets.push_back(std::move(*set));
-    }
-    project.description = (*json)["description"].toText();
-    const Json &city = (*json)["city"];
+    project.id = std::move(id);
+    project.name = std::move(name);
+    project.mainSet = settings["main"].toText();
+    project.created = settings["created"].toText();
+    project.mayAskNasa = settings["mayAskNasa"].toBool();
+    project.showDots = settings["showDots"].toBool();
+    project.description = settings["description"].toText();
+    const Json &city = settings["city"];
     if (city.type() == Json::Object)
         project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()},
                             city.except(CityNames)};
-    for (const Json &item : (*json)["layers"].items()) {
+    for (const Json &item : settings["layers"].items()) {
         project.savedLayers.push_back(item);
         const auto layer = itemFromKey(item.toText());
         if (layer && !project.shows(*layer))
             project.layers.push_back(*layer);
     }
-    // The first builds with weather saved a single place without a list.
-    Json places = (*json)["weather"];
-    if (places.type() == Json::Object) {
-        Json list = Json::list();
-        list.add(places);
-        places = std::move(list);
-    }
+    const Json &places = settings["weather"];
     if (places.type() != Json::Null && places.type() != Json::List)
         return std::nullopt;
     for (const Json &item : places.items()) {
@@ -598,12 +488,12 @@ std::optional<Project> Project::read(std::string_view text)
             return std::nullopt;
         project.weather.push_back(std::move(*weather));
     }
-    project.others = json->except(ProjectNames);
-    if (const int view = indexOf(ViewWords, (*json)["view"].toText()); view >= 0)
+    project.others = settings.except(ProjectNames);
+    if (const int view = indexOf(ViewWords, settings["view"].toText()); view >= 0)
         project.view = static_cast<View>(view);
     else
-        keepUnknown(project.others, *json, "view");
-    const Json &rules = (*json)["yesRules"];
+        keepUnknown(project.others, settings, "view");
+    const Json &rules = settings["yesRules"];
     for (std::size_t i = 0; i < rules.names().size(); ++i) {
         const std::string &name = rules.names()[i];
         if (const auto layer = layerFromKey(name))

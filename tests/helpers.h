@@ -5,6 +5,7 @@
 #pragma once
 
 #include "appmodel.h"
+#include "wholeproject.h"
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -20,6 +21,14 @@ inline QUrl write(const QByteArray &text, const QString &name = QStringLiteral("
     if (file.open(QIODevice::WriteOnly))
         file.write(text);
     return QUrl::fromLocalFile(file.fileName());
+}
+
+// Saves a project that is written as text, the way the app does.
+inline void saveIn(const QTemporaryDir &folder, const QByteArray &project)
+{
+    const auto read = readProject(project.toStdString());
+    if (!read || !ProjectStore(folder.path()).save(*read).isEmpty())
+        qFatal("This project can't be saved");
 }
 
 inline int rowNamed(ColumnsModel *columns, const QString &name)

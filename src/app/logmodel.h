@@ -64,6 +64,7 @@ class LogModel : public QObject
 public:
     LogModel(std::function<const basset::Project *()> project, std::function<bool(const basset::Project &)> save,
              std::function<const basset::Library &()> library, std::function<bool(const basset::Library &)> saveLibrary,
+             std::function<bool(const QString &)> isInMyData, std::function<void(const QString &)> eraseUnused,
              QObject *parent = nullptr);
 
     QString date() const;
@@ -181,6 +182,10 @@ private:
     std::function<bool(const basset::Project &)> m_save;
     std::function<const basset::Library &()> m_library;
     std::function<bool(const basset::Library &)> m_saveLibrary;
+    // Whether My data has something with that name that this project could use.
+    std::function<bool(const QString &)> m_isInMyData;
+    // Forgets data that only had the entry that was taken back, by its id.
+    std::function<void(const QString &)> m_eraseUnused;
     std::function<QDateTime()> m_clock;
     QString m_showing;
     bool m_fromEntries = false;

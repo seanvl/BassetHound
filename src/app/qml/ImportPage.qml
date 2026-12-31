@@ -20,6 +20,7 @@ Page {
         visible: !App.hasData
         text: qsTr("Start with a file you already have. Every record needs a date, and that is all.")
     }
+    OfferedCard {}
     Card {
         id: health
         visible: App.hasHealth

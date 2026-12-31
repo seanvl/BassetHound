@@ -23,8 +23,6 @@ constexpr std::int64_t FullDay = 24 * Hour;
 
 enum Column { Mood, Sleep, StepCount, ColumnCount };
 constexpr std::array<const char *, ColumnCount> Names{"Mood", "Sleep", "Steps"};
-constexpr const char *OldDayMood = "Daily mood";
-constexpr const char *OldMomentMood = "Momentary mood";
 
 When localTime(const HealthRecords::Moment &moment)
 {
@@ -35,8 +33,6 @@ When localTime(const HealthRecords::Moment &moment)
 
 using Rows = std::map<When, std::array<std::string, ColumnCount>>;
 
-// Two different entries at one moment are both kept, a thousandth of a second apart.
-// Returns when the entry is, or nothing if the same one is there already.
 // The doses of each medication, by its name. Strengths of the same one are joined.
 std::map<std::string, std::map<When, std::string>> dosesOf(std::vector<HealthRecords::Dose> doses)
 {
@@ -75,6 +71,8 @@ std::string quoted(const std::string &text)
 }
 
 using Taken = std::map<When, std::pair<std::string, bool>>;
+// Two different entries at one moment are both kept, a thousandth of a second apart.
+// Returns when the entry is, or nothing if the same one is there already.
 std::optional<When> place(Taken &taken, When when, const std::string &value, bool wholeDay)
 {
     const std::pair<std::string, bool> entry{value, wholeDay};
@@ -208,86 +206,6 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
         draft.readings[place++] = reading;
     }
     return draft;
-}
-
-bool joinHealthMoods(Project &project)
-{
-    std::vector<std::size_t> days;
-    std::vector<std::size_t> moments;
-    for (std::size_t i = 0; i < project.dataSets.size(); ++i) {
-        const DataSet &set = project.dataSets[i];
-        if (set.source != "Apple Health" || !set.reading.isAboutMood())
-            continue;
-        if (set.column == Names[Mood])
-            return false;
-        if (set.column == OldDayMood)
-            days.push_back(i);
-        if (set.column == OldMomentMood)
-            moments.push_back(i);
-    }
-    if (days.size() > 1 || moments.size() > 1 || (days.empty() && moments.empty()))
-        return false;
-
-    std::vector<Record> records;
-    std::vector<Record> replaced;
-    std::vector<When> aboutDay;
-    Taken taken;
-    if (!moments.empty()) {
-        const DataSet &set = project.dataSets[moments[0]];
-        records = set.records;
-        replaced = set.replaced;
-        for (const Record &record : records)
-            taken[record.when] = {record.text, false};
-    }
-    if (!days.empty()) {
-        const DataSet &set = project.dataSets[days[0]];
-        replaced.insert(replaced.end(), set.replaced.begin(), set.replaced.end());
-        for (const Record &record : set.records) {
-            // One that was logged by hand may have no time, and stays as it is.
-            const When when = place(taken, record.when, record.text, true).value_or(record.when);
-            records.push_back({when, record.text});
-            aboutDay.push_back(when);
-        }
-    }
-    std::stable_sort(records.begin(), records.end(),
-                     [](const Record &a, const Record &b) { return a.when < b.when; });
-
-    // The one that the user looks at stays, with what they chose for it.
-    std::size_t keep = moments.empty() ? days[0] : moments[0];
-    if (!days.empty() && !moments.empty()) {
-        const DataSet &day = project.dataSets[days[0]];
-        const DataSet &moment = project.dataSets[moments[0]];
-        if (day.reading.low != moment.reading.low || day.reading.high != moment.reading.high
-            || day.reading.decimalComma != moment.reading.decimalComma)
-            return false; // the same number would mean something else
-        if (project.mainSet == day.id || (project.mainSet != moment.id && project.shows(day.id)))
-            keep = days[0];
-    }
-    DataSet &kept = project.dataSets[keep];
-    if (!days.empty() && !moments.empty()) {
-        const std::size_t other = keep == days[0] ? moments[0] : days[0];
-        const DataSet &gone = project.dataSets[other];
-        if (kept.reading.yes.isEmpty())
-            kept.reading.yes = gone.reading.yes;
-        kept.others.addMissing(gone.others);
-        auto &layers = project.layers;
-        std::replace(layers.begin(), layers.end(), ChartItem(gone.id), ChartItem(kept.id));
-        const auto first = std::find(layers.begin(), layers.end(), ChartItem(kept.id));
-        if (first != layers.end())
-            layers.erase(std::remove(first + 1, layers.end(), ChartItem(kept.id)), layers.end());
-        if (project.mainSet == kept.id)
-            layers.erase(std::remove(layers.begin(), layers.end(), ChartItem(kept.id)), layers.end());
-    }
-    if (kept.reading.name == OldDayMood || kept.reading.name == OldMomentMood)
-        kept.reading.name = Names[Mood];
-    kept.column = Names[Mood];
-    kept.records = std::move(records);
-    kept.replaced = std::move(replaced);
-    kept.aboutDay = std::move(aboutDay);
-    if (!days.empty() && !moments.empty())
-        project.dataSets.erase(project.dataSets.begin()
-                               + static_cast<std::ptrdiff_t>(keep == days[0] ? moments[0] : days[0]));
-    return true;
 }
 
 }

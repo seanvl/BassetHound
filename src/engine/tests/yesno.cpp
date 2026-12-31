@@ -8,6 +8,7 @@
 #include "helpers.h"
 #include "words.h"
 #include "yesno.h"
+#include "wholeproject.h"
 
 using namespace basset;
 
@@ -191,10 +192,10 @@ static void saving()
     project.mainSet = "d";
     project.view = View::YesNo;
     project.yesRules[Layer::Rain].from = 2.5;
-    const std::string text = project.write();
-    const auto loaded = Project::read(text);
+    const std::string text = writeProject(project);
+    const auto loaded = readProject(text);
     CHECK(loaded.has_value());
-    SAME(loaded->write(), text);
+    SAME(writeProject(*loaded), text);
     CHECK(loaded->dataSets[0].reading.kind == Kind::Mood && loaded->dataSets[0].reading.asYesNo && loaded->opensAsYesNo());
     CHECK(loaded->dataSets[0].reading.entry == Entry::YesNo);
     SAME(loaded->dataSets[0].reading.yes.yes, "Happy");
@@ -205,45 +206,15 @@ static void saving()
 
     // What a newer app says in the same places is written back.
     const std::string newer = R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"yes-no","combine":"last",)"
-        R"("records":[],"entry":"wheel","detail":"color","yes":{"no":"Bad","hue":3}}],"view":"rings",)"
+        R"("records":[],"entry":"wheel","yes":{"no":"Bad","hue":3}}],"view":"rings",)"
         R"("yesRules":{"moonlight":{"from":1},"rain":{"tilt":2}}})";
-    const auto kept = Project::read(newer);
+    const auto kept = readProject(newer);
     CHECK(kept.has_value());
-    const Json again = *Json::read(kept->write());
+    const Json again = *Json::read(writeProject(*kept));
     SAME(again["view"].toText(), "rings");
     SAME(again["yesRules"].write(), R"({"rain":{"tilt":2},"moonlight":{"from":1}})");
     SAME(again["dataSets"].at(0)["entry"].toText(), "wheel");
-    SAME(again["dataSets"].at(0)["detail"].toText(), "color");
     SAME(again["dataSets"].at(0)["yes"].write(), R"({"no":"Bad","hue":3})");
-}
-
-// Projects from before showing as yes or no was only a way to look at it.
-static void olderProjects()
-{
-    const auto load = [](const std::string &more, const std::string &records) {
-        const auto project = Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","name":"Mood","kind":"yes-no",)"
-                                           R"("combine":"average","low":-1,"high":1,"detail":"mood",)" + more
-                                           + R"("records":[)" + records + "]}]}");
-        CHECK(project.has_value());
-        return *project;
-    };
-    const Project health = load(R"("source":"Apple Health",)",
-                                R"(["2026-03-01T20:00:00.000","0.5"],["2026-03-02T20:00:00.000","-0.4"],["2026-03-03T08:00:00.000","yes"])");
-    const DataSet &set = health.dataSets[0];
-    CHECK(set.reading.kind == Kind::Mood && set.reading.asYesNo && health.opensAsYesNo());
-    CHECK(!set.records[0].here && !set.records[1].here && set.records[2].here);
-    const DailyValues days = daily(set.records, chartReading(set));
-    SAME(days.size(), 2u);
-    NEAR(days.begin()->second, 0.5, 1e-12);
-    SAME(answers(yesDays(set.records, set.reading)), "yny"); // and all of them as yes or no
-    CHECK(detailOf(set) == Detail::Levels);
-    const Json again = *Json::read(health.write());
-    SAME(again["dataSets"].at(0)["kind"].toText(), "yes-no"); // an older app still reads it
-    SAME(again["dataSets"].at(0)["records"].items().size(), 3u);
-    SAME(again["dataSets"].at(0)["loggedHere"].items().size(), 1u);
-
-    const Project own = load("", R"(["2026-03-01T20:00:00.000","yes"])");
-    CHECK(detailOf(own.dataSets[0]) == Detail::YesNo); // logged here as yes or no, and it stays that way
 }
 
 static void sentences()
@@ -264,7 +235,6 @@ int main()
     addingDetail();
     entriesKeepTheirOrder();
     saving();
-    olderProjects();
     sentences();
     return report();
 }

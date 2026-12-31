@@ -8,6 +8,7 @@
 #include "entries.h"
 #include "medication.h"
 #include "yesno.h"
+#include "wholeproject.h"
 
 using namespace basset;
 
@@ -43,7 +44,7 @@ void saved()
     set.records = {span(10, 12), span(20, {})};
     project.id = "p";
     project.dataSets = {set};
-    const auto read = Project::read(project.write());
+    const auto read = readProject(writeProject(project));
     CHECK(read.has_value());
     CHECK(holdsSpans(read->dataSets[0]));
     SAME(read->dataSets[0].records[1].text, "still going");

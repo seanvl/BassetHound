@@ -11,6 +11,7 @@
 #include "healthreader.h"
 #include "layerlist.h"
 #include "logmodel.h"
+#include "mydatamodel.h"
 #include "projectlist.h"
 #include "projectstore.h"
 #include "series.h"
@@ -38,11 +39,18 @@ class AppModel : public QObject
     QML_NAMED_ELEMENT(App)
     QML_SINGLETON
 
-    // "projects", "import", "tidy", "choose", "chart", "log" or "entries"
+    // "projects", "mydata", "import", "tidy", "check", "choose", "chart", "log" or "entries"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
     Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    // Whether My data is damaged and there is a good copy to go on with.
+    Q_PROPERTY(bool hasCopy READ hasCopy NOTIFY noticeChanged)
+    // Everything the user has, whatever project uses it.
+    Q_PROPERTY(MyDataModel *myData READ myData CONSTANT)
+    // The data that the user was asked about before it is deleted: name, used and words. It
+    // is empty when there is no question.
+    Q_PROPERTY(QVariantMap deleting READ deleting NOTIFY deletingChanged)
     Q_PROPERTY(QString projectName READ projectName NOTIFY projectChanged)
     Q_PROPERTY(bool hasData READ hasData NOTIFY projectChanged)
 
@@ -85,6 +93,9 @@ public:
     ProjectList *list() { return &m_list; }
     QVariantList projects() const;
     QString notice() const { return m_notice; }
+    bool hasCopy() const { return m_store.copyToUse().isValid(); }
+    MyDataModel *myData() { return &m_myData; }
+    QVariantMap deleting() const;
     QString projectName() const;
     bool hasData() const;
     TidyModel *tidy() { return &m_tidy; }
@@ -137,7 +148,12 @@ public:
                                       const QString &description = {});
     Q_INVOKABLE QString editProject(const QString &id, const QString &name, const QString &description);
     Q_INVOKABLE void openProject(const QString &id);
+    // It can come back for 30 days, and its data stays in My data.
     Q_INVOKABLE void deleteProject(const QString &id);
+    Q_INVOKABLE void bringBackProject(const QString &id);
+    // Goes on with the last good copy when My data is damaged.
+    Q_INVOKABLE void useCopy();
+    Q_INVOKABLE void showMyData();
     Q_INVOKABLE void setFavorite(const QString &id, bool favorite);
     // What is in the folder moves up. No project is deleted.
     Q_INVOKABLE void deleteFolder(const QString &id);
@@ -181,9 +197,19 @@ public:
     Q_INVOKABLE void checkHealth();
     Q_INVOKABLE void finishCheck(); // saves what is on that screen
     Q_INVOKABLE void editData();
-    // Deletes a saved data set at once, without saving what else was changed on the
-    // screen for editing data.
-    Q_INVOKABLE void deleteDataSet(const QString &id);
+    // Adds data sets from My data to the project. Returns what is wrong, or nothing.
+    Q_INVOKABLE QString useData(const QStringList &ids);
+    // Takes a data set out of this project at once, without saving what else was changed on
+    // the screen for managing data. It stays in My data.
+    Q_INVOKABLE void takeOut(const QString &id);
+    // Whether only this project may use it. No other project can use it at that time.
+    Q_INVOKABLE void setOnlyHere(const QString &id, bool only);
+    Q_INVOKABLE void shareWithAll(const QString &id);
+    // Deleting data is for good, in every project. The user has to type `words` first.
+    Q_INVOKABLE void askToDelete(const QString &id);
+    Q_INVOKABLE void keepData(); // the answer is no
+    Q_INVOKABLE bool isRightToDelete(const QString &typed) const;
+    Q_INVOKABLE void deleteData(const QString &typed);
     // What is logged by hand under that name, if it can be joined with the data set `id`: text.
     Q_INVOKABLE QVariantMap sameName(const QString &id, const QString &name) const;
     // Counts the doses of what is no medication, under a name of its own. `together` is 1 to
@@ -205,6 +231,7 @@ signals:
     void pageChanged();
     void projectsChanged();
     void noticeChanged();
+    void deletingChanged();
     void projectChanged();
     void problemChanged();
     void measureChanged();
@@ -212,14 +239,18 @@ signals:
     void healthChanged();
 
 private:
-    basset::Project *current();
     const basset::Project *current() const;
     QString nameProblem(const QString &name, const QString &self) const;
     void setPage(const QString &page);
     void setNotice(const QString &notice);
     void reportNotSaved(const QString &error); // nothing to report if it is empty
-    // Swaps in a changed project if it can be saved.
-    bool keep(const basset::Project &project);
+    // Swaps in a changed project if it can be saved. New records came from `imported`,
+    // if they did not come from the user.
+    bool keep(const basset::Project &project, const QString &imported = {});
+    bool keepJoined(const basset::Project &project, const std::string &kept, const std::string &joined);
+    void allChanged(); // tells the screens
+    // After data went away: takes it off the screen for managing data.
+    void leaveData(const QString &id);
     void setView(basset::View view);
 
     void changeMedication(const QString &key, const std::function<void(basset::MedicationChoices &)> &change);
@@ -238,8 +269,9 @@ private:
     bool m_isCheck = false; // whether it is only about what is new
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
-    QList<basset::Project> m_projects;
-    ProjectList m_list; // needs m_store and m_projects
+    ProjectList m_list; // needs m_store
+    MyDataModel m_myData; // needs m_store
+    QString m_deleting; // the id of a data set
     QString m_current;
     QString m_page = QStringLiteral("projects");
     QString m_notice;

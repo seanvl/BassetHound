@@ -157,12 +157,15 @@ QVariantList waysOf(const DataSet &set)
 }
 
 LogModel::LogModel(std::function<const Project *()> project, std::function<bool(const Project &)> save,
-                   std::function<const Library &()> library, std::function<bool(const Library &)> saveLibrary, QObject *parent)
+                   std::function<const Library &()> library, std::function<bool(const Library &)> saveLibrary,
+                   std::function<bool(const QString &)> isInMyData, std::function<void(const QString &)> eraseUnused, QObject *parent)
     : QObject(parent)
     , m_project(std::move(project))
     , m_save(std::move(save))
     , m_library(std::move(library))
     , m_saveLibrary(std::move(saveLibrary))
+    , m_isInMyData(std::move(isInMyData))
+    , m_eraseUnused(std::move(eraseUnused))
     , m_clock([] { return QDateTime::currentDateTime(); })
     , m_most(EntriesAtOnce)
 {
@@ -651,14 +654,18 @@ void LogModel::undo()
     }
     if (m_saved->combine)
         it->reading.combine = *m_saved->combine;
-    if (m_saved->isNew && it->records.empty() && it->replaced.empty()) {
+    const bool wasNew = m_saved->isNew && it->records.empty() && it->replaced.empty();
+    if (wasNew) {
         if (project.mainSet == it->id)
             project.mainSet.clear();
         project.layers.erase(std::remove(project.layers.begin(), project.layers.end(), ChartItem(it->id)), project.layers.end());
         project.dataSets.erase(it);
     }
-    if (m_save(project))
+    if (m_save(project)) {
+        if (wasNew)
+            m_eraseUnused(m_saved->key);
         m_saved.reset();
+    }
     emit changed();
 }
 
@@ -733,6 +740,8 @@ QString LogModel::nameError(const QString &name) const
         if (toQt(set.reading.name).compare(name, Qt::CaseInsensitive) == 0)
             return tr("This project already has something called %1. Type a different name.").arg(toQt(set.reading.name));
     }
+    if (m_isInMyData(name))
+        return tr("My data already has %1. To use it here, go to Import data, or type a different name.").arg(name);
     return {};
 }
 

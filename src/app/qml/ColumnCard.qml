@@ -34,7 +34,7 @@ Card {
     required property bool wasMedication // counted, because the user said it is none
     required property bool isSpan
 
-    signal deleteAsked()
+    signal takeOutAsked()
     signal entriesAsked()
     signal countAsked()
 
@@ -237,8 +237,21 @@ Card {
     ErrorText {
         text: card.isMood && !card.isJoined ? card.scaleError : ""
     }
+    // What My data says about it, once it is saved.
+    readonly property var held: App.tidy.importing ? undefined : App.myData.items.find(item => item.key === key)
+    Words {
+        visible: Boolean(card.held) && card.held.others !== ""
+        quiet: true
+        text: !card.held ? "" : qsTr("%1 uses it too. Its name, unit, kind and entries are the same there.").arg(card.held.others)
+    }
+    Tick {
+        visible: Boolean(card.held) && card.held.others === ""
+        text: qsTr("Only this project may use it")
+        checked: Boolean(card.held) && card.held.onlyIn !== ""
+        onToggled: App.setOnlyHere(card.key, checked)
+    }
     Flow {
-        visible: !App.tidy.importing // until then, leaving it out does the same as deleting
+        visible: !App.tidy.importing // until then, leaving it out is enough
         width: parent.width
         spacing: 10
         PushButton {
@@ -259,9 +272,14 @@ Card {
             onClicked: App.makeMedication(card.key)
         }
         PushButton {
-            text: qsTr("Delete")
-            Accessible.name: qsTr("Delete %1").arg(card.name)
-            onClicked: card.deleteAsked()
+            text: qsTr("Take it out")
+            Accessible.name: qsTr("Take %1 out of this project").arg(card.name)
+            onClicked: card.takeOutAsked()
+        }
+        PushButton {
+            text: qsTr("Delete for good")
+            Accessible.name: qsTr("Delete %1 for good").arg(card.name)
+            onClicked: App.askToDelete(card.key)
         }
     }
 }

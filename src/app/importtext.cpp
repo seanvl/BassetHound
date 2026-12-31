@@ -47,7 +47,7 @@ QVariantMap ImportText::rejected(const QString &fileName, const ImportDraft &dra
     };
 }
 
-QVariantMap ImportText::match(const QString &name, const Overlap &overlap)
+QVariantMap ImportText::match(const QString &name, const Overlap &overlap, bool isElsewhere)
 {
     const QLocale locale;
     const auto number = [&locale](int count) { return locale.toString(count); };
@@ -58,11 +58,11 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap)
     QStringList text;
     QVariantList options;
     if (overlap.nothingNew()) {
-        title = tr("Already in this project");
+        title = isElsewhere ? tr("Already in My data") : tr("Already in this project");
         text.append(overlap.same == 0 ? tr("This column is blank, and so is %1.").arg(name)
                     : overlap.same == 1 ? tr("Its one record is in %1.").arg(name)
                                         : tr("All %1 records are in %2.").arg(number(overlap.same), name));
-        options = {option(Join::KeepOld, tr("Don't add it again")),
+        options = {option(Join::KeepOld, isElsewhere ? tr("Use it in this project") : tr("Don't add it again")),
                    option(Join::Separate, tr("Add a second copy"))};
     } else if (!overlap.fits) {
         title = tr("Not added to %1").arg(name);
@@ -77,7 +77,7 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap)
                 when = tr("%1 at %2").arg(when, locale.toString(QTime::fromMSecsSinceStartOfDay(overlap.when.milliseconds),
                                                                 QLocale::ShortFormat));
             const auto value = [](const std::string &from) { return toQt(shortened(simplified(from), 60)); };
-            text.append(tr("On %1, the project has %2 and this import has %3.")
+            text.append(tr("On %1, %2 is there and this import has %3.")
                             .arg(when, value(overlap.oldText), value(overlap.newText)));
             text.append(overlap.changed == 1 ? tr("That is the only difference.")
                                              : tr("%1 records differ like this.").arg(number(overlap.changed)));
@@ -89,7 +89,7 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap)
         if (overlap.same && !overlap.changed)
             text.append(tr("The rest is already there."));
         if (overlap.changed) {
-            options = {option(Join::KeepOld, tr("Keep the project's values")),
+            options = {option(Join::KeepOld, tr("Keep the values that are there")),
                        option(Join::UseNew, tr("Use the new values"))};
             if (overlap.added)
                 text.append(tr("They are added too, unless you keep it separate."));
@@ -98,9 +98,12 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap)
         }
         options.append(option(Join::Separate, tr("Keep it separate")));
     }
+    // Every project that uses it gets what is new.
+    if (isElsewhere && overlap.fits)
+        text.append(tr("%1 is in My data, and this project will use it too.").arg(name));
     return {{QStringLiteral("name"), name},
             {QStringLiteral("title"), title},
             {QStringLiteral("text"), text.join(u' ')},
             {QStringLiteral("options"), options},
-            {QStringLiteral("nothingNew"), overlap.nothingNew()}};
+            {QStringLiteral("nothingNew"), overlap.nothingNew() && !isElsewhere}};
 }

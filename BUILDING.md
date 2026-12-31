@@ -67,14 +67,16 @@ made-up weather in `tests`.
 | `two-dates.csv` | Two date columns, so the app asks which one to use |
 | `unclear-dates.csv` | Dates that can be read two ways |
 
-To see how the app copes with many projects, let it make up to 500 of them:
+To see how the app copes with many projects, let it make up to 500 of them (run
+`make test` once first, which builds `make_data`):
 
 ```
 tools/make_projects.py /tmp/many 500
-build/linux/src/app/bassethound --data /tmp/many
+build/linux/tests/make_data /tmp/many /tmp/many-data
+build/linux/src/app/bassethound --data /tmp/many-data
 ```
 
-The app keeps its projects in `~/.local/share/Basset Hound`. To leave them alone
+The app keeps everything in `~/.local/share/Basset Hound/my-data`. To leave them alone
 while testing, name another folder:
 `build/linux/src/app/bassethound --data /tmp/basset`. `--help` lists the other
 options.
@@ -151,23 +153,27 @@ pictures of the app, listed under "Artifacts" on the run's page.
 - Use only Qt modules that free Qt offers under the LGPL. Qt Graphs, Qt Charts
   and Qt Data Visualization are GPL-only, so the app draws its own charts.
 - `src/engine` holds everything that is not a screen: reading and checking files,
-  the format of a project file, and all calculations. It is standard C++17, which
+  the format of what is saved, and all calculations. It is standard C++17, which
   keeps it fast and quick to test: `make engine-test` builds and tests it by
   itself. It does not use Qt today. Qt is allowed there where it clearly makes the
   code better, but then `make engine-test` and its automatic builds need Qt too.
   `src/app` holds the chart and what the screens do, and `src/app/qml` holds the
   screens. [ARCHITECTURE.md](ARCHITECTURE.md) has more.
-- A project file keeps every value as it was written in the imported file. How a
+- My data keeps every value as it was written in the imported file. How a
   value is read can change later, but the value itself never does. A value that an
   import replaces moves to the data set's `replaced` list.
+- Only `src/store` knows the database. Everything one step of the user changes is saved
+  together, or not at all.
+- What is true of the data goes in `factsOf()` and counts in every project. How one project
+  looks at it goes in `useOf()`.
 - Folders, favorites and the date a project was last opened are in `library.json`,
   apart from the projects. If that file is lost, every project is still listed.
 - Import errors say what is wrong, where, and how to fix it. The import log must
   never hold values from a file.
-- Saving a project never drops what a newer app put in the file: names that
+- Saving never drops what a newer app put there: names that
   `src/engine/project.cpp` does not list are written back as they were. When you add
   a name, add it to its list there. When you change what an existing name means, or
-  what a record holds, raise `FileFormat`, so that older apps leave the file alone.
+  what a record holds, raise `Format` in `src/store/store.cpp`, so that older apps leave the database alone.
 - `src/app/healthreader.h` is the only way to a health app. It never writes to one. Tests
   use made-up records.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
