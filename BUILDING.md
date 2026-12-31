@@ -59,6 +59,16 @@ while testing, name another folder:
 `build/linux/src/app/bassethound --data /tmp/basset`. `--help` lists the other
 options.
 
+To start without any earlier data, such as when you switch between versions:
+
+```
+make run FRESH=1
+```
+
+Each time, this empties `build/fresh-data` and keeps the projects there. Your own
+projects are never read, changed or deleted, and plain `make run` shows them again.
+On a Mac, those are in `~/Library/Application Support/Basset Hound`.
+
 ## Mac
 
 Install Xcode, CMake and Qt 6.11.3 for macOS, then:
