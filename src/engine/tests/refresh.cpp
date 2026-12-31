@@ -37,6 +37,7 @@ ImportDraft draftOf(const HealthRecords &records)
 Project projectOf(const HealthRecords &records)
 {
     Project project;
+    project.id = "p"; // without one, it can't be read back
     project.dataSets = draftOf(records).dataSets();
     for (DataSet &set : project.dataSets) {
         set.id = set.column;
@@ -111,7 +112,10 @@ void changedAndGone()
         SAME(mood.records[2].text, answer ? "0.1" : "-0.5");
         SAME(mood.replaced.size(), answer ? 2u : 1u);
         // It is not asked again, also after the project was closed.
-        CHECK(look(*Project::read(project.write()), records).nothingNew());
+        const auto reopened = Project::read(project.write());
+        CHECK(reopened.has_value());
+        if (reopened)
+            CHECK(look(*reopened, records).nothingNew());
     }
 
     // Many at once are one question.
