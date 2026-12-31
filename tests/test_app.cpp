@@ -100,6 +100,12 @@ class TestApp : public QObject
     }
 
 private slots:
+    void initTestCase()
+    {
+        // The same units and dates on every computer.
+        QLocale::setDefault(QLocale::c());
+    }
+
     void importsAndReopens()
     {
         QTemporaryDir folder;
