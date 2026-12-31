@@ -5,6 +5,7 @@
 #pragma once
 
 #include "dates.h"
+#include "json.h"
 
 #include <map>
 #include <optional>
@@ -20,6 +21,27 @@ enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut };
 // How several values on one day become one.
 enum class Combine { Average, Total, First, Last, Highest, Lowest };
 
+// How a value is logged by hand, where the kind alone does not say: with the seven
+// named levels of mood, or by picking a number from the lowest to the highest.
+enum class Entry { Plain, Levels, Scale };
+
+// What counts as yes when something is reduced to yes or no for each day. It never
+// changes a value. What is not set here, the app suggests.
+struct YesRule
+{
+    // For numbers, yes starts here. For mood it is one of the levels, from -3 to 3.
+    std::optional<double> from;
+    bool below = false; // yes is this or less, instead of this or more
+    std::vector<std::string> words; // the categories that count as yes
+    std::string yes; // the user's own names for yes and no
+    std::string no;
+    Json others = {}; // what a newer app saved about it
+
+    bool isEmpty() const;
+    // Whether a number counts as yes. It needs `from`.
+    bool allows(double value) const { return below ? value <= *from : value >= *from; }
+};
+
 // The choices that say how a data set is read and shown. They can change at any
 // time, because the records keep the values as they were written.
 struct Reading
@@ -31,8 +53,19 @@ struct Reading
     double low = -1; // the number that means Very Unpleasant
     double high = 1; // the number that means Very Pleasant
     bool decimalComma = false; // 7,5 means seven and a half
+    Entry entry = Entry::Plain;
+    // A data set can go from yes or no to a scale and back, and its records stay as
+    // they were written. For a yes or no, this says what numbers among them are.
+    std::optional<Kind> detail = {};
+    YesRule yes = {};
 
     bool canBeCharted() const { return kind == Kind::Mood || kind == Kind::Number; }
+    // Whether the chart can open on it. The one with the lowest rank comes first when
+    // the user did not choose.
+    bool canBeMain() const { return canBeCharted() || kind == Kind::YesNo; }
+    int mainRank() const { return kind == Kind::Mood ? 0 : kind == Kind::Number ? 1 : 2; }
+    // Whether it is about mood, also while that is only a yes or no.
+    bool isAboutMood() const { return kind == Kind::Mood || (kind == Kind::YesNo && detail == Kind::Mood); }
 
     std::optional<double> number(std::string_view text) const;
     // Mood from -1 to 1, from a level name or a number on the scale.
@@ -43,6 +76,8 @@ struct Reading
 };
 
 std::optional<bool> readYesNo(std::string_view text);
+// The same for words alone, without 1 and 0.
+std::optional<bool> readYesNoWord(std::string_view text);
 
 // The seven named levels, from -3 (Very Unpleasant) to 3 (Very Pleasant).
 std::optional<int> moodLevelFromName(std::string_view name);
@@ -84,6 +119,8 @@ struct Record
 // is never treated as zero.
 using DailyValues = std::map<Day, double>;
 
+// Several values on one day, in order of time, as one.
+double combined(const std::vector<double> &values, Combine how);
 DailyValues daily(const std::vector<Record> &records, const Reading &reading);
 
 // The same for a category, where each word gets a number: its place in `words`. The

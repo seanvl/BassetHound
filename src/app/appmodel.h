@@ -8,11 +8,13 @@
 #include "cities.h"
 #include "healthreader.h"
 #include "layerlist.h"
+#include "logmodel.h"
 #include "projectlist.h"
 #include "projectstore.h"
 #include "series.h"
 #include "tidymodel.h"
 #include "weatherlookup.h"
+#include "yesnomodel.h"
 
 #include <QObject>
 #include <QUrl>
@@ -33,7 +35,7 @@ class AppModel : public QObject
     QML_NAMED_ELEMENT(App)
     QML_SINGLETON
 
-    // "projects", "import", "tidy", "choose" or "chart"
+    // "projects", "import", "tidy", "choose", "chart", "log" or "entries"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
     Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
@@ -42,6 +44,10 @@ class AppModel : public QObject
     Q_PROPERTY(bool hasData READ hasData NOTIFY projectChanged)
 
     Q_PROPERTY(TidyModel *tidy READ tidy CONSTANT)
+    Q_PROPERTY(LogModel *log READ log CONSTANT)
+    Q_PROPERTY(YesNoModel *yesNo READ yesNo CONSTANT)
+    // Whether the chart shows everything as yes or no.
+    Q_PROPERTY(bool asYesNo READ asYesNo WRITE setAsYesNo NOTIFY measureChanged)
     // What can go on the chart, for the user to choose from.
     Q_PROPERTY(LayerList *layerList READ layerList CONSTANT)
     // What the app calls that list. It is said in several places.
@@ -75,6 +81,10 @@ public:
     QString projectName() const;
     bool hasData() const;
     TidyModel *tidy() { return &m_tidy; }
+    LogModel *log() { return &m_log; }
+    YesNoModel *yesNo() { return &m_yesNo; }
+    bool asYesNo() const;
+    void setAsYesNo(bool yesNo); // saved with the project
     LayerList *layerList() { return &m_layerList; }
     static QString layerListName() { return tr("Your data"); }
     QVariantMap problem() const { return m_problem; }
@@ -121,6 +131,9 @@ public:
     Q_INVOKABLE void showProjects();
     Q_INVOKABLE void showImport();
     Q_INVOKABLE void showChart();
+    Q_INVOKABLE void showLog();
+    // The entries of a data set, for correcting them.
+    Q_INVOKABLE void showEntries(const QString &id);
 
     // The largest cities that match what was typed, as name and where.
     Q_INVOKABLE QVariantList findCities(const QString &typed);
@@ -195,5 +208,7 @@ private:
     QString m_notice;
     TidyModel m_tidy; // needs m_store
     LayerList m_layerList;
+    LogModel m_log;
+    YesNoModel m_yesNo;
     QVariantMap m_problem;
 };

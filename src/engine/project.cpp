@@ -18,6 +18,9 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 // These words are part of the saved file. Add to them, but never change them.
 constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", "category", "note",
                                                     "leave-out"};
+constexpr std::array<std::string_view, 3> EntryWords{"", "levels", "scale"};
+constexpr std::string_view TimeView = "time";
+constexpr std::string_view YesNoView = "yes-no";
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
                                                        "lowest"};
 
@@ -28,10 +31,12 @@ constexpr std::string_view DataPrefix = "data:";
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
 const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
-                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather", "showDots"};
+                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather", "showDots", "view",
+                                                 "yesRules"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
-                                                 "replaced"};
+                                                 "replaced", "entry", "detail", "yes"};
+const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
 const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
                                                  "version", "figures"};
@@ -55,6 +60,52 @@ Json toJson(const std::vector<Record> &from)
     return records;
 }
 
+Json toJson(const YesRule &rule)
+{
+    Json json = Json::object();
+    if (rule.from)
+        json.set("from", *rule.from);
+    if (rule.below)
+        json.set("below", true);
+    if (!rule.words.empty()) {
+        Json words = Json::list();
+        for (const std::string &word : rule.words)
+            words.add(word);
+        json.set("words", std::move(words));
+    }
+    if (!rule.yes.empty())
+        json.set("yes", rule.yes);
+    if (!rule.no.empty())
+        json.set("no", rule.no);
+    json.addMissing(rule.others);
+    return json;
+}
+
+YesRule ruleFrom(const Json &json)
+{
+    YesRule rule;
+    if (json["from"].type() == Json::Number)
+        rule.from = json["from"].toNumber();
+    rule.below = json["below"].toBool();
+    for (const Json &word : json["words"].items())
+        rule.words.push_back(word.toText());
+    rule.yes = json["yes"].toText();
+    rule.no = json["no"].toText();
+    rule.others = json.except(YesNames);
+    return rule;
+}
+
+// Keeps a word that only a newer app knows. It is written back unless this app has a
+// word of its own to put there.
+void keepUnknown(Json &others, const Json &json, const char *name)
+{
+    if (json[name].type() == Json::Null)
+        return;
+    if (others.type() != Json::Object)
+        others = Json::object();
+    others.set(name, json[name]);
+}
+
 Json toJson(const DataSet &set)
 {
     Json json = Json::object();
@@ -66,6 +117,12 @@ Json toJson(const DataSet &set)
     json.set("low", set.reading.low);
     json.set("high", set.reading.high);
     json.set("decimalComma", set.reading.decimalComma);
+    if (set.reading.entry != Entry::Plain)
+        json.set("entry", std::string(EntryWords[static_cast<std::size_t>(set.reading.entry)]));
+    if (set.reading.detail)
+        json.set("detail", std::string(KindWords[static_cast<std::size_t>(*set.reading.detail)]));
+    if (!set.reading.yes.isEmpty())
+        json.set("yes", toJson(set.reading.yes));
     json.set("source", set.source);
     if (!set.column.empty())
         json.set("column", set.column);
@@ -109,6 +166,19 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     if (!readRecords(json["records"], set.records) || !readRecords(json["replaced"], set.replaced))
         return std::nullopt;
     set.others = json.except(DataSetNames);
+    if (const int entry = indexOf(EntryWords, json["entry"].toText()); entry >= 0)
+        set.reading.entry = static_cast<Entry>(entry);
+    else
+        keepUnknown(set.others, json, "entry");
+    const int detail = indexOf(KindWords, json["detail"].toText());
+    if (detail == static_cast<int>(Kind::Mood) || detail == static_cast<int>(Kind::Number))
+        set.reading.detail = static_cast<Kind>(detail);
+    else
+        keepUnknown(set.others, json, "detail");
+    if (json["yes"].type() == Json::Object)
+        set.reading.yes = ruleFrom(json["yes"]);
+    else
+        keepUnknown(set.others, json, "yes");
     return set;
 }
 
@@ -255,14 +325,20 @@ const DataSet *Project::mainMeasure() const
 {
     const DataSet *first = nullptr;
     for (const DataSet &set : dataSets) {
-        if (!set.reading.canBeCharted())
+        if (!set.reading.canBeMain())
             continue;
         if (set.id == mainSet)
             return &set;
-        if (!first || (set.reading.kind == Kind::Mood && first->reading.kind != Kind::Mood))
+        if (!first || set.reading.mainRank() < first->reading.mainRank())
             first = &set;
     }
     return first;
+}
+
+bool Project::opensAsYesNo() const
+{
+    const DataSet *set = mainMeasure();
+    return set && asYesNo.value_or(set->reading.kind == Kind::YesNo);
 }
 
 std::string Project::write() const
@@ -316,6 +392,17 @@ std::string Project::write() const
     json.set("weather", std::move(places));
     if (showDots)
         json.set("showDots", true);
+    if (asYesNo)
+        json.set("view", std::string(*asYesNo ? YesNoView : TimeView));
+    Json rules = Json::object();
+    for (const auto &[layer, rule] : yesRules) {
+        if (!rule.isEmpty())
+            rules.set(std::string(layerKey(layer)), toJson(rule));
+    }
+    for (const auto &[layer, rule] : otherRules)
+        rules.set(layer, rule);
+    if (!rules.items().empty())
+        json.set("yesRules", std::move(rules));
     json.addMissing(others);
     return json.write();
 }
@@ -368,6 +455,19 @@ std::optional<Project> Project::read(std::string_view text)
         project.weather.push_back(std::move(*weather));
     }
     project.others = json->except(ProjectNames);
+    const Json &view = (*json)["view"];
+    if (view.toText() == YesNoView || view.toText() == TimeView)
+        project.asYesNo = view.toText() == YesNoView;
+    else
+        keepUnknown(project.others, *json, "view");
+    const Json &rules = (*json)["yesRules"];
+    for (std::size_t i = 0; i < rules.names().size(); ++i) {
+        const std::string &name = rules.names()[i];
+        if (const auto layer = layerFromKey(name))
+            project.yesRules[*layer] = ruleFrom(rules.at(i));
+        else
+            project.otherRules.emplace_back(name, rules.at(i));
+    }
     return project;
 }
 

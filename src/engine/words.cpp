@@ -34,6 +34,10 @@ LayerWords wordsFor(const Reading &reading, const std::string &category)
     case Kind::Mood:
         return {name, "Days with a better mood", "Days with a worse mood", {}};
     case Kind::YesNo:
+        if (!reading.yes.yes.empty()) {
+            const std::string no = reading.yes.no.empty() ? "not \u201c" + reading.yes.yes + "\u201d" : reading.yes.no;
+            return {name, "Days with " + name + " as " + reading.yes.yes, "Days with " + name + " as " + no, {}};
+        }
         return {name, "Days when " + name + " was yes", "Days when " + name + " was no", {}};
     case Kind::Category:
         return {name, "Days when " + name + " was " + category, {}, {}};
@@ -44,7 +48,7 @@ LayerWords wordsFor(const Reading &reading, const std::string &category)
 
 AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWords &layer)
 {
-    const bool isMood = measure.kind == Kind::Mood;
+    const bool isMood = measure.isAboutMood();
     const std::string measured = isMood ? "your mood" : measure.name;
 
     if (answer.moreNeeded > 0) {
@@ -60,7 +64,10 @@ AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWor
         return {"No clear link", "No clear link between " + layer.name + " and " + measured + ".",
                 "That is worth knowing too: in these dates, one did not move with the other."};
 
-    const std::string better = isMood ? "a better mood" : "higher " + measure.name;
+    const std::string better = measure.kind == Kind::YesNo
+        ? (measure.yes.yes.empty() ? isMood ? "more days with a good mood" : "more days with " + measure.name
+                                   : "more \u201c" + measure.yes.yes + "\u201d days")
+        : isMood ? "a better mood" : "higher " + measure.name;
     std::string more = "They moved together in your records. That does not prove that one caused the other.";
     if (!layer.caution.empty())
         more += ' ' + layer.caution;

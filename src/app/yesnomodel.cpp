@@ -1,0 +1,560 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "yesnomodel.h"
+
+#include "convert.h"
+#include "layertext.h"
+#include "link.h"
+#include "text.h"
+#include "yesnotext.h"
+
+#include <QLocale>
+#include <QStringList>
+
+#include <algorithm>
+#include <cmath>
+
+using namespace basset;
+
+namespace {
+YesNoText textOf(const YesNoModel::Row &row)
+{
+    return {row.layer, row.reading ? &*row.reading : nullptr, row.rule};
+}
+
+DailyValues asNumbers(const YesDays &days)
+{
+    DailyValues values;
+    for (const auto &[day, yes] : days)
+        values.emplace_hint(values.end(), day, yes ? 1 : 0);
+    return values;
+}
+
+QString date(Day day, const QString &format)
+{
+    return QLocale().toString(toQt(day), format);
+}
+}
+
+YesNoModel::YesNoModel(std::function<const Project *()> project, std::function<bool(const Project &)> save,
+                       QObject *parent)
+    : QObject(parent)
+    , m_project(std::move(project))
+    , m_save(std::move(save))
+{
+}
+
+YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item) const
+{
+    Row row;
+    row.item = item;
+    const DayRange all = project.recordedDays().value_or(DayRange{});
+    row.layer = ChartLayer::of(project, item, all.first, all.last).value_or(ChartLayer());
+    const bool isEdited = m_tried && toQt(itemKey(item)) == m_editing;
+    if (const auto *id = std::get_if<std::string>(&item)) {
+        const DataSet &set = *project.find(*id);
+        row.reading = set.reading;
+        if (isEdited) {
+            Reading reading = set.reading;
+            reading.yes.from = m_tried;
+            row.rule = settled(reading, set.records);
+            row.days = yesDays(set.records, reading);
+        } else {
+            row.rule = settled(set.reading, set.records);
+            row.days = yesDays(set.records, set.reading);
+        }
+        return row;
+    }
+    // Weather is saved in NASA's units, and shown in those of the user's country.
+    const Layer layer = std::get<Layer>(item);
+    const LayerText::Shown shown = LayerText::shownAs(layer);
+    if (const auto saved = project.yesRules.find(layer); saved != project.yesRules.end())
+        row.rule = saved->second;
+    if (isEdited)
+        row.rule.from = m_tried;
+    else if (row.rule.from)
+        row.rule.from = *row.rule.from * shown.factor + shown.offset;
+    else if (layer == Layer::Rain || layer == Layer::Snow)
+        row.rule.from = shown.factor; // 1 mm or 1 cm, as in the other answers
+    else
+        row.rule.from = suggestedFrom(row.layer.values);
+    row.days = yesDays(row.layer.values, row.rule);
+    return row;
+}
+
+void YesNoModel::read()
+{
+    m_rows.clear();
+    m_notShown.clear();
+    const Project *project = m_project();
+    const DataSet *main = project ? project->mainMeasure() : nullptr;
+    if (!main)
+        return;
+    m_rows.push_back(rowFor(*project, main->id));
+    QStringList notShown;
+    for (const ChartItem &item : project->shownLayers()) {
+        if (int(m_rows.size()) <= m_limit)
+            m_rows.push_back(rowFor(*project, item));
+        else
+            notShown.append(ChartLayer::nameOf(*project, item));
+    }
+    m_notShown = notShown.join(QStringLiteral(", "));
+}
+
+void YesNoModel::compare()
+{
+    m_mixes = {};
+    m_against.clear();
+    m_mix = -1;
+    m_day.reset();
+    if (m_rows.empty() || m_rows[0].days.empty())
+        return;
+    m_to = m_rows[0].days.rbegin()->first;
+    m_from = m_rows[0].days.begin()->first;
+    if (m_days > 0)
+        m_from = std::max(m_from, Day(m_to.number() - m_days + 1));
+    std::vector<YesDays> others;
+    for (size_t i = 1; i < m_rows.size(); ++i)
+        others.push_back(m_rows[i].days);
+    m_mixes = mixesOf(m_rows[0].days, others, m_from, m_to);
+    if (others.empty())
+        return; // with one row there are no groups to be unlike
+    for (const Mix &mix : m_mixes.mixes)
+        m_against.insert(mix.against().begin(), mix.against().end());
+}
+
+void YesNoModel::refresh()
+{
+    m_tried.reset();
+    read();
+    if (!edited())
+        m_editing.clear();
+    compare();
+    emit changed();
+    emit picked();
+}
+
+void YesNoModel::setDays(int days)
+{
+    if (days == m_days)
+        return;
+    m_days = days;
+    compare();
+    emit changed();
+    emit picked();
+}
+
+void YesNoModel::setGrouped(bool grouped)
+{
+    if (grouped == m_grouped)
+        return;
+    m_grouped = grouped;
+    m_mix = -1;
+    emit changed();
+    emit picked();
+}
+
+void YesNoModel::setLimit(int limit)
+{
+    if (limit == m_limit)
+        return;
+    m_limit = limit;
+    refresh();
+}
+
+QVariantList YesNoModel::rowList() const
+{
+    QVariantList list;
+    for (const Row &row : m_rows) {
+        list.append(QVariantMap{{QStringLiteral("key"), toQt(itemKey(row.item))},
+                                {QStringLiteral("title"), textOf(row).title()},
+                                {QStringLiteral("rule"), textOf(row).rule()}});
+    }
+    return list;
+}
+
+QVariantMap YesNoModel::answer() const
+{
+    if (m_rows.size() < 2 || m_rows[0].days.empty())
+        return {};
+    const YesNoText main = textOf(m_rows[0]);
+    const DailyValues first = asNumbers(m_rows[0].days);
+    // Each row is compared on all of its own days, so that a row with many gaps does not
+    // change what the others say.
+    struct Found
+    {
+        const Row *row;
+        std::vector<Group> groups;
+        Answer answer;
+    };
+    std::vector<Found> found;
+    int moreNeeded = 0;
+    for (size_t i = 1; i < m_rows.size(); ++i) {
+        const Matched matched = match(first, asNumbers(m_rows[i].days), m_from, m_to);
+        found.push_back({&m_rows[i], halves(matched.pairs, 0.5), basset::answer(matched.pairs, pearson(matched.pairs))});
+        const int needed = found.back().answer.moreNeeded;
+        moreNeeded = i == 1 ? needed : std::min(moreNeeded, needed);
+    }
+    const auto isLink = [](const Found &one) {
+        return one.answer.verdict == Verdict::Link || one.answer.verdict == Verdict::StrongLink;
+    };
+    const auto strength = [&](const Found &one) { return isLink(one) ? std::abs(*one.answer.correlation) : 0; };
+    const Found &best = *std::max_element(found.begin(), found.end(), [&](const Found &a, const Found &b) {
+        return strength(a) < strength(b);
+    });
+    QStringList unlinked;
+    for (const Found &one : found) {
+        if (one.answer.verdict == Verdict::NoClearLink)
+            unlinked.append(YesNoText::inSentence(one.row->layer.name));
+    }
+
+    const auto say = [](const QString &verdict, const QString &sentence, const QString &more, const QString &rest = {}) {
+        return QVariantMap{{QStringLiteral("verdict"), verdict}, {QStringLiteral("sentence"), sentence},
+                           {QStringLiteral("more"), more}, {QStringLiteral("rest"), rest}};
+    };
+    if (isLink(best)) {
+        const YesNoText other = textOf(*best.row);
+        const bool withYes = *best.answer.correlation > 0;
+        const Group &with = best.groups[withYes ? 1 : 0];
+        const Group &without = best.groups[withYes ? 0 : 1];
+        const auto count = [](const Group &group) { return int(std::lround(group.average * group.days)); };
+        return say(best.answer.verdict == Verdict::StrongLink ? tr("There is a strong link") : tr("There is a link"),
+                   tr("%1 went with %2.").arg(main.yes(), YesNoText::inSentence(withYes ? other.yes() : other.no())),
+                   tr("%1 of %2 such days, and %3 of %4 other days. That does not prove that one caused the other.")
+                       .arg(count(with)).arg(with.days).arg(count(without)).arg(without.days),
+                   unlinked.isEmpty() ? QString() : tr("No clear link: %1.").arg(unlinked.join(QStringLiteral(", "))));
+    }
+    if (!unlinked.isEmpty())
+        return say(tr("No clear link"), tr("No clear link between %1 and %2.")
+                       .arg(YesNoText::inSentence(main.yes()), unlinked.size() < 2 ? unlinked.join(QString())
+                                : tr("%1 or %2").arg(unlinked.mid(0, unlinked.size() - 1).join(QStringLiteral(", ")), unlinked.last())),
+                   tr("That is worth knowing too."));
+    if (moreNeeded > 0)
+        return say(tr("Not enough data"), tr("Not enough days to say yet."),
+                   tr("About %1 more are needed. Try a longer time range, or keep logging.").arg(moreNeeded));
+    return say(tr("Not enough data"), tr("Nothing changed, so there is nothing to compare."),
+               tr("One of the rows is the same on every one of these days. Tap its name to change what counts as yes."));
+}
+
+QString YesNoModel::mixesTitle() const
+{
+    return m_rows.empty() ? QString() : tr("%1 in each mix").arg(textOf(m_rows[0]).title());
+}
+
+QString YesNoModel::mixName(const Mix &mix) const
+{
+    QStringList parts;
+    for (size_t i = 0; i < mix.answers.size(); ++i) {
+        const YesNoText text = textOf(m_rows[i + 1]);
+        const QString part = mix.answers[i] ? text.yes() : text.no();
+        parts.append(i ? YesNoText::inSentence(part) : part);
+    }
+    return parts.isEmpty() ? tr("All days") : parts.join(QStringLiteral(", "));
+}
+
+static QString countOf(const Mix &mix)
+{
+    return YesNoModel::tr("%1 of %2").arg(mix.yes.size()).arg(mix.days());
+}
+
+QVariantList YesNoModel::mixList() const
+{
+    QVariantList list;
+    for (const Mix &mix : m_mixes.mixes) {
+        list.append(QVariantMap{{QStringLiteral("name"), mixName(mix)}, {QStringLiteral("count"), countOf(mix)},
+                                {QStringLiteral("share"), mix.share()}});
+    }
+    return list;
+}
+
+QString YesNoModel::valuesOn(Day day) const
+{
+    QStringList parts;
+    for (const Row &row : m_rows) {
+        const auto value = row.layer.values.find(day);
+        const auto answer = row.days.find(day);
+        // A day logged as yes or no has no value on a scale that came later.
+        const QString text = value != row.layer.values.end() ? row.layer.figure(value->second)
+            : answer != row.days.end() ? (answer->second ? tr("yes") : tr("no")) : tr("nothing recorded");
+        parts.append(tr("%1: %2").arg(row.layer.name, text));
+    }
+    return parts.join(QStringLiteral(" \u00b7 "));
+}
+
+QVariantList YesNoModel::againstList() const
+{
+    QVariantList list;
+    for (auto day = m_against.rbegin(); day != m_against.rend(); ++day) {
+        list.append(QVariantMap{{QStringLiteral("day"), day->number()},
+                                {QStringLiteral("date"), date(*day, QStringLiteral("ddd, MMM d, yyyy"))},
+                                {QStringLiteral("values"), valuesOn(*day)}});
+    }
+    return list;
+}
+
+QString YesNoModel::note() const
+{
+    if (m_rows.empty() || m_rows[0].days.empty())
+        return {};
+    QStringList parts;
+    if (m_mixes.mixes.empty()) {
+        parts.append(tr("No day has a record for every row, so there is nothing to group. Switch off the row with "
+                        "the most gaps, or choose a longer time range."));
+    } else {
+        if (m_grouped)
+            parts.append(tr("On top is how many days were %1.").arg(YesNoText::inSentence(textOf(m_rows[0]).title())));
+        parts.append(tr("A pattern needs %1 or more alike days, with at least %2 in 10 the same.")
+                         .arg(PatternDays).arg(int(std::lround(PatternShare * 10))));
+        if (m_mixes.leftOut)
+            parts.append((m_mixes.leftOut == 1 ? tr("%1 day has something missing, and is in no group.")
+                                               : tr("%1 days have something missing, and are in no group."))
+                             .arg(m_mixes.leftOut));
+    }
+    if (!m_notShown.isEmpty())
+        parts.append(tr("Only %1 rows fit under the first one, so this is left out: %2.").arg(m_limit).arg(m_notShown));
+    return parts.join(u' ');
+}
+
+void YesNoModel::pickDay(int number)
+{
+    const Day day(number);
+    int mix = -1;
+    if (m_grouped) {
+        for (size_t i = 0; i < m_mixes.mixes.size(); ++i) {
+            const Mix &one = m_mixes.mixes[i];
+            for (const auto *days : {&one.yes, &one.no}) {
+                if (std::binary_search(days->begin(), days->end(), day))
+                    mix = int(i);
+            }
+        }
+    }
+    if (m_day && *m_day == day && mix == m_mix)
+        return;
+    m_day = day;
+    m_mix = mix;
+    emit picked();
+}
+
+void YesNoModel::pickMix(int mix)
+{
+    m_day.reset();
+    m_mix = mix == m_mix || size_t(mix) >= m_mixes.mixes.size() ? -1 : mix;
+    emit picked();
+}
+
+QString YesNoModel::pickedTitle() const
+{
+    if (m_day)
+        return date(*m_day, QStringLiteral("dddd, MMM d, yyyy"));
+    return m_mix >= 0 ? mixName(m_mixes.mixes[size_t(m_mix)]) : tr("Tap any day");
+}
+
+QString YesNoModel::pickedText() const
+{
+    if (m_day)
+        return valuesOn(*m_day) + (isAgainst(*m_day) ? QStringLiteral(". ") + tr("This day went against the others like it.")
+                                                     : QString());
+    return m_mix >= 0 ? tr("%1 on %2 days.").arg(textOf(m_rows[0]).title(), countOf(m_mixes.mixes[size_t(m_mix)]))
+                      : tr("What was recorded shows up here.");
+}
+
+const YesNoModel::Row *YesNoModel::edited() const
+{
+    const auto it = std::find_if(m_rows.begin(), m_rows.end(),
+                                 [this](const Row &row) { return toQt(itemKey(row.item)) == m_editing; });
+    return it == m_rows.end() ? nullptr : &*it;
+}
+
+void YesNoModel::setEditing(const QString &key)
+{
+    if (key == m_editing)
+        return;
+    m_editing = key;
+    refresh();
+}
+
+QVariantMap YesNoModel::editor() const
+{
+    const Row *row = edited();
+    if (!row)
+        return {};
+    const YesNoText text = textOf(*row);
+    const bool isMood = row->reading && row->reading->kind == Kind::Mood;
+    const bool isWords = row->layer.form == ChartLayer::Form::Words;
+    const bool isYesNo = row->layer.form == ChartLayer::Form::YesNo;
+    QVariantMap map{{QStringLiteral("name"), row->layer.name},
+                    {QStringLiteral("yesName"), toQt(row->rule.yes)},
+                    {QStringLiteral("suggestedName"), text.title()},
+                    {QStringLiteral("rule"), text.rule()},
+                    {QStringLiteral("way"), isWords ? QStringLiteral("words") : isYesNo ? QStringLiteral("none")
+                                                                                       : QStringLiteral("from")},
+                    {QStringLiteral("below"), row->rule.below},
+                    {QStringLiteral("canTurn"), !isMood}};
+    const YesRule saved = savedRule();
+    map[QStringLiteral("isChanged")] = saved.from || saved.below || !saved.words.empty();
+
+    if (isWords) {
+        QVariantList words;
+        for (const QString &word : row->layer.words) {
+            const auto &chosen = row->rule.words;
+            words.append(QVariantMap{{QStringLiteral("word"), word},
+                                     {QStringLiteral("chosen"), std::find(chosen.begin(), chosen.end(), word.toStdString()) != chosen.end()}});
+        }
+        map[QStringLiteral("words")] = words;
+        map[QStringLiteral("why")] = tr("Suggested: the one with the most days.");
+    } else if (!isYesNo && !row->layer.values.empty()) {
+        double low = isMood ? -2 : row->layer.values.begin()->second;
+        double high = isMood ? 3 : low;
+        for (const auto &[day, value] : row->layer.values) {
+            low = isMood ? low : std::min(low, value);
+            high = isMood ? high : std::max(high, value);
+        }
+        const double step = isMood ? 1 : sensibleStep(high - low);
+        low = std::floor(low / step + 1e-9) * step;
+        high = std::ceil(high / step - 1e-9) * step;
+        map[QStringLiteral("from")] = *row->rule.from;
+        map[QStringLiteral("low")] = low;
+        map[QStringLiteral("high")] = high;
+        map[QStringLiteral("step")] = step;
+        map[QStringLiteral("lowText")] = isMood ? toQt(moodLevelName(-3)) : YesNoText::figure(row->layer, low);
+        map[QStringLiteral("highText")] = isMood ? toQt(moodLevelName(3)) : YesNoText::figure(row->layer, high);
+
+        // How the days are spread, to see what the line cuts through.
+        const double bottom = isMood ? -3 : low;
+        const int bins = isMood ? 7 : std::clamp(int(std::lround((high - low) / step)) + 1, 1, 18);
+        std::vector<int> yes(static_cast<size_t>(bins));
+        std::vector<int> no(static_cast<size_t>(bins));
+        for (auto it = row->layer.values.lower_bound(m_from); it != row->layer.values.end() && !(m_to < it->first); ++it) {
+            const double value = isMood ? moodLevel(it->second) : it->second;
+            const double share = isMood ? (value + 3) / 7 : high > bottom ? (value - bottom) / (high - bottom) : 0;
+            const auto bin = size_t(std::clamp(int(share * bins + 1e-9), 0, bins - 1));
+            ++(row->rule.allows(value) ? yes : no)[bin];
+        }
+        int most = 1;
+        for (size_t i = 0; i < yes.size(); ++i)
+            most = std::max(most, yes[i] + no[i]);
+        QVariantList bars;
+        for (size_t i = 0; i < yes.size(); ++i)
+            bars.append(QVariantMap{{QStringLiteral("yes"), double(yes[i]) / most}, {QStringLiteral("no"), double(no[i]) / most}});
+        map[QStringLiteral("bars")] = bars;
+        const auto *layer = std::get_if<Layer>(&row->item);
+        map[QStringLiteral("why")] = isMood ? tr("Suggested: anything above Neutral.")
+            : layer && (*layer == Layer::Rain || *layer == Layer::Snow)
+                ? tr("Suggested: enough to notice. NASA's figures cover a wide area and are seldom exactly zero.")
+            : row->reading && row->reading->entry == Entry::Scale ? tr("Suggested: the upper half of the scale.")
+                : tr("Suggested: your middle value, so that about half of the days are yes. It is never picked to make "
+                     "a link look stronger.");
+    } else if (isYesNo) {
+        map[QStringLiteral("why")] = tr("This was logged as yes or no, so there is no line to set.");
+    }
+
+    int yes = 0;
+    int no = 0;
+    for (auto it = row->days.lower_bound(m_from); it != row->days.end() && !(m_to < it->first); ++it)
+        ++(it->second ? yes : no);
+    map[QStringLiteral("count")] = tr("%1 yes and %2 no in these dates.").arg(yes).arg(no);
+    return map;
+}
+
+YesRule YesNoModel::savedRule() const
+{
+    const Project *project = m_project();
+    const auto item = itemFromKey(m_editing.toStdString());
+    if (!project || !item)
+        return {};
+    if (const auto *id = std::get_if<std::string>(&*item)) {
+        const DataSet *set = project->find(*id);
+        return set ? set->reading.yes : YesRule();
+    }
+    const auto it = project->yesRules.find(std::get<Layer>(*item));
+    return it == project->yesRules.end() ? YesRule() : it->second;
+}
+
+bool YesNoModel::saveRule(const YesRule &rule)
+{
+    const auto item = itemFromKey(m_editing.toStdString());
+    if (!m_project() || !item)
+        return false;
+    Project project = *m_project();
+    if (const auto *id = std::get_if<std::string>(&*item)) {
+        for (DataSet &set : project.dataSets) {
+            if (set.id == *id)
+                set.reading.yes = rule;
+        }
+    } else {
+        project.yesRules[std::get<Layer>(*item)] = rule;
+    }
+    return m_save(project);
+}
+
+void YesNoModel::tryFrom(double from)
+{
+    if (!edited() || (m_tried && *m_tried == from))
+        return;
+    m_tried = from;
+    read();
+    compare();
+    emit changed();
+    emit picked();
+}
+
+void YesNoModel::saveFrom(double from)
+{
+    if (!edited())
+        return;
+    YesRule rule = savedRule();
+    rule.from = from;
+    if (const auto item = itemFromKey(m_editing.toStdString()); item && std::holds_alternative<Layer>(*item)) {
+        const LayerText::Shown shown = LayerText::shownAs(std::get<Layer>(*item));
+        rule.from = (from - shown.offset) / shown.factor;
+    }
+    if (!saveRule(rule))
+        refresh(); // shows what is saved
+}
+
+void YesNoModel::setBelow(bool below)
+{
+    YesRule rule = savedRule();
+    rule.below = below;
+    if (edited())
+        saveRule(rule);
+}
+
+void YesNoModel::toggleWord(const QString &word)
+{
+    const Row *row = edited();
+    if (!row)
+        return;
+    YesRule rule = savedRule();
+    rule.words = row->rule.words;
+    const std::string text = word.toStdString();
+    const auto it = std::find(rule.words.begin(), rule.words.end(), text);
+    if (it == rule.words.end())
+        rule.words.push_back(text);
+    else if (rule.words.size() > 1) // with none, nothing would count as yes
+        rule.words.erase(it);
+    saveRule(rule);
+}
+
+void YesNoModel::setYesName(const QString &name)
+{
+    YesRule rule = savedRule();
+    const std::string wanted = name.simplified().toStdString();
+    if (!edited() || rule.yes == wanted)
+        return;
+    rule.yes = wanted;
+    rule.no.clear(); // it belonged to the old name
+    saveRule(rule);
+}
+
+void YesNoModel::useSuggested()
+{
+    YesRule rule = savedRule();
+    rule.from.reset();
+    rule.below = false;
+    rule.words.clear();
+    if (edited())
+        saveRule(rule);
+}

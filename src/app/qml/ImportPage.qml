@@ -78,6 +78,20 @@ Page {
             onClicked: App.importHealth(mood.checked, sleep.checked, steps.checked)
         }
     }
+    Card {
+        Words {
+            text: qsTr("Or log it by hand")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: qsTr("One tap a day is enough, such as happy or not. You can bring in a file later.")
+        }
+        PushButton {
+            text: qsTr("Start logging")
+            onClicked: App.showLog()
+        }
+    }
     PushButton {
         look: "link"
         visible: App.hasData

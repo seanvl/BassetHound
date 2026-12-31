@@ -62,11 +62,22 @@ about screens or where files are kept, so it builds and is tested by itself with
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Three
+projects, says which screen shows, and is the only one that saves a project. Five
 parts are models of their own: `App.list` is the project list (`projectlist`),
 `App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
 can go on the chart (`layerlist`). The question after an import and the panel at the
-top right of the chart both show that last one.
+top right of the chart both show that last one. `App.log` is logging by hand
+(`logmodel`), and `App.yesNo` is the chart as yes or no (`yesnomodel`).
+
+**Logging by hand**
+
+1. `logmodel` runs the screen (`LogPage.qml`) and the list of entries
+   (`EntriesPage.qml`). Something new is a yes or a no, unless the user picks more.
+2. `entries` adds, corrects or deletes the record. What was there before moves to
+   `replaced` in the project file, so a correction or a deletion never loses it.
+3. `appmodel` saves the project. If that fails, nothing changes and the app says so.
+
+Going from yes or no to a scale, or back, changes the reading and never a record.
 
 **Showing the chart**
 
@@ -77,6 +88,15 @@ top right of the chart both show that last one.
    works them out, or from `weather`, which holds the figures from NASA that
    `weatherlookup` fetched.
 4. `measurechart` draws them all, with the layers below the main measure.
+
+**Showing the chart as yes or no**
+
+1. `yesno` says which days are a yes. Each thing has a rule for that, such as 7 or
+   more, and the suggested one is the middle value.
+2. It puts days with the same answers together, and finds the days unlike the rest of
+   their group. `PatternDays` and `PatternShare` in `yesno.h` say when a group is
+   alike enough for that.
+3. `yesnomodel` holds the rows, and `yesnochart` draws them. `yesnotext` has the words.
 
 **Answering whether two things go together**
 
@@ -95,6 +115,11 @@ has the rules that keep saved data safe. Read them before you change either file
 The `layers` of a project are what is on its chart, from top to bottom. A data set is
 in there as `data:` and its id. An older app keeps such an entry, but does not show it.
 
+`view` is how the chart was last shown, and `yesRules` what counts as yes for daylight
+and weather. For a data set that rule is `yes` in its reading, next to `entry`, which
+says how it is logged, and `detail`, the scale behind a yes or no. Older apps keep all of
+these without using them.
+
 ## Where to start for a change
 
 | To change | Look in |
@@ -112,6 +137,9 @@ in there as `data:` and its id. An older app keeps such an entry, but does not s
 | The tidy-up screen and importing | `src/app/tidymodel.cpp` |
 | What the app says about an import | `src/app/importtext.cpp`, and `importer.cpp` for each mistake |
 | What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
+| What counts as yes, and which days are unlike their group | `src/engine/yesno.cpp` |
+| The view as yes or no | `src/app/yesnomodel.cpp`, and `yesnochart.cpp` for how it looks |
+| Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
 | What can go on the chart, what comes ticked, and the search in that list | `src/app/layerlist.cpp` |
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
@@ -123,8 +151,8 @@ in there as `data:` and its id. An older app keeps such an entry, but does not s
 
 - `src/engine/tests` checks reading, saving and calculating, without Qt. There is one
   file for each subject.
-- `tests/test_projects.cpp`, `test_import.cpp` and `test_layers.cpp` check what the
-  screens do, without drawing them.
+- `tests/test_projects.cpp`, `test_import.cpp`, `test_layers.cpp`, `test_log.cpp` and
+  `test_yesno.cpp` check what the screens do, without drawing them.
 - `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
   a screen gives a warning. The pictures are in `build/linux/tests` on Linux.
 

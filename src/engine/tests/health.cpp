@@ -4,6 +4,7 @@
 
 // Records from a health app: which day they belong to, and how they are read.
 
+#include "entries.h"
 #include "health.h"
 #include "helpers.h"
 
@@ -40,9 +41,16 @@ void moods()
     // The one with the most records comes first.
     SAME(sets[0].reading.name, "Momentary mood");
     SAME(sets[1].reading.name, "Daily mood");
-    CHECK(sets[0].reading.kind == Kind::Mood);
-    // Only 0 and 1 are there, and still 0 is Neutral.
-    SAME(*sets[0].reading.value("0"), 0.0);
+    // Happy or not at first, and the exact moods can be shown later.
+    CHECK(sets[0].reading.kind == Kind::YesNo);
+    CHECK(sets[0].reading.isAboutMood());
+    SAME(*sets[0].reading.value("0.8987341772"), 1.0);
+    SAME(*sets[0].reading.value("0"), 0.0); // Neutral
+    SAME(*sets[0].reading.value("-0.5"), 0.0);
+    DataSet levels = sets[0];
+    CHECK(canChangeTo(levels, Detail::Levels));
+    changeTo(levels, Detail::Levels);
+    SAME(*levels.reading.value("0.5"), 0.5);
     SAME(sets[0].records.size(), 3u);
     SAME(sets[0].records[0].when.toString(), "2026-03-01T20:00:00.000");
     SAME(sets[0].records[1].text, "0");

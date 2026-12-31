@@ -112,6 +112,9 @@ private:
     int m_days = 182;
 
     bool m_isMood = true;
+    // Each day is 100 or 0, so the line is how many of the days around it were yes.
+    bool m_isYesNo = false;
+    ChartLayer m_answers; // the words for yes and no
     QString m_unit;
     basset::Series m_all; // everything recorded
     basset::Series m_allTrend;

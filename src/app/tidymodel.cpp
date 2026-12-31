@@ -53,6 +53,7 @@ bool TidyModel::read(const QUrl &url)
 
     FileError error;
     ImportDraft draft = readDraft(file.readAll(), error);
+    m_fromHealth = false;
     return take(name, std::move(draft), error);
 }
 
@@ -68,7 +69,15 @@ bool TidyModel::read(const HealthRecords &records, const QString &problem)
     }
     FileError error;
     ImportDraft draft = readHealth(records, error);
-    return take(name, std::move(draft), error);
+    m_fromHealth = true;
+    if (!take(name, std::move(draft), error))
+        return false;
+    // A mood is what most people want to look into, also as a yes or no.
+    for (const auto &column : m_columns.columns()) {
+        if (m_mainKey.isEmpty() && !m_project()->mainMeasure() && column.shown && column.reading.isAboutMood())
+            setMainKey(column.key);
+    }
+    return true;
 }
 
 bool TidyModel::take(const QString &name, ImportDraft draft, const FileError &error)
@@ -131,6 +140,8 @@ void TidyModel::showDraft()
     for (size_t i = 0; i < m_draft->readings.size(); ++i) {
         ColumnsModel::Column column{toQt(newId()), m_draft->readings[i], m_draft->facts[i], {}, {},
                                     isData(i)};
+        if (fromHealth() && column.shown)
+            column.about = aboutHealth(i);
         // Hidden ones too, as they show up when the user picks another date column.
         const QString wanted = toQt(column.reading.name);
         QString name = wanted;
@@ -250,6 +261,8 @@ QString TidyModel::text() const
     if (!m_draft)
         return tr("This is how the app reads your data. Your records are never changed, only how "
                   "they are read and shown.");
+    if (fromHealth() && !nothingNew())
+        return tr("This is what Apple Health has for you. Leave out what you don't need, or just carry on.");
     if (nothingNew())
         return tr("Everything in %1 is in this project, so there is nothing to add.").arg(m_fileName);
     return tr("The app looked at the %1 records in %2 and made a guess for each column. Correct "
@@ -346,9 +359,9 @@ QVariantList TidyModel::mainChoices() const
 {
     QVariantList choices;
     const auto add = [&](const QString &key, const Reading &reading) {
-        if (reading.canBeCharted())
+        if (reading.canBeMain())
             choices.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
-                                       {QStringLiteral("mood"), reading.kind == Kind::Mood}});
+                                       {QStringLiteral("rank"), reading.mainRank()}});
     };
     if (const Project *project = m_project(); project && m_draft) {
         for (const DataSet &set : project->dataSets)
@@ -372,12 +385,10 @@ QString TidyModel::mainKey() const
                 return wanted;
         }
     }
-    // Mood first, then whatever comes first.
-    for (const QVariant &choice : choices) {
-        if (choice.toMap()[QStringLiteral("mood")].toBool())
-            return choice.toMap()[QStringLiteral("key")].toString();
-    }
-    return choices.isEmpty() ? QString() : choices.first().toMap()[QStringLiteral("key")].toString();
+    const auto rank = [](const QVariant &choice) { return choice.toMap()[QStringLiteral("rank")].toInt(); };
+    const auto first = std::min_element(choices.begin(), choices.end(),
+                                        [&](const QVariant &a, const QVariant &b) { return rank(a) < rank(b); });
+    return first == choices.end() ? QString() : first->toMap()[QStringLiteral("key")].toString();
 }
 
 void TidyModel::setMainKey(const QString &key)
@@ -451,6 +462,34 @@ QVariantMap TidyModel::preview(size_t column) const
     return {{QStringLiteral("name"), toQt(m_draft->columnNames()[column])},
             {QStringLiteral("values"), values},
             {QStringLiteral("blank"), int(m_draft->rowCount()) - m_draft->facts[column].filled}};
+}
+
+QString TidyModel::aboutHealth(size_t column) const
+{
+    const Reading &reading = m_draft->readings[column];
+    const ColumnFacts &facts = m_draft->facts[column];
+    const std::vector<Record> records = m_draft->records(column, reading.kind);
+    if (records.empty())
+        return {};
+    const QLocale locale;
+    const auto date = [&locale](const Record &record) {
+        return locale.toString(toQt(record.when.day), QStringLiteral("MMM d, yyyy"));
+    };
+    const QString first = date(records.front());
+    const QString last = date(records.back());
+    const QString days = first == last ? tr("on %1").arg(first) : tr("from %1 to %2").arg(first, last);
+    const QString count = locale.toString(qulonglong(records.size()));
+    if (reading.isAboutMood())
+        return records.size() == 1 ? tr("1 entry %1.").arg(days) : tr("%1 entries %2.").arg(count, days);
+    const auto range = [&](int decimals) {
+        const QString low = locale.toString(facts.lowest, 'f', decimals);
+        const QString high = locale.toString(facts.highest, 'f', decimals);
+        return low == high ? low : tr("%1 to %2").arg(low, high);
+    };
+    if (!reading.unit.empty())
+        return tr("Total time asleep each day: %1 hours, %2. A night counts for the day you woke up, and naps are included.")
+            .arg(range(1), days);
+    return tr("Total steps each day: %1, %2.").arg(range(0), days);
 }
 
 bool TidyModel::isData(size_t column) const

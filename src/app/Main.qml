@@ -36,6 +36,12 @@ Window {
         value: window.width < 700 ? 3 : 5
     }
 
+    Binding {
+        target: App.yesNo
+        property: "limit"
+        value: window.width < 700 ? 3 : 4
+    }
+
     // The parts of a phone's screen that the status bar and corners cover.
     WindowEdges {
         id: edges
@@ -50,6 +56,8 @@ Window {
             rightMargin: edges.right
         }
         source: App.page === "chart" ? "qml/ChartPage.qml"
+            : App.page === "log" ? "qml/LogPage.qml"
+            : App.page === "entries" ? "qml/EntriesPage.qml"
             : App.page === "choose" ? "qml/ChoosePage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
             : App.page === "import" ? "qml/ImportPage.qml"

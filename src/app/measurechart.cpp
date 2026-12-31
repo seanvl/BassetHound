@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "weather.h"
+#include "yesnotext.h"
 
 #include <QKeyEvent>
 #include <QLocale>
@@ -97,10 +98,20 @@ void MeasureChart::readSource()
 {
     const DataSet *set = m_source ? m_source->mainMeasure() : nullptr;
     m_all = set ? Series::from(daily(set->records, set->reading)) : Series();
+    m_isYesNo = set && set->reading.kind == Kind::YesNo;
+    if (m_isYesNo) {
+        for (auto &value : m_all.values) {
+            if (value)
+                value = *value * 100;
+        }
+        m_answers.yes = YesNoText::yesAnswer(set->reading);
+        m_answers.no = YesNoText::noAnswer(set->reading);
+        m_answers.form = ChartLayer::Form::YesNo;
+    }
     m_allTrend = m_all.movingAverage(TrendReach);
     m_gap = m_all.usualGap();
     m_isMood = !set || set->reading.kind == Kind::Mood;
-    m_unit = set && !m_isMood ? toQt(set->reading.unit) : QString();
+    m_unit = m_isYesNo ? QStringLiteral("%") : set && !m_isMood ? toQt(set->reading.unit) : QString();
     setRange();
 }
 
@@ -139,6 +150,11 @@ void MeasureChart::setRange()
     m_step = roundStep((high - low) / 5);
     m_bottom = std::floor(low / m_step) * m_step;
     m_top = std::ceil(high / m_step) * m_step;
+    if (m_isYesNo) {
+        m_bottom = 0;
+        m_top = 100;
+        m_step = 25;
+    }
 
     emit readingChanged();
     update();
@@ -199,13 +215,15 @@ QDate MeasureChart::dateAt(qsizetype day) const
 
 bool MeasureChart::isSmoothed() const
 {
-    return count() > ShortRange && m_gap <= 2;
+    return (count() > ShortRange || m_isYesNo) && m_gap <= 2;
 }
 
 QString MeasureChart::words(double value, bool exact) const
 {
     if (m_isMood)
         return toQt(moodLevelName(moodLevel(value)));
+    if (m_isYesNo)
+        return exact ? m_answers.figure(value / 100) : tr("%1 on %2% of days").arg(m_answers.yes).arg(std::lround(value));
     const QLocale locale;
     const QString number = exact ? locale.toString(value, 'g', 10)
                                  : locale.toString(value, 'f', decimalsFor(m_step / 5));
@@ -216,7 +234,7 @@ QString MeasureChart::heading() const
 {
     if (m_selected < 0) {
         const auto average = m_series.average();
-        return average ? tr("Average: %1").arg(words(*average, false)) : tr("No records");
+        return average ? m_isYesNo ? words(*average, false) : tr("Average: %1").arg(words(*average, false)) : tr("No records");
     }
     const auto value = valueAt(m_selected);
     return value ? words(*value, true) : tr("Nothing recorded");
@@ -333,7 +351,7 @@ double MeasureChart::dotValue(double value) const
 QColor MeasureChart::dotColor(double value) const
 {
     if (!m_isMood)
-        return m_unpleasant;
+        return m_isYesNo && value >= 50 ? m_pleasant : m_unpleasant;
     const int level = moodLevel(value);
     return level > 0 ? m_pleasant : level < 0 ? m_unpleasant : m_muted;
 }

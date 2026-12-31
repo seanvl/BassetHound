@@ -50,9 +50,18 @@ private slots:
         emit health->finished(records, {});
         QVERIFY(!app.healthLoading());
         QCOMPARE(app.page(), QStringLiteral("tidy"));
+        // In words that say what it is, and happy or not at first.
+        const auto about = [&app](int row) {
+            return app.tidy()->columns()->index(row).data(ColumnsModel::AboutRole).toString();
+        };
+        QCOMPARE(about(0), QStringLiteral("3 entries from Oct 4, 2024 to Oct 6, 2024."));
+        QCOMPARE(about(1), QStringLiteral("Total steps each day: 21000 to 21002, from Oct 4, 2024 to Oct 6, 2024."));
         QVERIFY(app.finishTidy());
         app.finishChoosing();
         QCOMPARE(app.measureName(), QStringLiteral("Daily mood"));
+        QVERIFY(app.mainMeasure()->reading.kind == Kind::YesNo);
+        QVERIFY(app.mainMeasure()->reading.isAboutMood());
+        QCOMPARE(app.mainMeasure()->records[0].text, std::string("0.5"));
         QCOMPARE(app.mainMeasure()->source, std::string("Apple Health"));
 
         // Reading it again adds only what is new.

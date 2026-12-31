@@ -20,6 +20,9 @@ qt_add_qml_module(bassethound
         qml/PreviewColumn.qml
         qml/ColumnCard.qml
         qml/EditDialog.qml
+        qml/EntriesPage.qml
+        qml/EntryDialog.qml
+        qml/EntryInput.qml
         qml/ErrorText.qml
         qml/Field.qml
         qml/ImportPage.qml
@@ -27,7 +30,10 @@ qt_add_qml_module(bassethound
         qml/LayerPopup.qml
         qml/LayerRow.qml
         qml/LayerRows.qml
+        qml/LogCard.qml
+        qml/LogPage.qml
         qml/LongField.qml
+        qml/NewThingCard.qml
         qml/Page.qml
         qml/ProblemDialog.qml
         qml/ProjectRow.qml
@@ -39,6 +45,9 @@ qt_add_qml_module(bassethound
         qml/Title.qml
         qml/TopBar.qml
         qml/Words.qml
+        qml/YesNoPanel.qml
+        qml/YesNoRows.qml
+        qml/YesRuleEditor.qml
     SOURCES
         answertext.cpp answertext.h
         appmodel.cpp appmodel.h
@@ -50,6 +59,7 @@ qt_add_qml_module(bassethound
         importtext.cpp importtext.h
         layerlist.cpp layerlist.h
         layertext.cpp layertext.h
+        logmodel.cpp logmodel.h
         measurechart.cpp measurechart.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
@@ -57,6 +67,9 @@ qt_add_qml_module(bassethound
         tidymodel.cpp tidymodel.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h
+        yesnochart.cpp yesnochart.h
+        yesnomodel.cpp yesnomodel.h
+        yesnotext.cpp yesnotext.h
 )
 
 # The made-up example that opens with one click.

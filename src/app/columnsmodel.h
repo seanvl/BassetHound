@@ -30,6 +30,9 @@ public:
         QString nameError;
         QString scaleError;
         bool shown = true; // false for the column that holds the dates
+        // What the health app gave, in plain words. Such a column needs few choices,
+        // as the app knows what it is. Empty for anything else.
+        QString about = {};
         // What to go back to when it is no longer left out.
         std::optional<basset::Kind> kindBefore = {};
 
@@ -44,7 +47,7 @@ public:
     };
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
-                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole };
+                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole };
 
     using QAbstractListModel::QAbstractListModel;
 

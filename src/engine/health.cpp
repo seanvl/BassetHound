@@ -121,8 +121,11 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
     for (std::size_t i = 0; i < columns.size(); ++i) {
         Reading reading;
         reading.name = Names[columns[i]];
-        if (columns[i] == DayMood || columns[i] == MomentMood)
-            reading.kind = Kind::Mood;
+        if (columns[i] == DayMood || columns[i] == MomentMood) {
+            // Happy or not, until the user wants more detail. The exact moods stay.
+            reading.kind = Kind::YesNo;
+            reading.detail = Kind::Mood;
+        }
         if (columns[i] == Sleep)
             reading.unit = "hours";
         draft.readings[i + 1] = reading;
