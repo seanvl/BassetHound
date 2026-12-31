@@ -147,10 +147,10 @@ Column {
             GroupBar { fromMiddle: panel.answer?.fromMiddle ?? false }
         }
         Words {
-            visible: (panel.answer?.groups ?? []).length > 0 && (panel.answer?.fromMiddle ?? false)
+            visible: (panel.answer?.groups ?? []).length > 0 && text !== ""
             quiet: true
             font.pixelSize: 14
-            text: qsTr("The upright line is Neutral. Bars to the right are better.")
+            text: panel.answer?.groupsNote ?? ""
         }
 
         Words {

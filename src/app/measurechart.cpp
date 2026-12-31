@@ -5,6 +5,7 @@
 #include "measurechart.h"
 
 #include "convert.h"
+#include "groups.h"
 #include "weather.h"
 #include "yesnotext.h"
 
@@ -97,8 +98,23 @@ void MeasureChart::setDays(int days)
 void MeasureChart::readSource()
 {
     const DataSet *set = m_source ? m_source->mainMeasure() : nullptr;
-    m_all = set ? Series::from(daily(set->records, set->reading)) : Series();
-    m_isYesNo = set && set->reading.kind == Kind::YesNo;
+    const Reading reading = m_source ? m_source->measureReading() : Reading();
+    m_all = set ? Series::from(daily(set->records, reading)) : Series();
+    m_isYesNo = set && reading.kind == Kind::YesNo;
+    m_groups.clear();
+    m_ungrouped = 0;
+    if (set && m_source->asGroups()) {
+        m_groups = reading.groups;
+        qsizetype grouped = 0;
+        for (auto &value : m_all.values) {
+            if (!value)
+                continue;
+            value = double(m_groups.size() - 1 - groupOf(m_groups, *value));
+            ++grouped;
+        }
+        if (set->reading.kind == Kind::YesNo)
+            m_ungrouped = int(qsizetype(daily(set->records, set->reading).size()) - grouped);
+    }
     if (m_isYesNo) {
         for (auto &value : m_all.values) {
             if (value)
@@ -110,8 +126,8 @@ void MeasureChart::readSource()
     }
     m_allTrend = m_all.movingAverage(TrendReach);
     m_gap = m_all.usualGap();
-    m_isMood = !set || set->reading.kind == Kind::Mood;
-    m_unit = m_isYesNo ? QStringLiteral("%") : set && !m_isMood ? toQt(set->reading.unit) : QString();
+    m_isMood = !set || (reading.kind == Kind::Mood && m_groups.empty());
+    m_unit = m_isYesNo ? QStringLiteral("%") : set && !m_isMood && m_groups.empty() ? toQt(set->reading.unit) : QString();
     setRange();
 }
 
@@ -154,6 +170,10 @@ void MeasureChart::setRange()
         m_bottom = 0;
         m_top = 100;
         m_step = 25;
+    } else if (!m_groups.empty()) {
+        m_bottom = -0.5;
+        m_top = double(m_groups.size()) - 0.5;
+        m_step = 1;
     }
 
     emit readingChanged();
@@ -222,6 +242,8 @@ QString MeasureChart::words(double value, bool exact) const
 {
     if (m_isMood)
         return toQt(moodLevelName(moodLevel(value)));
+    if (!m_groups.empty())
+        return toQt(m_groups[groupAt(value)].name);
     if (m_isYesNo)
         return exact ? m_answers.figure(value / 100) : tr("%1 on %2% of days").arg(m_answers.yes).arg(std::lround(value));
     const QLocale locale;
@@ -233,6 +255,12 @@ QString MeasureChart::words(double value, bool exact) const
 QString MeasureChart::heading() const
 {
     if (m_selected < 0) {
+        if (!m_groups.empty()) {
+            const auto isBest = [this](const auto &value) { return value && groupAt(*value) == 0; };
+            const auto best = std::count_if(m_series.values.begin(), m_series.values.end(), isBest);
+            const auto all = std::count_if(m_series.values.begin(), m_series.values.end(), [](const auto &value) { return value.has_value(); });
+            return all == 0 ? tr("No records") : tr("%1: %2%").arg(toQt(m_groups.front().name)).arg(std::lround(100.0 * double(best) / double(all)));
+        }
         const auto average = m_series.average();
         return average ? m_isYesNo ? words(*average, false) : tr("Average: %1").arg(words(*average, false)) : tr("No records");
     }
@@ -277,6 +305,9 @@ QString MeasureChart::key() const
             return !days.empty() && !(days.back() < m_series.firstDay);
         }))
         key += u' ' + tr("\u25cb is a day without a record.");
+    if (m_ungrouped > 0)
+        key += u' ' + (m_ungrouped == 1 ? tr("1 day was only logged as good or not, so it is in no group.")
+                                        : tr("%1 days were only logged as good or not, so they are in no group.").arg(m_ungrouped));
     if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
         key += u' ' + tr("Shaded days have no weather yet.");
     return key;
@@ -328,7 +359,7 @@ double MeasureChart::layersHeight() const
 QRectF MeasureChart::plotArea() const
 {
     double left = isNarrow() ? 92 : 136;
-    if (!m_isMood) {
+    if (!m_isMood && m_groups.empty()) {
         const QFontMetricsF metrics(labelFont());
         left = 0;
         for (const double value : {m_bottom, m_top, m_top - m_step})
@@ -347,7 +378,7 @@ QRectF MeasureChart::plotArea() const
             left = std::max(left, std::min(widest, plain.horizontalAdvance(endText(strip.layer, end, strip.top - strip.bottom)) + 12));
     }
     // Numbers sit on the lines at the very top and bottom, so they need room.
-    const double top = m_isMood ? 0 : 10;
+    const double top = m_isMood || !m_groups.empty() ? 0 : 10;
     return QRectF(left, top, std::max(0.0, width() - left - 4),
                   std::max(0.0, height() - DatesHeight - layersHeight() - 1.4 * top));
 }
@@ -382,6 +413,11 @@ double MeasureChart::yOf(double value) const
     return plot.top() + plot.height() * (1 - share);
 }
 
+size_t MeasureChart::groupAt(double value) const
+{
+    return m_groups.size() - 1 - size_t(std::clamp(std::lround(value), 0L, long(m_groups.size()) - 1));
+}
+
 double MeasureChart::dotValue(double value) const
 {
     return m_isMood ? moodLevel(value) : value;
@@ -389,6 +425,10 @@ double MeasureChart::dotValue(double value) const
 
 QColor MeasureChart::dotColor(double value) const
 {
+    if (!m_groups.empty()) {
+        const int side = sideOf(m_groups, groupAt(value));
+        return side > 0 ? m_pleasant : side < 0 ? m_unpleasant : m_muted;
+    }
     if (!m_isMood)
         return m_isYesNo && value >= 50 ? m_pleasant : m_unpleasant;
     const int level = moodLevel(value);
@@ -402,6 +442,8 @@ void MeasureChart::paint(QPainter *painter)
     paintDosesBehind(painter);
     if (m_isMood)
         paintLevels(painter);
+    else if (!m_groups.empty())
+        paintGroups(painter);
     else
         paintNumbers(painter);
     paintDates(painter);
@@ -425,6 +467,21 @@ void MeasureChart::paintLevels(QPainter *painter) const
         const QRectF label(0, y - 20, plot.left() - 10, 40);
         painter->drawText(label, Qt::AlignRight | Qt::AlignVCenter | Qt::TextWordWrap,
                           toQt(moodLevelName(level)));
+    }
+}
+
+void MeasureChart::paintGroups(QPainter *painter) const
+{
+    const QRectF plot = plotArea();
+    const double high = plot.height() / double(m_groups.size());
+    for (size_t group = 0; group < m_groups.size(); ++group) {
+        const QRectF label(0, plot.top() + double(group) * high, plot.left() - 10, high);
+        painter->setPen(QPen(m_gridLine, 1));
+        painter->drawLine(QPointF(plot.left(), label.center().y()), QPointF(plot.right(), label.center().y()));
+        painter->setPen(m_ink);
+        painter->setFont(labelFont(true));
+        painter->drawText(label, Qt::AlignRight | Qt::AlignVCenter | Qt::TextWordWrap,
+                          toQt(m_groups[group].name));
     }
 }
 

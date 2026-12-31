@@ -47,6 +47,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     , m_layerList([this] { return std::as_const(*this).current(); })
     , m_log([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
     , m_yesNo([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
+    , m_groups([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
 {
     theApp = this;
     int unreadable = 0;
@@ -63,6 +64,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
+    connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
     connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
     connect(&m_tidy, &TidyModel::rejected, this, [this](const QVariantMap &problem) {
         m_problem = problem;
@@ -157,10 +159,16 @@ QString AppModel::measureName() const
     return set ? toQt(set->reading.name) : QString();
 }
 
+Reading AppModel::measureReading() const
+{
+    const DataSet *set = mainMeasure();
+    return !set ? Reading() : asGroups() ? set->reading.asMood() : set->reading;
+}
+
 Series AppModel::measureSeries(int days) const
 {
     const DataSet *set = mainMeasure();
-    const Series all = set ? Series::from(daily(set->records, set->reading)) : Series();
+    const Series all = set ? Series::from(daily(set->records, measureReading())) : Series();
     return days > 0 ? all.last(size_t(days)) : all;
 }
 
@@ -225,11 +233,30 @@ bool AppModel::asYesNo() const
 
 void AppModel::setAsYesNo(bool yesNo)
 {
-    if (!current() || asYesNo() == yesNo)
+    if (asYesNo() != yesNo)
+        setView(yesNo ? View::YesNo : View::OverTime);
+}
+
+bool AppModel::asGroups() const
+{
+    const Project *project = current();
+    return project && project->shownView() == View::Groups;
+}
+
+void AppModel::setAsGroups(bool groups)
+{
+    if (asGroups() != groups)
+        setView(groups ? View::Groups : View::OverTime);
+}
+
+void AppModel::setView(View view)
+{
+    if (!current())
         return;
     Project project = *current();
-    project.asYesNo = yesNo;
-    keep(project);
+    project.view = view;
+    if (project.shownView() == view)
+        keep(project);
 }
 
 bool AppModel::weatherAllowed() const
@@ -384,7 +411,7 @@ QVariantMap AppModel::layerAnswer(const QString &key, int days) const
         return {};
     if (layer->form == ChartLayer::Form::Doses)
         return MedicationText::of(*project, *set, *layer, series);
-    return AnswerText::of(*project, *set, *layer, series);
+    return AnswerText::of(*project, *set, *layer, series, asGroups());
 }
 
 void AppModel::changeMedication(const QString &key, const std::function<void(MedicationChoices &)> &change)
@@ -560,7 +587,7 @@ void AppModel::openSample()
         project.savedLayers = old->savedLayers;
         project.mayAskNasa = old->mayAskNasa;
         project.showDots = old->showDots;
-        project.asYesNo = old->asYesNo;
+        project.view = old->view;
         project.yesRules = old->yesRules;
         project.otherRules = old->otherRules;
         project.weather = old->weather;

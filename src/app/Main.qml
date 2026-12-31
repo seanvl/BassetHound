@@ -12,6 +12,8 @@ Window {
     property string theme: ""
     // Opens the list of what can go on the chart, for pictures of the app.
     property bool showList: false
+    // The same for the groups of moods.
+    property bool showGroups: false
 
     width: 900
     height: 700
@@ -67,6 +69,8 @@ Window {
             item.bottomEdge = Qt.binding(() => edges.bottom)
             if (window.showList && App.page === "chart")
                 item.openList()
+            if (window.showGroups && App.page === "chart")
+                item.openGroups()
         }
     }
 

@@ -60,6 +60,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption yesNo(QStringLiteral("yes-no"),
         QStringLiteral("Show everything as yes or no: alike, dates, or main or the name of a layer to "
                        "change what counts as yes for it."), QStringLiteral("way"));
+    const QCommandLineOption groups(QStringLiteral("groups"),
+        QStringLiteral("Show moods in the user's own groups: chart, or edit for changing them."), QStringLiteral("way"));
     const QCommandLineOption newProject(QStringLiteral("new"),
         QStringLiteral("Start an empty project."));
     const QCommandLineOption logs(QStringLiteral("log"),
@@ -70,7 +72,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, goal, doses, then, until, dots, showList, edit, yesNo, newProject, logs, entries});
+                       import, accept, goal, doses, then, until, dots, showList, edit, yesNo, groups, newProject, logs,
+                       entries});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -146,9 +149,17 @@ int main(int argc, char *argv[])
             model.yesNo()->setEditing(way);
     }
 
+    if (parser.isSet(groups)) {
+        model.showChart();
+        model.groups()->start();
+        if (parser.value(groups) == QStringLiteral("chart"))
+            model.groups()->save();
+    }
+
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)},
-                                 {QStringLiteral("showList"), parser.isSet(showList)}});
+                                 {QStringLiteral("showList"), parser.isSet(showList)},
+                                 {QStringLiteral("showGroups"), parser.value(groups) == QStringLiteral("edit")}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/BassetHound/Main.qml")));
     if (engine.rootObjects().isEmpty())
         return 1;

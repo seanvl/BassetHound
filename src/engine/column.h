@@ -54,6 +54,15 @@ struct MedicationChoices
     Json others = {}; // what a newer app saved about it
 };
 
+// Moods that the user puts together under a name of their own. It starts at one of the
+// levels, from -3 to 3, and goes up to where the next group starts.
+struct MoodGroup
+{
+    std::string name;
+    int from = -3;
+    Json others = {}; // what a newer app saved about it
+};
+
 // The choices that say how a data set is read and shown. They can change at any
 // time, because the records keep the values as they were written.
 struct Reading
@@ -71,6 +80,8 @@ struct Reading
     std::optional<Kind> detail = {};
     YesRule yes = {};
     MedicationChoices medication = {};
+    // The user's own groups of moods, from the best to the worst. Empty until they make any.
+    std::vector<MoodGroup> groups = {};
 
     bool canBeCharted() const { return kind == Kind::Mood || kind == Kind::Number; }
     // Whether the chart can open on it. The one with the lowest rank comes first when
@@ -79,6 +90,9 @@ struct Reading
     int mainRank() const { return kind == Kind::Mood ? 0 : kind == Kind::Number ? 1 : 2; }
     // Whether it is about mood, also while that is only a yes or no.
     bool isAboutMood() const { return kind == Kind::Mood || (kind == Kind::YesNo && detail == Kind::Mood); }
+
+    // The same as moods, also when it is shown as a yes or no.
+    Reading asMood() const;
 
     std::optional<double> number(std::string_view text) const;
     // Mood from -1 to 1, from a level name or a number on the scale.

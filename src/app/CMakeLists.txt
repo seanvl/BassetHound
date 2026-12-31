@@ -27,6 +27,8 @@ qt_add_qml_module(bassethound
         qml/ErrorText.qml
         qml/Field.qml
         qml/GroupBar.qml
+        qml/GroupCut.qml
+        qml/GroupsDialog.qml
         qml/ImportPage.qml
         qml/LayerDialog.qml
         qml/LayerPopup.qml
@@ -57,6 +59,7 @@ qt_add_qml_module(bassethound
         chartlayer.cpp chartlayer.h
         columnsmodel.cpp columnsmodel.h
         convert.h
+        groupsmodel.cpp groupsmodel.h
         healthreader.h
         importfile.cpp importfile.h
         importtext.cpp importtext.h
