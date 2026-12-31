@@ -6,6 +6,7 @@
 
 #include <sqlite3.h>
 
+#include <fstream>
 #include <set>
 #include <system_error>
 
@@ -210,6 +211,13 @@ std::unique_ptr<Store> Store::open(const std::filesystem::path &file, Problem &p
             return nullptr;
         }
     }
+
+    // Only the user's own account may read it, whatever the system does by default. SQLite
+    // gives its temporary files the same permission.
+    std::error_code error;
+    std::filesystem::permissions(file, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, error);
+    if (error)
+        return nullptr;
 
     // Wait until each change is really on the disk, and write over what is deleted.
     if (!store->run("PRAGMA synchronous=FULL; PRAGMA fullfsync=ON; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON"))
@@ -520,6 +528,9 @@ bool Store::copyTo(const std::filesystem::path &file)
     unfinished += ".unfinished";
     std::error_code ignored;
     std::filesystem::remove(unfinished, ignored);
+    // Made empty first, so that nobody else can read it while it is being filled.
+    std::ofstream{unfinished};
+    std::filesystem::permissions(unfinished, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, ignored);
     sqlite3 *copy = nullptr;
     int result = sqlite3_open(unfinished.u8string().c_str(), &copy);
     if (result == SQLITE_OK) {

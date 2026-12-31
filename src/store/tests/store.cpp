@@ -148,6 +148,16 @@ static void projectsShareData()
     CHECK(!store->eraseProject("a"));
 }
 
+static void onlyTheOwnerCanRead()
+{
+    const fs::path file = folder / "private.db";
+    const fs::path copy = folder / "private-copy.db";
+    const auto store = opened(file);
+    CHECK(store->copyTo(copy));
+    for (const fs::path &one : {file, copy})
+        CHECK(fs::status(one).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+}
+
 static void correctionsKeepWhatWasThere()
 {
     auto store = opened(folder / "earlier.db");
@@ -369,6 +379,7 @@ int main()
     fs::create_directories(folder);
     keepsEverything();
     projectsShareData();
+    onlyTheOwnerCanRead();
     correctionsKeepWhatWasThere();
     erasingIsForGood();
     leavesFilesWithProblemsAlone();
