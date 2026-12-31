@@ -17,6 +17,11 @@ Page {
         list.open()
     }
 
+    function openGroups() {
+        App.groups.start()
+        groupsDialog.open()
+    }
+
     PushButton {
         look: "link"
         text: "\u2039 " + App.projectName
@@ -85,16 +90,33 @@ Page {
             width: split.chartWidth
             spacing: 14
 
-            Row {
+            Flow {
+                width: parent.width
                 spacing: 6
-                Repeater {
-                    model: [[false, qsTr("Over time")], [true, qsTr("Yes or no")]]
-                    PushButton {
-                        required property var modelData
-                        text: modelData[1]
-                        chosen: App.asYesNo === modelData[0]
-                        onClicked: App.asYesNo = modelData[0]
-                    }
+                PushButton {
+                    text: qsTr("Over time")
+                    leftPadding: page.width < 520 ? 14 : 18
+                    chosen: !App.asYesNo && !App.asGroups
+                    onClicked: App.asGroups ? App.asGroups = false : App.asYesNo = false
+                }
+                PushButton {
+                    text: qsTr("Yes or no")
+                    leftPadding: page.width < 520 ? 14 : 18
+                    chosen: App.asYesNo
+                    onClicked: App.asYesNo = true
+                }
+                // The first time, there is something to set up.
+                PushButton {
+                    visible: App.groups.fits
+                    text: qsTr("My groups")
+                    leftPadding: page.width < 520 ? 14 : 18
+                    chosen: App.asGroups
+                    onClicked: App.groups.made ? App.asGroups = true : page.openGroups()
+                }
+                PushButton {
+                    visible: App.asGroups
+                    text: qsTr("Edit groups")
+                    onClicked: page.openGroups()
                 }
                 // On a phone the name of the measure needs the space at the top.
                 PushButton {
@@ -205,6 +227,8 @@ Page {
         property: "days"
         value: ranges.days
     }
+
+    GroupsDialog { id: groupsDialog }
 
     LayerDialog {
         id: layers

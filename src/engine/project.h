@@ -11,6 +11,10 @@
 
 namespace basset {
 
+// The ways to show the chart: as it was measured, as yes or no, or in the user's own groups
+// of moods.
+enum class View { OverTime, YesNo, Groups };
+
 struct DataSet
 {
     std::string id;
@@ -52,13 +56,14 @@ struct Project
     std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
     Json others = {}; // what else a newer app saved
     bool showDots = false; // a dot for each day of the main measure, behind its line
-    // Whether the chart shows everything as yes or no. If the user has not chosen, that
-    // depends on the main measure.
-    std::optional<bool> asYesNo = {};
+    // How the chart is shown. If the user has not chosen, that depends on the main measure.
+    std::optional<View> view = {};
     std::map<Layer, YesRule> yesRules = {}; // for what the app looks up, in NASA's units
     std::vector<std::pair<std::string, Json>> otherRules = {}; // for the layers of a newer app
 
-    bool opensAsYesNo() const;
+    // The view that fits the main measure now, whatever was chosen for an earlier one.
+    View shownView() const;
+    bool opensAsYesNo() const { return shownView() == View::YesNo; }
 
     // Whether it is among the layers, also when canShow() says no for now.
     bool shows(const ChartItem &item) const;

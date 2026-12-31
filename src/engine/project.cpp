@@ -4,6 +4,7 @@
 
 #include "project.h"
 
+#include "groups.h"
 #include "json.h"
 #include "text.h"
 
@@ -19,8 +20,7 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", "category", "note",
                                                     "leave-out"};
 constexpr std::array<std::string_view, 3> EntryWords{"", "levels", "scale"};
-constexpr std::string_view TimeView = "time";
-constexpr std::string_view YesNoView = "yes-no";
+constexpr std::array<std::string_view, 3> ViewWords{"time", "yes-no", "groups"};
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
                                                        "lowest"};
 
@@ -35,7 +35,8 @@ const std::vector<std::string_view> ProjectNames{"format", "id", "name", "descri
                                                  "yesRules"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
-                                                 "replaced", "aboutDay", "entry", "detail", "yes"};
+                                                 "replaced", "aboutDay", "entry", "detail", "yes", "groups"};
+const std::vector<std::string_view> GroupNames{"name", "from"};
 const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
 const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
@@ -95,6 +96,32 @@ YesRule ruleFrom(const Json &json)
     return rule;
 }
 
+Json toJson(const std::vector<MoodGroup> &groups)
+{
+    Json list = Json::list();
+    for (const MoodGroup &group : groups) {
+        Json json = Json::object();
+        json.set("name", group.name);
+        json.set("from", group.from);
+        json.addMissing(group.others);
+        list.add(std::move(json));
+    }
+    return list;
+}
+
+// None if they don't make sense together.
+std::vector<MoodGroup> groupsFrom(const Json &json)
+{
+    std::vector<MoodGroup> groups;
+    for (const Json &item : json.items()) {
+        const double from = item["from"].toNumber();
+        if (item["from"].type() != Json::Number || from < -3 || from > 3 || from != static_cast<int>(from))
+            return {};
+        groups.push_back({item["name"].toText(), static_cast<int>(from), item.except(GroupNames)});
+    }
+    return areWhole(groups) ? groups : std::vector<MoodGroup>();
+}
+
 // Keeps a word that only a newer app knows. It is written back unless this app has a
 // word of its own to put there.
 void keepUnknown(Json &others, const Json &json, const char *name)
@@ -123,6 +150,8 @@ Json toJson(const DataSet &set)
         json.set("detail", std::string(KindWords[static_cast<std::size_t>(*set.reading.detail)]));
     if (!set.reading.yes.isEmpty())
         json.set("yes", toJson(set.reading.yes));
+    if (!set.reading.groups.empty())
+        json.set("groups", toJson(set.reading.groups));
     json.set("source", set.source);
     if (!set.column.empty())
         json.set("column", set.column);
@@ -191,6 +220,9 @@ std::optional<DataSet> dataSetFrom(const Json &json)
         set.reading.yes = ruleFrom(json["yes"]);
     else
         keepUnknown(set.others, json, "yes");
+    set.reading.groups = groupsFrom(json["groups"]);
+    if (set.reading.groups.empty())
+        keepUnknown(set.others, json, "groups");
     return set;
 }
 
@@ -347,10 +379,13 @@ const DataSet *Project::mainMeasure() const
     return first;
 }
 
-bool Project::opensAsYesNo() const
+View Project::shownView() const
 {
     const DataSet *set = mainMeasure();
-    return set && asYesNo.value_or(set->reading.kind == Kind::YesNo);
+    if (!set)
+        return View::OverTime;
+    const bool fits = view && (*view != View::Groups || (set->reading.isAboutMood() && !set->reading.groups.empty()));
+    return fits ? *view : set->reading.kind == Kind::YesNo ? View::YesNo : View::OverTime;
 }
 
 std::string Project::write() const
@@ -404,8 +439,8 @@ std::string Project::write() const
     json.set("weather", std::move(places));
     if (showDots)
         json.set("showDots", true);
-    if (asYesNo)
-        json.set("view", std::string(*asYesNo ? YesNoView : TimeView));
+    if (view)
+        json.set("view", std::string(ViewWords[static_cast<std::size_t>(*view)]));
     Json rules = Json::object();
     for (const auto &[layer, rule] : yesRules) {
         if (!rule.isEmpty())
@@ -467,9 +502,8 @@ std::optional<Project> Project::read(std::string_view text)
         project.weather.push_back(std::move(*weather));
     }
     project.others = json->except(ProjectNames);
-    const Json &view = (*json)["view"];
-    if (view.toText() == YesNoView || view.toText() == TimeView)
-        project.asYesNo = view.toText() == YesNoView;
+    if (const int view = indexOf(ViewWords, (*json)["view"].toText()); view >= 0)
+        project.view = static_cast<View>(view);
     else
         keepUnknown(project.others, *json, "view");
     const Json &rules = (*json)["yesRules"];
