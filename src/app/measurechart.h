@@ -5,6 +5,7 @@
 #pragma once
 
 #include "appmodel.h"
+#include "chartlayer.h"
 #include "series.h"
 
 #include <QColor>
@@ -67,16 +68,17 @@ protected:
 private:
     struct Strip
     {
-        basset::Layer layer;
+        ChartLayer layer;
         std::vector<std::optional<double>> values; // one for each day on the chart
         std::vector<std::optional<double>> line; // the same, or their 7-day average
+        bool smoothed = false; // whether it is the average
         double bottom = 0; // the ends of its scale
         double top = 1;
         qsizetype waitingFrom = -1; // the days from here on are not in yet
     };
 
     void readSource();
-    Strip stripFor(basset::Layer layer) const;
+    Strip stripFor(ChartLayer layer) const;
     void setRange();
 
     qsizetype count() const { return qsizetype(m_series.values.size()); }
@@ -100,6 +102,10 @@ private:
     void paintDates(QPainter *painter) const;
     void paintDays(QPainter *painter) const;
     void paintStrip(QPainter *painter, size_t strip) const;
+    void paintStripName(QPainter *painter, const Strip &strip, const QRectF &area) const;
+    void paintLine(QPainter *painter, const Strip &strip, const QRectF &area) const;
+    void paintYesNo(QPainter *painter, const Strip &strip, const QRectF &area) const;
+    void paintWords(QPainter *painter, const Strip &strip, const QRectF &area) const;
     void paintSelection(QPainter *painter) const;
 
     AppModel *m_source = nullptr;

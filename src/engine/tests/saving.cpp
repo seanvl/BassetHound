@@ -84,6 +84,32 @@ static void newerWeather()
     CHECK(!Project::read(file("[]", R"({"days":[]})")));
 }
 
+// The project's own data as layers.
+static void dataLayers()
+{
+    Project project{"p", "Mine", "", "", readFile("Date,Mood,Sleep,Note\n2026-01-01,5,7,\"a, b\"\n").dataSets(), {}, {}, false, {}};
+    const std::vector<std::string> ids{"mood", "sleep", "note"};
+    for (std::size_t i = 0; i < ids.size(); ++i)
+        project.dataSets[i].id = ids[i];
+    project.dataSets[2].reading.kind = Kind::Note;
+    project.mainSet = "mood";
+    project.layers = {std::string("sleep"), Layer::Rain, std::string("mood"), std::string("note"), std::string("gone")};
+    // Only what can be drawn now is shown, but the choice is kept.
+    CHECK(project.shownLayers() == std::vector<ChartItem>({std::string("sleep"), Layer::Rain}));
+    auto loaded = Project::read(project.write());
+    CHECK(loaded && loaded->layers == project.layers);
+    SAME((*Json::read(project.write()))["layers"].write(), R"(["data:sleep","rain","data:mood","data:note","data:gone"])");
+    loaded->mainSet = "sleep";
+    CHECK(loaded->shownLayers() == std::vector<ChartItem>({Layer::Rain, std::string("mood")}));
+    // The order is the user's, also when it changes.
+    loaded->layers = {Layer::Rain, std::string("mood"), std::string("sleep")};
+    CHECK(Project::read(loaded->write())->layers == loaded->layers);
+    // Taking one off works, and what a newer app saved keeps its place.
+    auto newer = Project::read(R"({"format":1,"id":"p","dataSets":[],"layers":["data:a","moonlight","data:b","data:"]})");
+    newer->layers = {std::string("b")};
+    SAME((*Json::read(newer->write()))["layers"].write(), R"(["moonlight","data:b","data:"])");
+}
+
 // Saving never drops what a newer app added to the file.
 static void newerProjects()
 {
@@ -198,6 +224,7 @@ static void library()
 int main()
 {
     projects();
+    dataLayers();
     newerWeather();
     newerProjects();
     library();

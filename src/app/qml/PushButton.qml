@@ -15,6 +15,7 @@ Button {
     property bool chosen: false
     property bool underlined: true // for the "link" look
     property string hint: "" // a quieter second line
+    property string badge: "" // a small label after the text
 
     property color ink: look === "main" ? Theme.upText
         : chosen ? Theme.back : look === "link" ? Theme.muted : Theme.ink
@@ -29,10 +30,10 @@ Button {
     opacity: enabled ? 1 : 0.45
 
     contentItem: Item {
-        implicitWidth: Math.max(label.implicitWidth, second.implicitWidth)
+        implicitWidth: Math.max(label.implicitWidth, second.implicitWidth) + (mark.visible ? mark.width + 8 : 0)
         Text {
             id: label
-            width: parent.width
+            width: parent.width - (mark.visible ? mark.width + 8 : 0)
             y: (parent.height - height - (second.visible ? second.height : 0)) / 2
             text: button.text
             color: button.ink
@@ -41,6 +42,12 @@ Button {
             font.underline: button.look === "link" && button.underlined
             horizontalAlignment: button.look === "link" || button.hint !== "" ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight
+        }
+        Badge {
+            id: mark
+            visible: button.badge !== ""
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            text: button.badge
         }
         Text {
             id: second

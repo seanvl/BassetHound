@@ -5,9 +5,11 @@ set(app ${PROJECT_SOURCE_DIR}/src/app)
 add_library(app_models STATIC
     ${app}/answertext.cpp ${app}/answertext.h
     ${app}/appmodel.cpp ${app}/appmodel.h
+    ${app}/chartlayer.cpp ${app}/chartlayer.h
     ${app}/columnsmodel.cpp ${app}/columnsmodel.h
     ${app}/importfile.cpp ${app}/importfile.h
     ${app}/importtext.cpp ${app}/importtext.h
+    ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
@@ -65,6 +67,14 @@ add_screen_test(numbers --import ${samples}/house-log.csv --accept)
 add_screen_test(same_again --import ${samples}/house-log.csv --accept --then ${samples}/house-log.csv)
 add_screen_test(later --import ${samples}/house-log.csv --accept --then ${samples}/house-log-later.csv)
 add_screen_test(later_phone --import ${samples}/house-log.csv --accept --then ${samples}/house-log-later.csv --size 390x844)
+# After an import: what to show, the chart with it, and the list on the chart.
+set(second --import ${samples}/mood-and-sleep.csv --accept --then)
+add_screen_test(choose ${second} ${samples}/house-log.csv --until choose --size 1200x900)
+add_screen_test(choose_many_phone ${second} ${samples}/home-sensors.csv --until choose --size 390x844)
+add_screen_test(chosen ${second} ${samples}/house-log.csv --until chart --size 1200x900)
+add_screen_test(chosen_phone ${second} ${samples}/house-log.csv --until chart --size 390x844)
+add_screen_test(your_data ${second} ${samples}/house-log.csv --until chart --list --size 1200x900)
+add_screen_test(your_data_phone ${second} ${samples}/home-sensors.csv --until chart --list --size 390x844)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 

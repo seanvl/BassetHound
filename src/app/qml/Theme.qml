@@ -16,6 +16,7 @@ QtObject {
     readonly property color up: dark ? "#e76624" : "#f47230"
     readonly property color down: dark ? "#338ced" : "#257de0"
     readonly property color layer: dark ? "#00a888" : "#00a083"
+    readonly property color off: dark ? "#5b5468" : "#c9c4d1" // a switch that is off
     readonly property color upText: "#1d1005"
     readonly property color error: dark ? "#ff9d94" : "#b3261e"
     readonly property color focus: dark ? "#9887ef" : "#6a4ce2"

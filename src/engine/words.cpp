@@ -27,6 +27,21 @@ LayerWords wordsFor(Layer layer)
             "Daylight follows the seasons, so something else that changes with them could be behind it."};
 }
 
+LayerWords wordsFor(const Reading &reading, const std::string &category)
+{
+    const std::string &name = reading.name;
+    switch (reading.kind) {
+    case Kind::Mood:
+        return {name, "Days with a better mood", "Days with a worse mood", {}};
+    case Kind::YesNo:
+        return {name, "Days when " + name + " was yes", "Days when " + name + " was no", {}};
+    case Kind::Category:
+        return {name, "Days when " + name + " was " + category, {}, {}};
+    default:
+        return {name, "Days with higher " + name, "Days with lower " + name, {}};
+    }
+}
+
 AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWords &layer)
 {
     const bool isMood = measure.kind == Kind::Mood;

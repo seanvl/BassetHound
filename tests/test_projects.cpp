@@ -36,6 +36,8 @@ private slots:
             QCOMPARE(app.page(), QStringLiteral("tidy"));
             QVERIFY(!app.hasData()); // nothing is saved before the user says so
             QVERIFY(app.finishTidy());
+            QCOMPARE(app.page(), QStringLiteral("choose")); // the file is saved by now
+            app.finishChoosing();
             QCOMPARE(app.page(), QStringLiteral("chart"));
             QCOMPARE(app.measureName(), QStringLiteral("Mood"));
         }
@@ -93,7 +95,7 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray saved = file.readAll();
         for (const char *kept : {R"("name":"Feeling")", R"("name":"Sleep")", R"("recipe":"How I felt")",
-                                 R"("layers":["moonlight","daylight"])", R"("description":"Mine")", R"("goal":"Rest")"})
+                                 R"("layers":["daylight","moonlight"])", R"("description":"Mine")", R"("goal":"Rest")"})
             QVERIFY2(saved.contains(kept), kept);
         file.close();
 

@@ -11,7 +11,7 @@ Page {
     TopBar { stage: 1 }
     Title {
         text: App.tidy.nothingNew ? qsTr("You already have this data")
-            : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Your data")
+            : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Edit data")
         topPadding: 12
     }
     Words {

@@ -5,22 +5,20 @@
 import QtQuick
 import BassetHound
 
-// Asks what to lay under the measure. The first time it also asks for the city,
-// and whether the app may look up weather.
+// Daylight and weather need a city, and weather needs the user's agreement to look it
+// up. This asks for whatever is missing.
 Sheet {
     id: dialog
 
-    property string step: "layer" // "layer", "city" or "weather"
-    property var wanted: null // the one that was picked, or null when only the city changes
+    property string step: "city" // or "weather"
+    property var wanted: null // what the user wants on the chart, or null when only the city changes
     property var found: []
-    signal added(string key)
+    signal ready(string key) // nothing is missing any more
 
-    readonly property var free: App.layers.filter(layer => !layer.shown)
-
-    function askLayer() {
-        wanted = null
-        step = "layer"
-        open()
+    // `row` needs key, lookedUp and weather. Other data needs nothing.
+    function ask(row) {
+        wanted = row
+        carryOn()
     }
     function askCity() {
         wanted = null
@@ -33,20 +31,19 @@ Sheet {
         step = "city"
         city.input.forceActiveFocus()
     }
-    // Asks for whatever is still missing, and then adds the layer.
+    // Asks for the next thing that is missing, if there is one.
     function carryOn() {
-        if (wanted !== null && App.cityName === "")
-            return showCity()
-        if (wanted !== null && wanted.weather && !App.weatherAllowed) {
+        if (wanted !== null && wanted.lookedUp && App.cityName === "") {
+            showCity()
+            open()
+        } else if (wanted !== null && wanted.weather && !App.weatherAllowed) {
             step = "weather"
-            return
+            open()
+        } else {
+            close()
+            if (wanted !== null)
+                ready(wanted.key)
         }
-        if (wanted !== null) {
-            const key = wanted.key
-            App.addLayer(key)
-            added(key)
-        }
-        close()
     }
     function choose(index) {
         App.chooseCity(index)
@@ -59,30 +56,8 @@ Sheet {
     }
 
     Words {
-        text: dialog.step === "layer" ? qsTr("What would you like to add?")
-            : dialog.step === "city" ? qsTr("Which city are you in?") : qsTr("Look up the weather?")
+        text: dialog.step === "city" ? qsTr("Which city are you in?") : qsTr("Look up the weather?")
         font { pixelSize: 24; weight: Font.ExtraBold }
-    }
-
-    Words {
-        visible: dialog.step === "layer"
-        quiet: true
-        text: dialog.free.length > 0 ? qsTr("It goes under %1, on the same dates.").arg(App.measureName)
-                                     : qsTr("Everything is on the chart already.")
-    }
-    Repeater {
-        model: dialog.step === "layer" ? dialog.free : []
-        PushButton {
-            required property var modelData
-            width: parent.width
-            text: modelData.name
-            hint: modelData.hint
-            Accessible.name: modelData.name + ". " + modelData.hint
-            onClicked: {
-                dialog.wanted = modelData
-                dialog.carryOn()
-            }
-        }
     }
 
     Words {

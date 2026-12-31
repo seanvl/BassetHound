@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 using namespace basset;
 
@@ -37,6 +38,15 @@ std::vector<QString> AnswerText::groupNames(Layer layer)
     return {tr("Shortest days"), middle, tr("Longest days")};
 }
 
+std::vector<QString> AnswerText::groupNames(const Reading &reading)
+{
+    if (reading.kind == Kind::YesNo)
+        return {tr("No"), tr("Yes")};
+    if (reading.kind == Kind::Mood)
+        return {tr("Worst mood"), tr("In between"), tr("Best mood")};
+    return {tr("Lowest"), tr("In between"), tr("Highest")};
+}
+
 QString AnswerText::groupsTitle(Layer layer)
 {
     switch (layer) {
@@ -56,19 +66,40 @@ QString AnswerText::groupsTitle(Layer layer)
     return tr("%1 by length of day");
 }
 
-QVariantMap AnswerText::of(const Project &project, const DataSet &set, Layer layer, const Series &series,
-                           const DailyValues &other)
+// The category with the highest average, if it was there on enough days to count.
+static size_t mostIn(const std::vector<Group> &groups)
 {
+    constexpr int EnoughDays = 5;
+    size_t most = 0;
+    for (size_t i = 0; i < groups.size(); ++i) {
+        const bool counts = groups[i].days >= EnoughDays;
+        const bool mostCounts = groups[most].days >= EnoughDays;
+        if (groups[i].days > 0 && (counts != mostCounts ? counts : groups[most].days == 0 || groups[i].average > groups[most].average))
+            most = i;
+    }
+    return most;
+}
+
+QVariantMap AnswerText::of(const Project &project, const DataSet &set, const ChartLayer &shown, const Series &series)
+{
+    const auto *lookedUp = std::get_if<Layer>(&shown.item);
+    const DataSet *data = lookedUp ? nullptr : project.find(std::get<std::string>(shown.item));
+    const bool inWordsOnly = shown.form == ChartLayer::Form::Words;
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const Matched matched = match(daily(set.records, set.reading), other, from, to);
-    const Answer result = answer(matched.pairs, pearson(matched.pairs));
-    const AnswerWords words = inWords(result, set.reading, wordsFor(layer));
+    const Matched matched = match(daily(set.records, set.reading), shown.values, from, to);
+    const auto categories = inWordsOnly ? byCategory(matched.pairs, size_t(shown.words.size())) : std::vector<Group>();
+    const auto present = int(std::count_if(categories.begin(), categories.end(), [](const Group &group) { return group.days > 0; }));
+    const Answer result = inWordsOnly ? answer(matched.pairs, correlationRatio(matched.pairs, categories), present)
+                                      : answer(matched.pairs, pearson(matched.pairs));
+    const LayerWords layerWords = lookedUp ? wordsFor(*lookedUp)
+        : wordsFor(data->reading, inWordsOnly && present ? shown.words[qsizetype(mostIn(categories))].toStdString() : std::string());
+    const AnswerWords words = inWords(result, set.reading, layerWords);
 
     const bool isMood = set.reading.kind == Kind::Mood;
     const QLocale locale;
     const QString name = toQt(set.reading.name);
-    const QString city = toQt(project.city->name);
+    const QString city = project.city ? toQt(project.city->name) : QString();
 
     const auto inDays = [](int count) {
         return count == 1 ? tr("1 day") : tr("%1 days").arg(count);
@@ -79,9 +110,31 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, Layer lay
     // area and are seldom exactly zero.
     QVariantList groups;
     if (result.moreNeeded == 0 && result.correlation) {
-        const bool inHalves = layer == Layer::Rain || layer == Layer::Snow;
-        const auto split = inHalves ? halves(matched.pairs, LayerText::shownAs(layer).factor) : thirds(matched.pairs);
-        const auto names = groupNames(layer);
+        std::vector<Group> split;
+        std::vector<QString> names;
+        if (inWordsOnly) {
+            // Those with the most days, and the highest average of them at the top.
+            constexpr size_t MostShown = 8;
+            std::vector<size_t> order(categories.size());
+            std::iota(order.begin(), order.end(), size_t(0));
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return categories[a].days > categories[b].days; });
+            order.resize(std::min(order.size(), MostShown));
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return categories[a].average < categories[b].average; });
+            for (const size_t place : order) {
+                split.push_back(categories[place]);
+                names.push_back(shown.words[qsizetype(place)]);
+            }
+        } else if (shown.form == ChartLayer::Form::YesNo) {
+            split = halves(matched.pairs, 0.5);
+            names = groupNames(data->reading);
+        } else if (lookedUp) {
+            const bool inHalves = *lookedUp == Layer::Rain || *lookedUp == Layer::Snow;
+            split = inHalves ? halves(matched.pairs, LayerText::shownAs(*lookedUp).factor) : thirds(matched.pairs);
+            names = groupNames(*lookedUp);
+        } else {
+            split = thirds(matched.pairs);
+            names = groupNames(data->reading);
+        }
         double largest = isMood ? 1 : 0;
         for (const Group &group : split)
             largest = std::max(largest, std::abs(group.average));
@@ -106,7 +159,11 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, Layer lay
         return locale.toString(toQt(day), QStringLiteral("MMM d, yyyy"));
     };
     QStringList how;
-    if (result.correlation)
+    if (result.correlation && inWordsOnly)
+        how.append(tr("How much %1 differed from one %2 to another (correlation ratio): %3, where 0 is not at "
+                      "all and 1 means that nothing else changed it.")
+                       .arg(name, shown.name, locale.toString(*result.correlation, 'f', 2)));
+    else if (result.correlation)
         how.append(tr("Correlation (Pearson, day by day): %1, where 0 is no link and 1 or \u22121 is a "
                       "perfect one.").arg(locale.toString(*result.correlation, 'f', 2).replace(u'-', QChar(0x2212))));
     how.append(tr("Based on %1 from %2 to %3.").arg(inDays(result.days), date(from), date(to)));
@@ -117,17 +174,24 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, Layer lay
                       "ones you recorded.").arg(inDays(skipped)));
     }
     if (const int waiting = int(recorded) - result.days) {
-        how.append(tr("Also left out: %1 with a record but no weather.").arg(inDays(waiting)) + u' '
-                   + LayerText::delay(layer));
+        how.append(lookedUp ? tr("Also left out: %1 with a record but no weather.").arg(inDays(waiting)) + u' '
+                                  + LayerText::delay(*lookedUp)
+                            : tr("Also left out: %1 with a record but nothing for %2.").arg(inDays(waiting), shown.name));
     }
     how.append(tr("When %1 was recorded several times in a day, the app used %2.")
                    .arg(name, combined[int(set.reading.combine)]));
+    if (inWordsOnly)
+        how.append(tr("When %1 was recorded several times in a day, the app used the last one.").arg(shown.name));
+    else if (data)
+        how.append(tr("When %1 was recorded several times in a day, the app used %2.")
+                       .arg(shown.name, combined[int(data->reading.combine)]));
     if (isMood)
         how.append(tr("The exact values were compared, not the seven names."));
     QString credit;
-    if (layer == Layer::Daylight) {
+    if (lookedUp && *lookedUp == Layer::Daylight) {
         how.append(tr("Daylight is from sunrise to sunset in %1, worked out on this device.").arg(city));
-    } else {
+    } else if (lookedUp) {
+        const Layer layer = *lookedUp;
         const Weather &weather = *weatherAt(project.weather, project.city->place);
         if (layer == Layer::Rain)
             how.append(tr("A wet day has at least %1 of rain or melted snow.").arg(LayerText::figure(layer, LayerText::shownAs(layer).factor)));
@@ -145,7 +209,7 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, Layer lay
     return {{QStringLiteral("verdict"), toQt(words.verdict)},
             {QStringLiteral("sentence"), toQt(words.sentence)},
             {QStringLiteral("more"), toQt(words.more)},
-            {QStringLiteral("groupsTitle"), groupsTitle(layer).arg(name)},
+            {QStringLiteral("groupsTitle"), lookedUp ? groupsTitle(*lookedUp).arg(name) : tr("%1 by %2").arg(name, shown.name)},
             {QStringLiteral("groups"), groups},
             {QStringLiteral("fromMiddle"), isMood},
             {QStringLiteral("credit"), credit},

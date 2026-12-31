@@ -17,6 +17,18 @@ constexpr double StrongFrom = 0.5;
 // About one unrelated pair in a hundred passes this, if its days are independent.
 constexpr double ChanceFactor = 2.6;
 
+// The same for several groups, from the chi-square distribution as Wilson and Hilferty
+// approximated it.
+double chanceFactor(int groups)
+{
+    if (groups <= 2)
+        return ChanceFactor;
+    constexpr double OneInHundred = 2.353; // so that two groups would give 2.6
+    const double free = groups - 1;
+    const double part = 2 / (9 * free);
+    return std::sqrt(free * std::pow(1 - part + OneInHundred * std::sqrt(part), 3));
+}
+
 // Values that are equal share the average of their places.
 std::vector<double> ranks(const std::vector<double> &values)
 {
@@ -108,7 +120,7 @@ std::optional<double> spearman(const std::vector<Pair> &pairs)
     return correlation(ranks(x), ranks(y));
 }
 
-Answer answer(const std::vector<Pair> &pairs, std::optional<double> correlation)
+Answer answer(const std::vector<Pair> &pairs, std::optional<double> correlation, int groups)
 {
     Answer result;
     result.correlation = correlation;
@@ -117,7 +129,7 @@ Answer answer(const std::vector<Pair> &pairs, std::optional<double> correlation)
     if (result.moreNeeded > 0 || !correlation)
         return result;
     const double size = std::abs(*correlation);
-    const double needed = std::max(WeakestLink, ChanceFactor / std::sqrt(result.days));
+    const double needed = std::max(WeakestLink, chanceFactor(groups) / std::sqrt(result.days));
     result.verdict = size <= needed ? Verdict::NoClearLink
         : size > StrongFrom         ? Verdict::StrongLink
                                     : Verdict::Link;
@@ -146,6 +158,32 @@ std::vector<Group> halves(const std::vector<Pair> &pairs, double limit)
     for (const Pair &pair : pairs)
         add(groups[pair.second < limit ? 0 : 1], pair.first);
     return groups;
+}
+
+std::vector<Group> byCategory(const std::vector<Pair> &pairs, std::size_t categories)
+{
+    std::vector<Group> groups(categories);
+    for (const Pair &pair : pairs)
+        add(groups[static_cast<std::size_t>(pair.second)], pair.first);
+    return groups;
+}
+
+std::optional<double> correlationRatio(const std::vector<Pair> &pairs, const std::vector<Group> &groups)
+{
+    std::vector<double> x;
+    std::vector<double> y;
+    split(pairs, x, y);
+    if (x.size() < FewestForFigure || neverChanges(x) || neverChanges(y))
+        return std::nullopt;
+    const double mean = std::accumulate(x.begin(), x.end(), 0.0) / static_cast<double>(x.size());
+    double between = 0;
+    double all = 0;
+    for (const Group &group : groups)
+        between += group.days * (group.average - mean) * (group.average - mean);
+    for (const double value : x)
+        all += (value - mean) * (value - mean);
+    const double result = std::sqrt(between / all);
+    return std::isfinite(result) ? std::optional(std::clamp(result, 0.0, 1.0)) : std::nullopt;
 }
 
 }

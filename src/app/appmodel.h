@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include "chartlayer.h"
 #include "cities.h"
+#include "layerlist.h"
 #include "projectlist.h"
 #include "projectstore.h"
 #include "series.h"
@@ -22,14 +24,15 @@ class QJSEngine;
 class QQmlEngine;
 
 // Which screen shows, the projects, and what is on the chart. There is one, and QML
-// calls it App. The project list and the tidy-up screen are models of their own.
+// calls it App. The project list, the tidy-up screen and the list of what can go on
+// the chart are models of their own.
 class AppModel : public QObject
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(App)
     QML_SINGLETON
 
-    // "projects", "import", "tidy" or "chart"
+    // "projects", "import", "tidy", "choose" or "chart"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
     Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
@@ -38,10 +41,13 @@ class AppModel : public QObject
     Q_PROPERTY(bool hasData READ hasData NOTIFY projectChanged)
 
     Q_PROPERTY(TidyModel *tidy READ tidy CONSTANT)
+    // What can go on the chart, for the user to choose from.
+    Q_PROPERTY(LayerList *layerList READ layerList CONSTANT)
+    // What the app calls that list. It is said in several places.
+    Q_PROPERTY(QString layerListName READ layerListName CONSTANT)
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
-    // Everything that can be laid under the measure: key, name, hint, delay,
-    // weather and shown.
+    // What is on the chart under the measure: key, name, delay, weather and lookedUp.
     Q_PROPERTY(QVariantList layers READ layers NOTIFY measureChanged)
     Q_PROPERTY(QString cityName READ cityName NOTIFY measureChanged)
     Q_PROPERTY(bool weatherAllowed READ weatherAllowed NOTIFY measureChanged)
@@ -63,6 +69,8 @@ public:
     QString projectName() const;
     bool hasData() const;
     TidyModel *tidy() { return &m_tidy; }
+    LayerList *layerList() { return &m_layerList; }
+    static QString layerListName() { return tr("Your data"); }
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
     QVariantList layers() const;
@@ -78,9 +86,9 @@ public:
     // The last `days` days of it, or all of them if `days` is 0.
     basset::Series measureSeries(int days) const;
     // The layers on the chart, from top to bottom.
-    std::vector<basset::Layer> shownLayers() const;
-    // The figures of a layer from one day to another, in the units it is shown in.
-    basset::DailyValues layerValues(basset::Layer layer, basset::Day from, basset::Day to) const;
+    std::vector<basset::ChartItem> shownLayers() const;
+    // One of them, with its figures from one day to another.
+    std::optional<ChartLayer> layer(const basset::ChartItem &item, basset::Day from, basset::Day to) const;
     static basset::Day today();
     // Where to look up weather instead of NASA, for tests.
     void setWeatherAddress(const QUrl &address) { m_lookup.setAddress(address); }
@@ -106,8 +114,9 @@ public:
     Q_INVOKABLE void chooseCity(int index);
     // Remembers that the user agreed to look up weather from NASA.
     Q_INVOKABLE void allowWeather();
-    // Puts a layer on the chart. It needs a city, and weather needs the user's
-    // agreement too; without them nothing happens.
+    // Puts a layer on the chart. Daylight and weather need a city, and weather needs the
+    // user's agreement too; without them nothing happens. It goes right below the measure,
+    // and when the chart is full, the lowest one comes off.
     Q_INVOKABLE void addLayer(const QString &key);
     Q_INVOKABLE void removeLayer(const QString &key);
     // Whether the measure goes with a layer, in words and figures, over the last
@@ -119,12 +128,15 @@ public:
     Q_INVOKABLE void importFile(const QUrl &file);
     Q_INVOKABLE void editData();
     // Deletes a saved data set at once, without saving what else was changed on the
-    // "Your data" screen.
+    // screen for editing data.
     Q_INVOKABLE void deleteDataSet(const QString &id);
     Q_INVOKABLE void cancelTidy();
     // Saves what is on the tidy-up screen. Returns false if something there or
-    // in the file has to be corrected first.
+    // in the file has to be corrected first. After an import that brought something new,
+    // the next screen asks what to put on the chart.
     Q_INVOKABLE bool finishTidy();
+    // Puts what was ticked on the chart, and shows it.
+    Q_INVOKABLE void finishChoosing();
     Q_INVOKABLE void adjustColumns();
     Q_INVOKABLE void closeProblem();
 
@@ -147,6 +159,8 @@ private:
     // Swaps in a changed project if it can be saved.
     bool keep(const basset::Project &project);
 
+    // Whether it can go on the chart right now.
+    bool mayShow(const basset::ChartItem &item) const;
     void takeWeather(const WeatherLookup::Result &result);
 
     ProjectStore m_store;
@@ -160,5 +174,6 @@ private:
     QString m_page = QStringLiteral("projects");
     QString m_notice;
     TidyModel m_tidy; // needs m_store
+    LayerList m_layerList;
     QVariantMap m_problem;
 };

@@ -11,11 +11,11 @@ Column {
 
     property int days: 0
     property bool explained: false
-    property string picked: "" // the layer to compare with
+    property string picked: App.layerList.featured // the layer to compare with
     signal addLayer()
     signal changeCity()
 
-    readonly property var shown: App.layers.filter(layer => layer.shown)
+    readonly property var shown: App.layers
     readonly property var compared: shown.find(layer => layer.key === picked) ?? shown[0] ?? null
     // Naming what the answer depends on makes it follow every change.
     readonly property var answer: {
@@ -42,11 +42,11 @@ Column {
         }
         Words {
             quiet: true
-            text: qsTr("Add one thing at a time. The answer shows up here.")
+            text: qsTr("Switch on anything in your project. The answer shows up here.")
         }
         PushButton {
             look: "main"
-            text: qsTr("Add daylight or weather")
+            text: qsTr("Choose what to add")
             onClicked: panel.addLayer()
         }
     }
@@ -142,7 +142,7 @@ Column {
                     id: label
                     width: 112
                     anchors.verticalCenter: parent.verticalCenter
-                    Words { text: row.modelData.name; font.pixelSize: 15 }
+                    Words { text: row.modelData.name; font.pixelSize: 15; maximumLineCount: 2; elide: Text.ElideRight }
                     Words { text: row.modelData.days; quiet: true; font.pixelSize: 13 }
                 }
                 Item {
@@ -209,15 +209,17 @@ Column {
         spacing: 10
         topPadding: 6
         PushButton {
-            visible: panel.shown.length < App.layers.length
+            visible: App.layerList.offCount > 0
             text: qsTr("Add a layer")
             onClicked: panel.addLayer()
         }
         PushButton {
-            text: qsTr("Remove %1").arg((panel.compared?.name ?? "").toLowerCase())
+            text: qsTr("Remove %1").arg(panel.compared?.lookedUp ? panel.compared.name.toLowerCase() : panel.compared?.name ?? "")
+            width: Math.min(implicitWidth, parent.width)
             onClicked: App.removeLayer(panel.compared.key)
         }
         PushButton {
+            visible: panel.compared?.lookedUp ?? false
             text: qsTr("Change city")
             onClicked: panel.changeCity()
         }
