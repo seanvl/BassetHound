@@ -118,9 +118,8 @@ ios-tools:
 ios: ios-project
 	$(IOS_BUILD) -sdk iphoneos CODE_SIGNING_ALLOWED=NO
 
-# The simulator only lets a signed app use Apple Health. "-" signs without an account.
 ios-sim: ios-project
-	$(IOS_BUILD) -sdk iphonesimulator -arch x86_64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=-
+	$(IOS_BUILD) -sdk iphonesimulator -arch x86_64 CODE_SIGNING_ALLOWED=NO
 
 clean:
 	rm -rf build

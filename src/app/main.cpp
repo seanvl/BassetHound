@@ -55,9 +55,7 @@ int main(int argc, char *argv[])
         QStringLiteral("With --sample, show how the data is read."));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    const QCommandLineOption health(QStringLiteral("health"),
-        QStringLiteral("Start a project from the health app of this device. It asks for permission."));
-    parser.addOptions({health, search, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, then, until, dots, showList, edit});
     parser.process(app);
 
@@ -116,12 +114,6 @@ int main(int argc, char *argv[])
             return 1;
         }
         window->resize(wanted);
-    }
-
-    if (parser.isSet(health)) {
-        model.createProject(QStringLiteral("My health"));
-        // The question about permission needs a window to show over.
-        QTimer::singleShot(1000, &model, [&model] { model.importHealth(true, true, true); });
     }
 
     if (parser.isSet(screenshot)) {
