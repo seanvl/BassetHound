@@ -16,10 +16,10 @@ QtObject {
     readonly property color up: dark ? "#e76624" : "#f47230"
     readonly property color down: dark ? "#338ced" : "#257de0"
     readonly property color daylight: dark ? "#00a888" : "#00a083"
-    // The panel that says when things happened.
-    readonly property color dateFill: dark ? "#2a2440" : "#efebfd"
-    readonly property color dateLine: dark ? "#9887ef" : "#6a4ce2"
     readonly property color upText: "#1d1005"
     readonly property color error: dark ? "#ff9d94" : "#b3261e"
     readonly property color focus: dark ? "#9887ef" : "#6a4ce2"
+    // The panel that says when things happened.
+    readonly property color dateFill: dark ? "#2a2440" : "#efebfd"
+    readonly property color dateLine: dark ? "#9887ef" : "#6a4ce2"
 }
