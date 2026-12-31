@@ -45,7 +45,8 @@ To use a Qt that is not the system one, add its folder:
 
 ## Try it
 
-The files in `samples` are made up. `tools/make_samples.py` writes them.
+The files in `samples` are made up. `tools/make_samples.py` writes them, and the
+made-up weather in `tests`.
 
 | File | What it shows |
 | --- | --- |
@@ -130,4 +131,7 @@ pictures of the app, listed under "Artifacts" on the run's page.
   what a record holds, raise `FileFormat`, so that older apps leave the file alone.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
   possible.
+- Only `src/app/weatherlookup.cpp` goes online, and only after the user agreed.
+  Tests never ask NASA: `--weather tests/made-up-weather.json` starts the app with
+  made-up weather.
 - The repository is public. Use made-up data only.

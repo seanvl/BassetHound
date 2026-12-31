@@ -5,6 +5,7 @@
 #pragma once
 
 #include "cities.h"
+#include "weather.h"
 
 namespace basset {
 
@@ -29,11 +30,17 @@ struct Project
     std::string mainSet; // the id of the data set that the chart opens on
     std::string created; // date and time, for putting projects in order
     std::vector<DataSet> dataSets;
-    std::optional<City> city; // where the user is, for daylight
-    bool showsDaylight = false; // only with a city
+    std::optional<City> city; // where the user is, for daylight and weather
+    std::vector<Layer> layers = {}; // on the chart, from top to bottom
+    bool mayAskNasa = false; // whether the user agreed to look up weather
+    std::vector<Weather> weather = {}; // looked up so far, one for each place
     std::string description = {}; // in the user's own words
-    std::vector<std::string> savedLayers = {}; // as in the file, also those of a newer app
+    std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
     Json others = {}; // what else a newer app saved
+
+    bool shows(Layer layer) const;
+    // From the first record to the last one, in any of the data sets.
+    std::optional<DayRange> recordedDays() const;
 
     // The chosen one, or the first mood, or the first that can be charted. Null if
     // there is none.

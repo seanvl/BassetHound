@@ -33,6 +33,7 @@ public:
     double toNumber(double fallback = 0) const { return m_type == Number ? m_number : fallback; }
     const std::string &toText() const { return m_text; }
     const std::vector<Json> &items() const { return m_items; }
+    const std::vector<std::string> &names() const { return m_names; }
 
     void add(Json item) { m_items.push_back(std::move(item)); }
     void set(std::string name, Json value);

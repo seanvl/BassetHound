@@ -5,6 +5,7 @@
 #pragma once
 
 #include "link.h"
+#include "weather.h"
 
 #include <string>
 
@@ -20,7 +21,7 @@ struct LayerWords
     std::string less; // "Shorter days"
     std::string caution; // what else could explain a link, or nothing
 };
-LayerWords daylightWords();
+LayerWords wordsFor(Layer layer);
 
 struct AnswerWords
 {

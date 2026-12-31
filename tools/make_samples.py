@@ -3,20 +3,23 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Writes the made-up files in samples/. Nobody's real data.
+"""Writes the made-up files in samples/, and made-up weather for the tests.
+Nobody's real data.
 
 The mood in mood-and-sleep.csv is given a real link with hours of daylight in
 Oslo and with sleep, so the app has something true to find.
 """
 
 import csv
+import json
 import math
 import random
 from datetime import date, timedelta
 from pathlib import Path
 
 OSLO = math.radians(59.9)
-FOLDER = Path(__file__).resolve().parent.parent / "samples"
+ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "samples"
 
 
 def daylight(day):
@@ -27,6 +30,29 @@ def daylight(day):
 def write(name, rows):
     with open(FOLDER / name, "w", newline="", encoding="utf-8") as file:
         csv.writer(file, lineterminator="\n").writerows(rows)
+
+
+def write_weather(days):
+    """Made-up weather in the shape of an answer from NASA POWER."""
+    rng = random.Random(5)
+    names = ("T2M", "PRECTOTCORR", "SNODP", "CLOUD_AMT", "PS")
+    figures = {name: {} for name in names}
+    snow = 20.0
+    drift = 0.0
+    for day in days:
+        drift = 0.7 * drift + rng.gauss(0, 2)
+        warmth = 6 + 1.4 * (daylight(day) - 12.2) + drift
+        rain = round(rng.expovariate(1 / 6), 2) if rng.random() < 0.35 else 0.0
+        snow = min(60.0, snow + rain) if warmth < 0 else max(0.0, snow - warmth)
+        cloud = min(100, max(0, rng.gauss(80 if rain else 50, 18)))
+        values = (warmth, rain, snow, cloud, 98.5 + rng.gauss(0, 0.9))
+        for name, value in zip(names, values):
+            figures[name][f"{day:%Y%m%d}"] = round(value, 2)
+    figures["T2M"]["20250310"] = -999.0  # how NASA writes a missing figure
+    answer = {"properties": {"parameter": figures},
+              "header": {"title": "Made up", "api": {"version": "v0"}, "fill_value": -999.0}}
+    with open(ROOT / "tests" / "made-up-weather.json", "w", encoding="utf-8", newline="\n") as file:
+        file.write(json.dumps(answer) + "\n")
 
 
 def main():
@@ -83,6 +109,8 @@ def main():
     for month in range(1, 13):
         rows.append([f"{month:02}/{(month * 5) % 12 + 1:02}/2025", f"{72 + rng.gauss(0, 0.7):.1f}"])
     write("unclear-dates.csv", rows)
+
+    write_weather(days)
 
 
 if __name__ == "__main__":

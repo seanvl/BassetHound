@@ -4,6 +4,7 @@ qt_add_executable(test_app test_app.cpp
     ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.h
     ${PROJECT_SOURCE_DIR}/src/app/projectlist.cpp ${PROJECT_SOURCE_DIR}/src/app/projectlist.h
     ${PROJECT_SOURCE_DIR}/src/app/projectstore.cpp ${PROJECT_SOURCE_DIR}/src/app/projectstore.h
+    ${PROJECT_SOURCE_DIR}/src/app/weatherlookup.cpp ${PROJECT_SOURCE_DIR}/src/app/weatherlookup.h
 )
 qt_add_resources(test_app cities
     PREFIX /data
@@ -11,7 +12,7 @@ qt_add_resources(test_app cities
     FILES ${PROJECT_SOURCE_DIR}/data/cities.txt
 )
 target_include_directories(test_app PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(test_app PRIVATE basset_engine Qt6::Qml Qt6::Test)
+target_link_libraries(test_app PRIVATE basset_engine Qt6::Network Qt6::Qml Qt6::Test)
 qt_add_resources(test_app samples
     PREFIX /samples
     BASE ${PROJECT_SOURCE_DIR}/samples
@@ -37,8 +38,13 @@ function(add_screen_test name)
 endfunction()
 add_screen_test(start)
 add_screen_test(chart --sample)
-add_screen_test(daylight --sample --daylight --size 1200x760)
-add_screen_test(daylight_phone --sample --daylight --size 390x844)
+add_screen_test(daylight --sample --layers daylight --size 1200x760)
+add_screen_test(daylight_phone --sample --layers daylight --size 390x844)
+# Made-up weather, so that no test asks NASA.
+set(weather --weather ${CMAKE_CURRENT_SOURCE_DIR}/made-up-weather.json)
+add_screen_test(weather --sample ${weather} --layers rain,temperature --size 1200x900)
+add_screen_test(weather_phone --sample ${weather} --layers temperature --size 390x844)
+add_screen_test(weather_failed --sample --weather ${samples}/house-log.csv --layers temperature --size 390x844)
 add_screen_test(data --sample --edit)
 add_screen_test(tidy --import ${samples}/house-log.csv)
 add_screen_test(two_dates --import ${samples}/two-dates.csv)
