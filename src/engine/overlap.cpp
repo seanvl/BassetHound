@@ -7,6 +7,7 @@
 #include "text.h"
 
 #include <algorithm>
+#include <set>
 #include <tuple>
 
 namespace basset {
@@ -192,6 +193,13 @@ void addTo(DataSet &set, const std::vector<Record> &records, const Reading &read
          });
     set.records = std::move(all);
     set.replaced.insert(set.replaced.end(), replaced.begin(), replaced.end());
+}
+
+void addAboutDay(DataSet &set, const std::vector<When> &times)
+{
+    std::set<When> all(set.aboutDay.begin(), set.aboutDay.end());
+    all.insert(times.begin(), times.end());
+    set.aboutDay.assign(all.begin(), all.end());
 }
 
 std::vector<std::optional<Match>> findMatches(const ImportDraft &draft, const std::vector<DataSet> &sets)

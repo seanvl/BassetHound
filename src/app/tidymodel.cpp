@@ -212,6 +212,8 @@ std::optional<Project> TidyModel::finished()
                 continue;
             DataSet &set = project.dataSets[m_matches[i]->set];
             addTo(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading, columns[int(i)].join);
+            if (const auto it = m_draft->aboutDay.find(i); it != m_draft->aboutDay.end())
+                addAboutDay(set, it->second);
             m_draft->readings[i].kind = Kind::LeaveOut; // so it is not a new data set too
         }
         const std::vector<DataSet> added = newDataSets(*m_draft, m_fileName);
@@ -480,7 +482,8 @@ QString TidyModel::aboutHealth(size_t column) const
     const QString days = first == last ? tr("on %1").arg(first) : tr("from %1 to %2").arg(first, last);
     const QString count = locale.toString(qulonglong(records.size()));
     if (reading.isAboutMood())
-        return records.size() == 1 ? tr("1 entry %1.").arg(days) : tr("%1 entries %2.").arg(count, days);
+        return (records.size() == 1 ? tr("1 entry %1.").arg(days) : tr("%1 entries %2.").arg(count, days))
+            + tr(" The chart shows one mood for each day: the average of your daily and momentary moods.");
     const auto range = [&](int decimals) {
         const QString low = locale.toString(facts.lowest, 'f', decimals);
         const QString high = locale.toString(facts.highest, 'f', decimals);

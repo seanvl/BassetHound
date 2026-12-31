@@ -44,6 +44,8 @@ Overlap compare(const DataSet &set, const std::vector<Record> &records, const Re
 // Adds the file's records to the data set. Records that only the data set has
 // always stay, and values that give way to the file's go to `replaced`.
 void addTo(DataSet &set, const std::vector<Record> &records, const Reading &reading, Join join);
+// Adds the times that are not there yet to set.aboutDay.
+void addAboutDay(DataSet &set, const std::vector<When> &times);
 
 struct Match
 {

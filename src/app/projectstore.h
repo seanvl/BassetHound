@@ -18,6 +18,7 @@ public:
     explicit ProjectStore(const QString &folder);
 
     // A project whose file can't be read is left out and counted.
+    // One that an earlier version saved in another way is copied before it is changed.
     QList<basset::Project> loadAll(int *unreadable) const;
     // Returns an error to show, or nothing. The old file stays if saving fails.
     QString save(const basset::Project &project) const;
@@ -33,6 +34,7 @@ public:
     void logRejected(const QString &fileName, const QStringList &reasons) const;
 
 private:
+    void bringUpToDate(basset::Project &project) const;
     QString pathOf(const QString &id) const;
     QString libraryPath() const;
     QDir m_folder;

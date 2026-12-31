@@ -88,7 +88,7 @@ YesDays yesDays(const std::vector<Record> &records, const Reading &reading)
     } else if (reading.canBeCharted()) {
         const YesRule rule = settled(reading, records);
         const auto isYes = [&](double value) {
-            return rule.allows(reading.kind == Kind::Mood ? moodLevel(value) : value);
+            return rule.allows(reading.kind == Kind::Mood ? moodAnswerLevel(value) : value);
         };
         for (const auto &[day, value] : daily(records, reading))
             days[day] = isYes(value);

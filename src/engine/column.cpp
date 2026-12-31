@@ -136,7 +136,7 @@ std::optional<double> Reading::value(std::string_view text) const
     if (!number)
         return std::nullopt;
     const YesRule rule = settled(scale, {});
-    return rule.allows(scale.kind == Kind::Mood ? moodLevel(*number) : *number) ? 1.0 : 0.0;
+    return rule.allows(scale.kind == Kind::Mood ? moodAnswerLevel(*number) : *number) ? 1.0 : 0.0;
 }
 
 std::optional<bool> readYesNo(std::string_view text)
@@ -168,6 +168,12 @@ std::optional<int> moodLevelFromName(std::string_view name)
 int moodLevel(double mood)
 {
     return std::clamp(static_cast<int>(std::lround(mood * 3.5)), -3, 3);
+}
+
+int moodAnswerLevel(double mood)
+{
+    constexpr double Tiny = 1e-9; // what adding up leaves of an average of 0
+    return mood > Tiny ? std::max(moodLevel(mood), 1) : moodLevel(mood);
 }
 
 std::string_view moodLevelName(int level)
@@ -256,8 +262,41 @@ void guess(Reading &reading, const ColumnFacts &facts)
         reading.combine = Combine::Total;
 }
 
+// Mood as a yes or no.
+static DailyValues dailyAnswers(const std::vector<Record> &records, const Reading &reading)
+{
+    Reading scale = reading;
+    scale.kind = Kind::Mood;
+    struct Values
+    {
+        std::vector<double> moods;
+        std::vector<double> answers; // the same as yes or no, with those logged that way
+    };
+    std::map<Day, Values> days;
+    for (const Record &record : records) {
+        const auto answer = reading.value(record.text);
+        if (!answer)
+            continue;
+        Values &values = days[record.when.day];
+        values.answers.push_back(*answer);
+        if (const auto mood = scale.mood(record.text))
+            values.moods.push_back(*mood);
+    }
+    const YesRule rule = settled(scale, {});
+    DailyValues result;
+    for (const auto &[day, values] : days) {
+        if (values.moods.size() < values.answers.size())
+            result[day] = combined(values.answers, reading.combine);
+        else
+            result[day] = rule.allows(moodAnswerLevel(combined(values.moods, reading.combine))) ? 1 : 0;
+    }
+    return result;
+}
+
 DailyValues daily(const std::vector<Record> &records, const Reading &reading)
 {
+    if (reading.kind == Kind::YesNo && reading.isAboutMood())
+        return dailyAnswers(records, reading);
     std::map<Day, std::vector<double>> days;
     for (const Record &record : records) {
         if (const auto value = reading.value(record.text))

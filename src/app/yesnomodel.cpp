@@ -427,7 +427,7 @@ QVariantMap YesNoModel::editor() const
         std::vector<int> yes(static_cast<size_t>(bins));
         std::vector<int> no(static_cast<size_t>(bins));
         for (auto it = row->layer.values.lower_bound(m_from); it != row->layer.values.end() && !(m_to < it->first); ++it) {
-            const double value = isMood ? moodLevel(it->second) : it->second;
+            const double value = isMood ? moodAnswerLevel(it->second) : it->second;
             const double share = isMood ? (value + 3) / 7 : high > bottom ? (value - bottom) / (high - bottom) : 0;
             const auto bin = size_t(std::clamp(int(share * bins + 1e-9), 0, bins - 1));
             ++(row->rule.allows(value) ? yes : no)[bin];

@@ -354,6 +354,8 @@ std::vector<DataSet> ImportDraft::dataSets() const
         set.reading = readings[i];
         set.column = m_names[i];
         set.records = records(i, set.reading.kind);
+        if (const auto it = aboutDay.find(i); it != aboutDay.end())
+            set.aboutDay = it->second;
         sets.push_back(std::move(set));
     }
     return sets;

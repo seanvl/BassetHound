@@ -5,6 +5,7 @@
 #include "projectstore.h"
 
 #include "convert.h"
+#include "health.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -14,6 +15,8 @@
 
 namespace {
 constexpr qint64 LogLimit = 1024 * 1024;
+// A project as it was before this version changed how its moods are kept.
+const QString CopyName = QStringLiteral("copies/%1-before-one-mood.json");
 constexpr auto OwnerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
 
 // Returns what went wrong, or nothing. The old file stays until the new one is
@@ -61,15 +64,32 @@ QList<basset::Project> ProjectStore::loadAll(int *unreadable) const
         QFile file(info.filePath());
         const QByteArray bytes = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
         auto project = basset::Project::read({bytes.constData(), size_t(bytes.size())});
-        if (project && toQt(project->id) == info.completeBaseName())
+        if (project && toQt(project->id) == info.completeBaseName()) {
+            bringUpToDate(*project);
             projects.append(std::move(*project));
-        else
+        } else {
             ++*unreadable;
+        }
     }
     std::sort(projects.begin(), projects.end(), [](const basset::Project &a, const basset::Project &b) {
         return a.created < b.created;
     });
     return projects;
+}
+
+void ProjectStore::bringUpToDate(basset::Project &project) const
+{
+    basset::Project changed = project;
+    if (!basset::joinHealthMoods(changed))
+        return;
+    // Without a copy, or if it can't be saved, everything stays as it was.
+    const QString id = toQt(project.id);
+    const QString copy = m_folder.filePath(CopyName.arg(id));
+    m_folder.mkpath(QStringLiteral("copies"));
+    if (!QFile::exists(copy) && !QFile::copy(pathOf(id), copy))
+        return;
+    if (basset::Project::read(changed.write()) && save(changed).isEmpty())
+        project = std::move(changed);
 }
 
 QString ProjectStore::save(const basset::Project &project) const
@@ -122,10 +142,11 @@ QString ProjectStore::saveLibrary(const basset::Library &library)
 QString ProjectStore::remove(const QString &id) const
 {
     QFile file(pathOf(id));
-    if (!file.exists() || file.remove())
+    QFile copy(m_folder.filePath(CopyName.arg(id)));
+    if ((!file.exists() || file.remove()) && (!copy.exists() || copy.remove()))
         return {};
     return QCoreApplication::translate("Project",
-        "The project could not be deleted (%1). Nothing was changed.").arg(file.errorString());
+        "The project could not be deleted (%1). Nothing was changed.").arg(file.exists() ? file.errorString() : copy.errorString());
 }
 
 void ProjectStore::logRejected(const QString &fileName, const QStringList &reasons) const

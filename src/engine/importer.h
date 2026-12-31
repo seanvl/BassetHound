@@ -8,6 +8,8 @@
 #include "csv.h"
 #include "project.h"
 
+#include <map>
+
 namespace basset {
 
 // Whether a data set of this kind has at most one value at a time. Two events with
@@ -73,6 +75,8 @@ public:
     // One for each column of the file, in the same order.
     std::vector<Reading> readings;
     std::vector<ColumnFacts> facts;
+    // For a mood column of a health app: see DataSet::aboutDay.
+    std::map<std::size_t, std::vector<When>> aboutDay;
 
     // Every problem in the file, in order.
     std::vector<Problem> check() const;

@@ -82,6 +82,9 @@ std::optional<bool> readYesNoWord(std::string_view text);
 // The seven named levels, from -3 (Very Unpleasant) to 3 (Very Pleasant).
 std::optional<int> moodLevelFromName(std::string_view name);
 int moodLevel(double mood);
+// The level to compare with where yes starts. Anything above 0 is above Neutral there,
+// also when it is so little that Neutral is the nearest name.
+int moodAnswerLevel(double mood);
 std::string_view moodLevelName(int level);
 
 // What the values of a column look like. The first guess is made from this.
@@ -121,6 +124,8 @@ using DailyValues = std::map<Day, double>;
 
 // Several values on one day, in order of time, as one.
 double combined(const std::vector<double> &values, Combine how);
+// For mood as a yes or no, the moods of a day are combined first, and what counts is
+// whether the result is a yes.
 DailyValues daily(const std::vector<Record> &records, const Reading &reading);
 
 // The same for a category, where each word gets a number: its place in `words`. The

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "importer.h"
+#include "project.h"
 
 #include <cstdint>
 #include <vector>
@@ -48,8 +49,15 @@ struct HealthRecords
 };
 
 // The same draft that a file with these records would give, with a column for each kind.
+// Moods about a day and about a moment are one column, as people often log without noticing
+// which it is. Which one each was is in `aboutDay`.
 // Sleep belongs to the day the user woke up: a night runs from 6 PM to 6 PM. Fills in
 // `error` if there is nothing to import.
 ImportDraft readHealth(const HealthRecords &records, FileError &error);
+
+// The first test version kept moods about a day and about a moment as two data sets. This
+// makes them the one that readHealth() gives now, with every record. False if there was
+// nothing to change.
+bool joinHealthMoods(Project &project);
 
 }

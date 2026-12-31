@@ -56,6 +56,8 @@ about screens or where files are kept, so it builds and is tested by itself with
    app.
 2. `health` puts them in a draft, like a file with a column for mood, sleep and steps.
    It works out which day a night belongs to, and leaves out today, which isn't over.
+   Moods about a day and about a moment are one column. `DataSet::aboutDay` says which
+   were about a day, but all of them count the same.
 3. The rest is the same as for a file, from step 4. So reading Health again adds only
    what is new.
 
