@@ -13,10 +13,11 @@
 
 namespace basset {
 namespace {
-// NASA replaces the first figures after two to three months.
-constexpr int DaysUntilFinal = 120;
-// Weather arrives 2 to 3 days late and cloud up to 7, so this leaves room.
+// NASA replaces the first figures after two to three months. Cloud only arrives by
+// then, so this leaves room.
+constexpr int DaysUntilFinal = 150;
 constexpr int LatestArrival = 14;
+constexpr int LatestCloud = 150;
 
 struct Names
 {
@@ -98,9 +99,9 @@ std::optional<DayRange> weatherToAsk(const std::optional<Weather> &saved, Place 
     return DayRange{Day(first), Day(last)};
 }
 
-bool mayStillCome(Day day, Day today)
+bool mayStillCome(Layer layer, Day day, Day today)
 {
-    return today.number() - day.number() <= LatestArrival;
+    return today.number() - day.number() <= (layer == Layer::Cloud ? LatestCloud : LatestArrival);
 }
 
 std::string nasaQuery(Place place, DayRange days)

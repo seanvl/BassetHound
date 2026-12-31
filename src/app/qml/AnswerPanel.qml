@@ -84,9 +84,9 @@ Column {
         }
         Words {
             quiet: true
-            text: App.weatherLoading ? qsTr("Many years can take a minute.")
+            text: App.weatherLoading ? qsTr("This usually takes a few seconds.")
                 : App.weatherError !== "" ? App.weatherError + " " + qsTr("Your records are saved and have not changed.")
-                : qsTr("NASA's figures arrive a few days late and start in 1981. The app adds new ones by itself.")
+                : panel.compared?.delay ?? ""
         }
         PushButton {
             visible: App.weatherError !== ""

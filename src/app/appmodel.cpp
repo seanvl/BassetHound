@@ -228,6 +228,15 @@ QString AppModel::layerText(Layer layer, double value)
     return QLocale().toString(value, 'f', shown.decimals) + u' ' + shown.unit;
 }
 
+QString AppModel::layerDelay(Layer layer)
+{
+    if (!isWeather(layer))
+        return {};
+    return layer == Layer::Cloud
+        ? tr("NASA's cloud figures start in 1984 and arrive about three months late. The app adds new ones by itself.")
+        : tr("NASA's figures start in 1981 and arrive a few days late. The app adds new ones by itself.");
+}
+
 static QString layerHint(Layer layer)
 {
     switch (layer) {
@@ -240,7 +249,7 @@ static QString layerHint(Layer layer)
     case Layer::Snow:
         return AppModel::tr("How deep it lies on the ground, from NASA");
     case Layer::Cloud:
-        return AppModel::tr("How much of the sky, from NASA");
+        return AppModel::tr("How much of the sky, from NASA, about three months late");
     case Layer::Pressure:
         return AppModel::tr("The day's average, from NASA");
     }
@@ -261,6 +270,7 @@ QVariantList AppModel::layers() const
         list.append(QVariantMap{{QStringLiteral("key"), toQt(layerKey(layer))},
                                 {QStringLiteral("name"), layerName(layer)},
                                 {QStringLiteral("hint"), layerHint(layer)},
+                                {QStringLiteral("delay"), layerDelay(layer)},
                                 {QStringLiteral("weather"), isWeather(layer)},
                                 {QStringLiteral("shown"), shown}});
     };
@@ -525,8 +535,8 @@ QVariantMap AppModel::layerAnswer(const QString &key, int days) const
                       "ones you recorded.").arg(inDays(skipped)));
     }
     if (const int waiting = int(recorded) - result.days) {
-        how.append(tr("Also left out: %1 with a record but no weather. NASA's figures arrive a few days "
-                      "late and start in 1981. The app adds new ones by itself.").arg(inDays(waiting)));
+        how.append(tr("Also left out: %1 with a record but no weather.").arg(inDays(waiting)) + u' '
+                   + layerDelay(*layer));
     }
     how.append(tr("When %1 was recorded several times in a day, the app used %2.")
                    .arg(name, combined[int(set->reading.combine)]));

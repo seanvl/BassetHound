@@ -177,7 +177,7 @@ MeasureChart::Strip MeasureChart::stripFor(Layer layer) const
     if (isWeather(layer) && !found.empty()) {
         const Day today = AppModel::today();
         qsizetype from = qsizetype(count);
-        while (from > 0 && !strip.values[size_t(from - 1)] && mayStillCome(m_series.dayAt(size_t(from - 1)), today))
+        while (from > 0 && !strip.values[size_t(from - 1)] && mayStillCome(layer, m_series.dayAt(size_t(from - 1)), today))
             --from;
         if (from < qsizetype(count))
             strip.waitingFrom = from;
@@ -235,7 +235,7 @@ QString MeasureChart::key() const
         : lines ? tr("Each dot is a day. The lines are 7-day averages.")
                 : tr("Each dot is a day. The line is the 7-day average.");
     if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
-        key += u' ' + tr("Shaded days have no weather yet. NASA's figures arrive a few days late.");
+        key += u' ' + tr("Shaded days have no weather yet.");
     return key;
 }
 

@@ -48,7 +48,8 @@ class AppModel : public QObject
 
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
-    // Everything that can be laid under the measure: key, name, hint and shown.
+    // Everything that can be laid under the measure: key, name, hint, delay,
+    // weather and shown.
     Q_PROPERTY(QVariantList layers READ layers NOTIFY measureChanged)
     Q_PROPERTY(QString cityName READ cityName NOTIFY measureChanged)
     Q_PROPERTY(bool weatherAllowed READ weatherAllowed NOTIFY measureChanged)
@@ -101,6 +102,8 @@ public:
     // The figures of a layer from one day to another, in the units it is shown in.
     basset::DailyValues layerValues(basset::Layer layer, basset::Day from, basset::Day to) const;
     static QString layerName(basset::Layer layer);
+    // When its figures arrive, for weather.
+    static QString layerDelay(basset::Layer layer);
     // A figure with its unit, such as "8.5 h" or "41 \u00b0F".
     static QString layerText(basset::Layer layer, double value);
     static basset::Day today();

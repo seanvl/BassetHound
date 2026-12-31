@@ -55,8 +55,9 @@ std::optional<DayRange> weatherToAsk(const std::optional<Weather> &saved, Place 
                                      Day today);
 constexpr int FirstWeatherDay = 4018; // January 1, 1981
 
-// Whether a missing figure may only be late.
-bool mayStillCome(Day day, Day today);
+// Whether a missing figure may only be late. Most arrive within days, but cloud
+// takes about three months.
+bool mayStillCome(Layer layer, Day day, Day today);
 
 // The part of the address after the question mark.
 std::string nasaQuery(Place place, DayRange days);

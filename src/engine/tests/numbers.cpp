@@ -137,16 +137,20 @@ static void weather()
 
     saved = Weather{roughly(oslo), {Day(20000), Day(20499)}, today, "", {}};
     SAME(ask(saved, 20000, 20499, oslo), ""); // at most once a day
-    SAME(ask(saved, 20000, 20500, oslo), "20380-20500"); // a new record
+    SAME(ask(saved, 20000, 20500, oslo), "20350-20500"); // a new record
     SAME(ask(saved, 19000, 20499, oslo), "19000-20499"); // older records
     SAME(ask(saved, 20000, 20499, {51.5, -0.1}), "20000-20499"); // another city
     saved->asked = Day(20499);
-    SAME(ask(saved, 20000, 20499, oslo), "20379-20499"); // late and early figures again
+    SAME(ask(saved, 20000, 20499, oslo), "20349-20499"); // late and early figures again
     SAME(ask(saved, 20000, 20100, oslo), ""); // final by now
     saved->days = {Day(20000), Day(20100)};
     SAME(ask(saved, 20450, 20499, oslo), "20101-20499"); // no hole in between
     saved->days = {Day(20400), Day(20499)};
     SAME(ask(saved, 20000, 20100, oslo), "20000-20399");
+
+    CHECK(mayStillCome(Layer::Rain, Day(20490), today));
+    CHECK(!mayStillCome(Layer::Rain, Day(20410), today));
+    CHECK(mayStillCome(Layer::Cloud, Day(20410), today));
 
     // Newer figures replace older ones, but a missing one never does.
     saved = Weather{roughly(oslo), {Day(1), Day(3)}, Day(5), "a", {{Layer::Rain, {{Day(1), 1.0}, {Day(2), 2.0}}}}};
