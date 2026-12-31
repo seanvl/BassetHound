@@ -5,6 +5,7 @@
 #include "answertext.h"
 
 #include "convert.h"
+#include "groups.h"
 #include "layertext.h"
 #include "link.h"
 #include "words.h"
@@ -81,23 +82,27 @@ static size_t mostIn(const std::vector<Group> &groups)
     return most;
 }
 
-QVariantMap AnswerText::of(const Project &project, const DataSet &set, const ChartLayer &shown, const Series &series)
+QVariantMap AnswerText::of(const Project &project, const DataSet &set, const ChartLayer &shown, const Series &series,
+                           bool asGroups)
 {
+    const Reading reading = asGroups ? set.reading.asMood() : set.reading;
     const auto *lookedUp = std::get_if<Layer>(&shown.item);
     const DataSet *data = lookedUp ? nullptr : project.find(std::get<std::string>(shown.item));
     const bool inWordsOnly = shown.form == ChartLayer::Form::Words;
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const Matched matched = match(daily(set.records, set.reading), shown.values, from, to);
+    const Matched matched = match(daily(set.records, reading), shown.values, from, to);
     const auto categories = inWordsOnly ? byCategory(matched.pairs, size_t(shown.words.size())) : std::vector<Group>();
     const auto present = int(std::count_if(categories.begin(), categories.end(), [](const Group &group) { return group.days > 0; }));
     const Answer result = inWordsOnly ? answer(matched.pairs, correlationRatio(matched.pairs, categories), present)
                                       : answer(matched.pairs, pearson(matched.pairs));
     const LayerWords layerWords = lookedUp ? wordsFor(*lookedUp)
         : wordsFor(data->reading, inWordsOnly && present ? shown.words[qsizetype(mostIn(categories))].toStdString() : std::string());
-    const AnswerWords words = inWords(result, set.reading, layerWords);
+    const AnswerWords words = inWords(result, reading, layerWords);
 
-    const bool isMood = set.reading.kind == Kind::Mood;
+    const bool isMood = reading.kind == Kind::Mood && !asGroups;
+    const bool isYesNo = reading.kind == Kind::YesNo;
+    const QString best = asGroups ? toQt(reading.groups.front().name) : QString();
     const QLocale locale;
     const QString name = toQt(set.reading.name);
     const QString city = project.city ? toQt(project.city->name) : QString();
@@ -109,11 +114,18 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
     // How the measure was on the shortest, middle and longest days, or the like.
     // Rain and snow count from 1 mm and 1 cm, because NASA's figures cover a wide
     // area and are seldom exactly zero.
+    // In the user's own groups, that is the share of days in the best one.
+    std::vector<Pair> pairs = matched.pairs;
+    if (asGroups) {
+        for (Pair &pair : pairs)
+            pair.first = groupOf(reading.groups, pair.first) == 0 ? 1 : 0;
+    }
     QVariantList groups;
     if (result.moreNeeded == 0 && result.correlation) {
         std::vector<Group> split;
         std::vector<QString> names;
         if (inWordsOnly) {
+            const auto categories = byCategory(pairs, size_t(shown.words.size()));
             // Those with the most days, and the highest average of them at the top.
             constexpr size_t MostShown = 8;
             std::vector<size_t> order(categories.size());
@@ -126,27 +138,27 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
                 names.push_back(shown.words[qsizetype(place)]);
             }
         } else if (shown.form == ChartLayer::Form::YesNo) {
-            split = halves(matched.pairs, 0.5);
+            split = halves(pairs, 0.5);
             names = groupNames(data->reading);
         } else if (lookedUp) {
             const bool inHalves = *lookedUp == Layer::Rain || *lookedUp == Layer::Snow;
-            split = inHalves ? halves(matched.pairs, LayerText::shownAs(*lookedUp).factor) : thirds(matched.pairs);
+            split = inHalves ? halves(pairs, LayerText::shownAs(*lookedUp).factor) : thirds(pairs);
             names = groupNames(*lookedUp);
         } else {
-            split = thirds(matched.pairs);
+            split = thirds(pairs);
             names = groupNames(data->reading);
         }
-        double largest = isMood || set.reading.kind == Kind::YesNo ? 1 : 0;
+        double largest = isMood || isYesNo || asGroups ? 1 : 0;
         for (const Group &group : split)
             largest = std::max(largest, std::abs(group.average));
         for (size_t i = split.size(); i-- > 0;) {
             const Group &group = split[i];
             if (group.days == 0)
                 continue;
-            const bool isYesNo = set.reading.kind == Kind::YesNo;
-            const QString number = isYesNo ? tr("%1% %2").arg(std::lround(group.average * 100)).arg(YesNoText::yesAnswer(set.reading))
+            const QString number = asGroups ? tr("%1%").arg(std::lround(group.average * 100))
+                : isYesNo ? tr("%1% %2").arg(std::lround(group.average * 100)).arg(YesNoText::yesAnswer(set.reading))
                                            : locale.toString(group.average, 'g', 3);
-            const QString unit = toQt(set.reading.unit);
+            const QString unit = asGroups ? QString() : toQt(set.reading.unit);
             groups.append(QVariantMap{
                 {QStringLiteral("name"), names[i]},
                 {QStringLiteral("days"), inDays(group.days)},
@@ -190,6 +202,8 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
                        .arg(shown.name, combined[int(data->reading.combine)]));
     if (isMood)
         how.append(tr("The exact values were compared, not the seven names."));
+    if (asGroups)
+        how.append(tr("The exact values decide whether there is a link, however you group them."));
     QString credit;
     if (lookedUp && *lookedUp == Layer::Daylight) {
         how.append(tr("Daylight is from sunrise to sunset in %1, worked out on this device.").arg(city));
@@ -214,6 +228,8 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
             {QStringLiteral("more"), toQt(words.more)},
             {QStringLiteral("groupsTitle"), lookedUp ? groupsTitle(*lookedUp).arg(name) : tr("%1 by %2").arg(name, shown.name)},
             {QStringLiteral("groups"), groups},
+            {QStringLiteral("groupsNote"), asGroups ? tr("Share of days in your group \u201c%1\u201d.").arg(best)
+                 : isMood ? tr("The upright line is Neutral. Bars to the right are better.") : QString()},
             {QStringLiteral("fromMiddle"), isMood},
             {QStringLiteral("credit"), credit},
             {QStringLiteral("how"), how.join(u' ')}};

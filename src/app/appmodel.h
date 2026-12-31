@@ -6,6 +6,7 @@
 
 #include "chartlayer.h"
 #include "cities.h"
+#include "groupsmodel.h"
 #include "healthreader.h"
 #include "layerlist.h"
 #include "logmodel.h"
@@ -48,6 +49,9 @@ class AppModel : public QObject
     Q_PROPERTY(YesNoModel *yesNo READ yesNo CONSTANT)
     // Whether the chart shows everything as yes or no.
     Q_PROPERTY(bool asYesNo READ asYesNo WRITE setAsYesNo NOTIFY measureChanged)
+    // The user's own groups of moods, and whether the chart shows those.
+    Q_PROPERTY(GroupsModel *groups READ groups CONSTANT)
+    Q_PROPERTY(bool asGroups READ asGroups WRITE setAsGroups NOTIFY measureChanged)
     // What can go on the chart, for the user to choose from.
     Q_PROPERTY(LayerList *layerList READ layerList CONSTANT)
     // What the app calls that list. It is said in several places.
@@ -85,6 +89,9 @@ public:
     YesNoModel *yesNo() { return &m_yesNo; }
     bool asYesNo() const;
     void setAsYesNo(bool yesNo); // saved with the project
+    GroupsModel *groups() { return &m_groups; }
+    bool asGroups() const;
+    void setAsGroups(bool groups); // saved with the project; needs groups first
     LayerList *layerList() { return &m_layerList; }
     static QString layerListName() { return tr("Your data"); }
     QVariantMap problem() const { return m_problem; }
@@ -103,6 +110,8 @@ public:
 
     // The data set that the chart opens on, or null.
     const basset::DataSet *mainMeasure() const;
+    // How the chart reads it now. As groups, a yes or no about mood counts as moods.
+    basset::Reading measureReading() const;
     // The last `days` days of it, or all of them if `days` is 0.
     basset::Series measureSeries(int days) const;
     // The layers on the chart, from top to bottom.
@@ -188,6 +197,7 @@ private:
     void reportNotSaved(const QString &error); // nothing to report if it is empty
     // Swaps in a changed project if it can be saved.
     bool keep(const basset::Project &project);
+    void setView(basset::View view);
 
     // Whether it can go on the chart right now.
     bool mayShow(const basset::ChartItem &item) const;
@@ -210,5 +220,6 @@ private:
     LayerList m_layerList;
     LogModel m_log;
     YesNoModel m_yesNo;
+    GroupsModel m_groups;
     QVariantMap m_problem;
 };

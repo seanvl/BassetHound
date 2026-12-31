@@ -14,7 +14,7 @@
 
 // Basset Hound's own chart of the main measure, drawn with QPainter: a line, and
 // a dot for each day if the user wants them. Mood sits on its seven named levels, and any other number
-// has a plain scale. Each layer gets a strip of its own below, with its own scale.
+// has a plain scale. The user's own groups of moods get a line each. Each layer gets a strip of its own below, with its own scale.
 // Touch, hover or use the left and right arrow keys to read a day.
 class MeasureChart : public QQuickPaintedItem
 {
@@ -91,6 +91,7 @@ private:
     QString stripText(const Strip &strip, qsizetype day) const;
     double xOf(qsizetype day) const;
     double yOf(double value) const; // a mood level or a number
+    size_t groupAt(double value) const; // its place in m_groups
     double dotValue(double value) const;
     QColor dotColor(double value) const;
     QString words(double value, bool exact) const;
@@ -98,6 +99,7 @@ private:
     void selectAt(double x);
 
     void paintLevels(QPainter *painter) const;
+    void paintGroups(QPainter *painter) const;
     void paintNumbers(QPainter *painter) const;
     void paintDates(QPainter *painter) const;
     void paintDays(QPainter *painter) const;
@@ -115,6 +117,9 @@ private:
     // Each day is 100 or 0, so the line is how many of the days around it were yes.
     bool m_isYesNo = false;
     ChartLayer m_answers; // the words for yes and no
+    // Each day is the place of its group, where the worst one is 0. Empty for any other view.
+    std::vector<basset::MoodGroup> m_groups;
+    int m_ungrouped = 0; // days with only a yes or no, which are in no group
     QString m_unit;
     basset::Series m_all; // everything recorded
     basset::Series m_allTrend;

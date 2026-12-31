@@ -7,6 +7,7 @@ add_library(app_models STATIC
     ${app}/appmodel.cpp ${app}/appmodel.h
     ${app}/chartlayer.cpp ${app}/chartlayer.h
     ${app}/columnsmodel.cpp ${app}/columnsmodel.h
+    ${app}/groupsmodel.cpp ${app}/groupsmodel.h
     ${app}/healthreader_none.cpp ${app}/healthreader.h
     ${app}/importfile.cpp ${app}/importfile.h
     ${app}/importtext.cpp ${app}/importtext.h
@@ -22,7 +23,7 @@ add_library(app_models STATIC
 )
 target_include_directories(app_models PUBLIC ${app})
 target_link_libraries(app_models PUBLIC basset_engine Qt6::Network Qt6::Qml)
-foreach(name projects import layers log yesno)
+foreach(name projects import layers log yesno groups)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -88,6 +89,11 @@ add_screen_test(yes_no_dates ${rows} --yes-no dates --size 1200x900 --theme dark
 add_screen_test(yes_no_rule --sample --layers daylight --yes-no daylight --size 1200x900)
 add_screen_test(yes_no_mood_phone --sample --layers daylight --yes-no main --size 390x1400)
 add_screen_test(yes_no_alone --sample --yes-no alike --size 390x1100)
+# Moods in the user's own groups.
+add_screen_test(groups --sample --layers daylight --groups chart --size 1200x900)
+add_screen_test(groups_phone --sample --groups chart --size 390x844)
+add_screen_test(groups_edit --sample --groups edit --size 900x1100)
+add_screen_test(groups_edit_phone --sample --groups edit --size 390x844 --theme dark)
 add_screen_test(log_first --new --log= --size 390x844)
 add_screen_test(log --new --log Mood=yes,Coffee=no --size 900x1100)
 add_screen_test(log_many --sample --log Mood=5 --size 390x1500)

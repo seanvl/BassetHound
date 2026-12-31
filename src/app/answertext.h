@@ -23,7 +23,8 @@ public:
     // `series` holds the days of the measure to compare, and the layer has figures on
     // them.
     static QVariantMap of(const basset::Project &project, const basset::DataSet &set,
-                          const ChartLayer &layer, const basset::Series &series);
+                          const ChartLayer &layer, const basset::Series &series,
+                           bool asGroups = false);
 
 private:
     // What was compared on the least and the most of a layer.

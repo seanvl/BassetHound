@@ -173,7 +173,7 @@ static void saving()
     project.mainSet.clear();
     SAME(project.mainMeasure()->id, "n"); // not chosen, so a number comes first
     CHECK(!project.opensAsYesNo());
-    project.asYesNo = true;
+    project.view = View::YesNo;
     project.yesRules[Layer::Rain].from = 2.5;
     const std::string text = project.write();
     const auto loaded = Project::read(text);

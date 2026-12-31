@@ -90,6 +90,13 @@ double combined(const std::vector<double> &values, Combine how)
     return how == Combine::Total ? sum : sum / static_cast<double>(values.size());
 }
 
+Reading Reading::asMood() const
+{
+    Reading mood = *this;
+    mood.kind = Kind::Mood;
+    return mood;
+}
+
 std::optional<double> Reading::number(std::string_view text) const
 {
     std::string digits(trimmed(text));

@@ -64,12 +64,13 @@ about screens or where files are kept, so it builds and is tested by itself with
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Five
+projects, says which screen shows, and is the only one that saves a project. Six
 parts are models of their own: `App.list` is the project list (`projectlist`),
 `App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
 can go on the chart (`layerlist`). The question after an import and the panel at the
 top right of the chart both show that last one. `App.log` is logging by hand
-(`logmodel`), and `App.yesNo` is the chart as yes or no (`yesnomodel`).
+(`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
+where the user groups their moods (`groupsmodel`).
 
 **Logging by hand**
 
@@ -100,6 +101,15 @@ Going from yes or no to a scale, or back, changes the reading and never a record
    alike enough for that.
 3. `yesnomodel` holds the rows, and `yesnochart` draws them. `yesnotext` has the words.
 
+**Showing moods in the user's own groups**
+
+1. `groups` holds what a group is: a name, and the lowest of the seven levels in it. It
+   splits and joins them, and says which one a mood is in.
+2. `groupsmodel` runs the screen for that (`GroupsDialog.qml`), and saves the groups in
+   the reading of the data set. No record changes.
+3. `measurechart` draws a line for each group instead of the seven levels. The answer
+   still compares the exact moods, and only its bars follow the groups.
+
 **Answering whether two things go together**
 
 1. `link` matches the days that have both values, and works out the correlation and
@@ -117,7 +127,8 @@ has the rules that keep saved data safe. Read them before you change either file
 The `layers` of a project are what is on its chart, from top to bottom. A data set is
 in there as `data:` and its id. An older app keeps such an entry, but does not show it.
 
-`view` is how the chart was last shown, and `yesRules` what counts as yes for daylight
+`view` is how the chart was last shown, `groups` in a data set are the user's own groups
+of moods, and `yesRules` what counts as yes for daylight
 and weather. For a data set that rule is `yes` in its reading, next to `entry`, which
 says how it is logged, and `detail`, the scale behind a yes or no. Older apps keep all of
 these without using them.
@@ -141,6 +152,7 @@ these without using them.
 | What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
 | What counts as yes, and which days are unlike their group | `src/engine/yesno.cpp` |
 | The view as yes or no | `src/app/yesnomodel.cpp`, and `yesnochart.cpp` for how it looks |
+| Moods in the user's own groups | `src/engine/groups.cpp`, and `src/app/groupsmodel.cpp` for the screen |
 | Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
 | What can go on the chart, what comes ticked, and the search in that list | `src/app/layerlist.cpp` |
@@ -153,8 +165,8 @@ these without using them.
 
 - `src/engine/tests` checks reading, saving and calculating, without Qt. There is one
   file for each subject.
-- `tests/test_projects.cpp`, `test_import.cpp`, `test_layers.cpp`, `test_log.cpp` and
-  `test_yesno.cpp` check what the screens do, without drawing them.
+- `tests/test_projects.cpp`, `test_import.cpp`, `test_layers.cpp`, `test_log.cpp`,
+  `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without drawing them.
 - `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
   a screen gives a warning. The pictures are in `build/linux/tests` on Linux.
 
