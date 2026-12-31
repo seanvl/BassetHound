@@ -369,12 +369,14 @@ void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
     QString emptied; // the example, if everything in it was deleted
+    Json others; // what a newer app saved about it
     for (const Project &project : m_projects) {
         if (toQt(project.name) != name)
             continue;
         if (!project.dataSets.empty())
             return openProject(toQt(project.id));
         emptied = toQt(project.id);
+        others = project.others;
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
@@ -388,6 +390,7 @@ void AppModel::openSample()
         project.mainSet = main->id;
     if (!emptied.isEmpty())
         project.id = emptied.toStdString();
+    project.others = others;
     m_current = emptied;
     if (keep(project))
         setPage(QStringLiteral("chart"));

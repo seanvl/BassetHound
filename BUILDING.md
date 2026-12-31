@@ -112,6 +112,10 @@ pictures of the app, listed under "Artifacts" on the run's page.
   value is read can change later, but the value itself never does.
 - Import errors say what is wrong, where, and how to fix it. The import log must
   never hold values from a file.
+- Saving a project never drops what a newer app put in the file: names that
+  `src/engine/project.cpp` does not list are written back as they were. When you add
+  a name, add it to its list there. When you change what an existing name means, or
+  what a record holds, raise `FileFormat`, so that older apps leave the file alone.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
   possible.
 - The repository is public. Use made-up data only.
