@@ -415,13 +415,13 @@ void AppModel::deleteFolder(const QString &id)
 void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
-    QString emptied; // the example, if everything in it was deleted
+    const Project *old = nullptr; // the example, if everything in it was deleted
     for (const Project &project : m_projects) {
         if (toQt(project.name) != name)
             continue;
         if (!project.dataSets.empty())
             return openProject(toQt(project.id));
-        emptied = toQt(project.id);
+        old = &project;
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
@@ -433,9 +433,13 @@ void AppModel::openSample()
                     City{"Oslo, Norway", {59.91, 10.75}}, false}; // as in tools/make_samples.py
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
-    if (!emptied.isEmpty())
-        project.id = emptied.toStdString();
-    m_current = emptied;
+    if (old) { // its data comes back, and what was said about it stays
+        project.id = old->id;
+        project.description = old->description;
+        project.savedLayers = old->savedLayers;
+        project.others = old->others;
+    }
+    m_current = old ? toQt(old->id) : QString();
     if (keep(project)) {
         m_list.opened(m_current);
         setPage(QStringLiteral("chart"));

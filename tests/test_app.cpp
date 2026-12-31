@@ -81,6 +81,50 @@ private slots:
         QCOMPARE(AppModel(folder.path()).projects().size(), 0);
     }
 
+    // Changing a project keeps what a newer version of the app saved in it.
+    void keepsWhatNewerAppsSave()
+    {
+        QTemporaryDir folder;
+        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
+        const QString path = folder.filePath(QStringLiteral("projects/p.json"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"format":1,"id":"p","name":"Newer","main":"d","created":"","dataSets":[)"
+                   R"({"id":"d","name":"Mood","kind":"mood","combine":"average","column":"How I felt",)"
+                   R"("records":[["2026-01-01","5"]]}],"city":{"name":"Oslo","latitude":59.5,"longitude":10.5},)"
+                   R"("layers":["rain"],"description":"Mine","goal":"Rest"})");
+        file.close();
+
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("p"));
+        app.setShowsDaylight(true);
+        app.editData();
+        app.columns()->setName(0, QStringLiteral("Feeling"));
+        QVERIFY(app.finishTidy());
+        app.importFile(write("Date,Sleep\n2026-01-01,7\n"));
+        QVERIFY(app.finishTidy());
+
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray saved = file.readAll();
+        for (const char *kept : {R"("name":"Feeling")", R"("name":"Sleep")", R"("column":"How I felt")",
+                                 R"("layers":["rain","daylight"])", R"("description":"Mine")", R"("goal":"Rest")"})
+            QVERIFY2(saved.contains(kept), kept);
+        file.close();
+
+        // The same goes for the example, when it is opened again after its data was deleted.
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"format":1,"id":"p","name":"Made-up example","dataSets":[],"layers":["rain"],)"
+                   R"("description":"Mine","goal":"Rest"})");
+        file.close();
+        AppModel again(folder.path());
+        again.openSample();
+        QCOMPARE(again.page(), QStringLiteral("chart"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray example = file.readAll();
+        for (const char *kept : {R"("layers":["rain"])", R"("description":"Mine")", R"("goal":"Rest")", R"("records")"})
+            QVERIFY2(example.contains(kept), kept);
+    }
+
     void deletesOneDataSet()
     {
         QTemporaryDir folder;

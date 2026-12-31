@@ -297,6 +297,52 @@ static void samples()
     SAME(problems[0].title, "Line 14 has no date");
 }
 
+// Saving never drops what a newer app added to the file.
+static void newerProjects()
+{
+    const std::string newer = R"({"format":1,"id":"p","name":"Old","description":"Mine","main":"d","created":"2026-01-01T00:00:00",)"
+        R"("dataSets":[{"id":"d","name":"Mood","unit":"","kind":"mood","combine":"average","low":1,"high":7,)"
+        R"("decimalComma":false,"source":"a.csv","records":[["2026-01-01","5"]],"column":"How I felt"}],)"
+        R"("city":{"name":"Oslo","latitude":59.5,"longitude":10.5,"zone":"Europe/Oslo"},)"
+        R"("layers":["rain","daylight","snow"],"goal":"Rest","weather":{"days":[1,null,2.5]}})";
+    auto project = Project::read(newer);
+    CHECK(project.has_value());
+    SAME(project->write(), newer);
+
+    // What this app changes itself leaves the rest alone.
+    project->name = "New";
+    project->showsDaylight = false;
+    project->dataSets[0].reading.name = "Feeling";
+    auto changed = Json::read(project->write());
+    SAME((*changed)["name"].toText(), "New");
+    SAME((*changed)["layers"].write(), R"(["rain","snow"])");
+    SAME((*changed)["description"].toText(), "Mine");
+    SAME((*changed)["goal"].toText(), "Rest");
+    SAME((*changed)["weather"].write(), R"({"days":[1,null,2.5]})");
+    SAME((*changed)["dataSets"].at(0)["name"].toText(), "Feeling");
+    SAME((*changed)["dataSets"].at(0)["column"].toText(), "How I felt");
+    SAME((*changed)["city"]["zone"].toText(), "Europe/Oslo");
+    project->showsDaylight = true;
+    SAME((*Json::read(project->write()))["layers"].write(), R"(["rain","daylight","snow"])");
+    // Another city does not get what was said about the old one.
+    project->city = City{"Bergen", {60.5, 5.5}};
+    SAME((*Json::read(project->write()))["city"]["zone"].type(), Json::Null);
+
+    // Everything this app writes is on its own lists of names.
+    Project full{"p", "Full", "d1", "", readFile("Date,Mood\n2026-01-01,5\n").dataSets(),
+                 City{"Oslo", {59.5, 10.5}}, true};
+    full.dataSets[0].id = "d1";
+    const auto own = Project::read(full.write());
+    CHECK(own.has_value());
+    SAME(own->others.items().size(), std::size_t(0));
+    SAME(own->dataSets[0].others.items().size(), std::size_t(0));
+    SAME(own->city->others.items().size(), std::size_t(0));
+
+    // A record with more in it than this app can keep: the file is left alone.
+    CHECK(!Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"mood","combine":"average",)"
+                         R"("records":[["2026-01-01","5","more"]]}]})"));
+}
+
 static void library()
 {
     Library library;
@@ -377,6 +423,7 @@ int main()
     badFiles();
     badRows();
     samples();
+    newerProjects();
     largeFile();
     return report();
 }
