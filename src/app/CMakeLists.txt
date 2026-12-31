@@ -35,12 +35,17 @@ qt_add_qml_module(bassethound
         qml/TopBar.qml
         qml/Words.qml
     SOURCES
+        answertext.cpp answertext.h
         appmodel.cpp appmodel.h
         columnsmodel.cpp columnsmodel.h
         convert.h
+        importfile.cpp importfile.h
+        importtext.cpp importtext.h
+        layertext.cpp layertext.h
         measurechart.cpp measurechart.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
+        tidymodel.cpp tidymodel.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h
 )

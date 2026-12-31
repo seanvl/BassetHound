@@ -1,0 +1,278 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Importing a file and tidying it up.
+
+#include "convert.h"
+#include "helpers.h"
+
+#include <QTest>
+
+using namespace basset;
+
+class TestImport : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        // The same units and dates on every computer.
+        QLocale::setDefault(QLocale::c());
+    }
+
+    void sameDataIsNotAddedTwice()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        const QByteArray file("Date,Noise,Note\n2026-01-01,40,a\n2026-01-02,50,b\n2026-01-03,45,b\n");
+        const auto holds = [&app] {
+            return app.projects()[0].toMap()[QStringLiteral("holds")].toString();
+        };
+        const auto join = [&app](int row) {
+            return app.tidy()->columns()->index(row).data(ColumnsModel::JoinRole).toInt();
+        };
+        const auto records = [&app] { return app.mainMeasure()->records.size(); };
+        app.importFile(write(file));
+        QVERIFY(!app.tidy()->nothingNew());
+        app.tidy()->columns()->setName(0, QStringLiteral("Loudness"));
+        QVERIFY(app.finishTidy());
+
+        // The file's name and the new name of the data set make no difference.
+        app.importFile(write(file, QStringLiteral("other.csv")));
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QVERIFY(app.tidy()->nothingNew());
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+        QCOMPARE(holds(), QStringLiteral("Loudness, Note"));
+        QCOMPARE(records(), size_t(3));
+
+        // Unless the user wants a copy.
+        app.importFile(write(file));
+        app.tidy()->columns()->setJoin(0, int(Join::Separate));
+        QVERIFY(!app.tidy()->nothingNew());
+        QVERIFY(app.finishTidy());
+        QCOMPARE(holds(), QStringLiteral("Loudness, Note, Noise"));
+        app.editData();
+        app.deleteDataSet(app.tidy()->columns()->index(2).data(ColumnsModel::KeyRole).toString());
+
+        // More records go into the data sets that are there.
+        app.importFile(write(file + "2026-01-04,60,c\n"));
+        QCOMPARE(join(0), int(Join::KeepOld));
+        QVERIFY(!app.tidy()->nothingNew());
+        QVERIFY(app.finishTidy());
+        QCOMPARE(holds(), QStringLiteral("Loudness, Note"));
+        QCOMPARE(records(), size_t(4));
+
+        // Values that differ are asked about, and nothing is saved until then.
+        app.importFile(write("Date,Noise\n2026-01-03,45\n2026-01-04,61\n2026-01-05,30\n"));
+        QCOMPARE(join(0), int(Join::Ask));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidy()->error().isEmpty());
+        QCOMPARE(records(), size_t(4));
+        // Leaving it out is an answer too.
+        app.tidy()->columns()->setLeftOut(0, true);
+        QVERIFY(!app.finishTidy());
+        QCOMPARE(app.tidy()->error(), QStringLiteral("Everything is left out. Choose something else for at least one column."));
+        app.tidy()->columns()->setLeftOut(0, false);
+        QCOMPARE(join(0), int(Join::Ask));
+        app.tidy()->columns()->setJoin(0, int(Join::UseNew));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(records(), size_t(5));
+        QCOMPARE(app.mainMeasure()->records[3].text, std::string("61"));
+
+        // It is saved, and dates that have to be asked about are compared afterwards.
+        AppModel again(folder.path());
+        again.openProject(again.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QCOMPARE(again.mainMeasure()->records.size(), size_t(5));
+        again.importFile(write("Date,Noise\n01/02/2026,50\n01/03/2026,45\n"));
+        QVERIFY(!again.tidy()->nothingNew());
+        again.tidy()->setDateOrder(int(DateOrder::MonthFirst));
+        QVERIFY(again.tidy()->nothingNew());
+        again.tidy()->setDateOrder(int(DateOrder::DayFirst));
+        QVERIFY(!again.tidy()->nothingNew());
+
+        // The same goes for a file with two date columns.
+        again.importFile(write("Date,Noise,Sent\n2026-01-02,50,2026-03-01\n2026-01-03,45,2026-03-02\n"));
+        again.tidy()->columns()->setLeftOut(0, false);
+        QVERIFY(!again.tidy()->nothingNew());
+        again.tidy()->setDateColumn(0);
+        QCOMPARE(again.tidy()->columns()->index(0).data(ColumnsModel::JoinRole).toInt(), int(Join::KeepOld));
+    }
+
+    void rejectsTheWholeFile()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood\n2026-01-01,5\n,secret\n2026-01-03,x,y\n"));
+        QCOMPARE(app.page(), QStringLiteral("import"));
+        QVERIFY(!app.hasData());
+        QCOMPARE(app.problem()[QStringLiteral("first")].toString(), QStringLiteral("Line 3 has no date"));
+        QCOMPARE(app.problem()[QStringLiteral("others")].toList().size(), 1);
+        QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
+
+        // The log says where and why, and never holds what was in the file.
+        QFile log(folder.filePath(QStringLiteral("import-log.txt")));
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const QByteArray text = log.readAll();
+        QVERIFY(text.contains("test.csv"));
+        QVERIFY(text.contains("Line 3 has no date"));
+        QVERIFY(text.contains("Line 4 has too many columns"));
+        QVERIFY(!text.contains("secret"));
+
+        app.importFile(QUrl::fromLocalFile(QStringLiteral("/nowhere/gone.csv")));
+        QVERIFY(app.problem()[QStringLiteral("title")].toString().contains(QStringLiteral("gone.csv")));
+    }
+
+    void aColumnCanBeReadAnotherWay()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Score\n2026-01-01,5,1\n2026-01-02,6,2\n2026-01-03,7,none\n"));
+        QVERIFY(app.problem()[QStringLiteral("canAdjust")].toBool());
+        app.adjustColumns();
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QVERIFY(!app.finishTidy()); // the same problem as before
+        app.closeProblem();
+        app.tidy()->columns()->setKind(rowNamed(app.tidy()->columns(), QStringLiteral("Score")), int(Kind::Note));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+    }
+
+    void asksForCorrections()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Steps\n03/04/2026,5,10\n05/04/2026,6,20\n"));
+        QCOMPARE(app.tidy()->dateOrders().size(), 2);
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidy()->error().isEmpty());
+        app.tidy()->setDateOrder(int(DateOrder::DayFirst));
+        QCOMPARE(app.tidy()->error(), QString());
+
+        ColumnsModel *columns = app.tidy()->columns();
+        const auto errorAt = [&](int row, ColumnsModel::Role role) {
+            return columns->index(row).data(role).toString();
+        };
+        columns->setName(1, QStringLiteral(" "));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!errorAt(1, ColumnsModel::NameErrorRole).isEmpty());
+        columns->setName(1, QStringLiteral("mood"));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!errorAt(1, ColumnsModel::NameErrorRole).isEmpty());
+        columns->setName(1, QStringLiteral("Walked"));
+
+        for (const auto &[low, high] : QList<QPair<QString, QString>>{
+                 {"", "10"}, {"10", "1"}, {"1", "5"}}) { // blank, backward, too short for a 6
+            columns->setScale(0, low, high);
+            QVERIFY(!errorAt(0, ColumnsModel::ScaleErrorRole).isEmpty());
+            QVERIFY(!app.finishTidy());
+        }
+        columns->setScale(0, QStringLiteral("0"), QStringLiteral("10"));
+        QVERIFY(app.finishTidy());
+        QCOMPARE(toQt(app.mainMeasure()->records[0].when.day), QDate(2026, 4, 3));
+        QCOMPARE(daily(app.mainMeasure()->records, app.mainMeasure()->reading).begin()->second, 0.0);
+    }
+
+    void leavingEverythingOutIsRefused()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+        app.tidy()->columns()->setLeftOut(0, true);
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidy()->error().isEmpty());
+        app.cancelTidy();
+        QCOMPARE(app.page(), QStringLiteral("import"));
+        QVERIFY(!app.hasData());
+    }
+
+    void leavingOutCanBeUndone()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Steps\n2026-01-01,5,10\n2026-01-02,6,20\n"));
+        ColumnsModel *columns = app.tidy()->columns();
+        const auto kind = [&] { return columns->index(1).data(ColumnsModel::KindRole).toInt(); };
+        // It is a button, not one of the kinds.
+        QVERIFY(!columns->index(1).data(ColumnsModel::KindsRole).toList().contains(int(Kind::LeaveOut)));
+        columns->setKind(1, int(Kind::Category));
+        columns->setLeftOut(1, true);
+        QCOMPARE(kind(), int(Kind::LeaveOut));
+        columns->setLeftOut(1, false);
+        QCOMPARE(kind(), int(Kind::Category)); // as it was, not a new guess
+        columns->setKind(1, int(Kind::Number));
+        QVERIFY(app.finishTidy());
+
+        // After saving, it is hidden and its records stay.
+        app.editData();
+        columns->setLeftOut(1, true);
+        QVERIFY(app.finishTidy());
+        app.editData();
+        QCOMPARE(kind(), int(Kind::LeaveOut));
+        columns->setLeftOut(1, false);
+        QCOMPARE(kind(), int(Kind::Number));
+    }
+
+    void asksWhichDatesToUse()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+
+        // With one date column there is nothing to choose, and no other column is
+        // offered.
+        app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+        QCOMPARE(app.tidy()->dateColumns().size(), 1);
+        QCOMPARE(app.tidy()->dateColumn(), 0);
+
+        // The blank in "Fixed" is no problem unless that column is chosen.
+        app.importFile(write("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6,\n"));
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QCOMPARE(app.tidy()->dateColumns().size(), 2);
+        QCOMPARE(app.tidy()->dateColumn(), -1);
+        QCOMPARE(app.tidy()->dateText(), QString());
+        // Each is shown by name with its first rows, next to the rest of those rows.
+        const QVariantMap fixed = app.tidy()->dateColumns()[1].toMap();
+        QCOMPARE(fixed[QStringLiteral("name")].toString(), QStringLiteral("Fixed"));
+        QCOMPARE(fixed[QStringLiteral("values")].toStringList(), QStringList({QStringLiteral("2026-02-01"), QString()}));
+        QCOMPARE(fixed[QStringLiteral("blank")].toInt(), 1);
+        QCOMPARE(app.tidy()->otherColumns().size(), 1);
+        QCOMPARE(app.tidy()->otherColumns()[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("Cost"));
+        QCOMPARE(app.tidy()->columns()->rowCount(), 1); // neither date column is data yet
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidy()->error().isEmpty());
+        QVERIFY(!app.hasData());
+
+        app.tidy()->columns()->setName(0, QStringLiteral("Price"));
+        app.tidy()->setDateColumn(1);
+        QCOMPARE(app.tidy()->dateColumn(), 1);
+        QCOMPARE(app.tidy()->error(), QString());
+        QVERIFY(!app.finishTidy());
+        QVERIFY(app.problem()[QStringLiteral("canAdjust")].toBool());
+        app.adjustColumns();
+
+        app.tidy()->setDateColumn(0); // the app's own guess has to be confirmed too
+        QCOMPARE(app.tidy()->dateColumn(), 0);
+        QCOMPARE(app.tidy()->columns()->rowCount(), 2);
+        QCOMPARE(rowNamed(app.tidy()->columns(), QStringLiteral("Price")), 0);
+        QVERIFY(app.finishTidy());
+        QCOMPARE(toQt(app.mainMeasure()->records[0].when.day), QDate(2026, 1, 1));
+
+        // A mistake that no choice can solve is still reported at once.
+        app.cancelTidy();
+        app.importFile(write("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6\n"));
+        QVERIFY(!app.problem().isEmpty());
+        QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestImport)
+#include "test_import.moc"

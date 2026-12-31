@@ -1,24 +1,36 @@
 # The engine has its own tests, in src/engine/tests.
-qt_add_executable(test_app test_app.cpp
-    ${PROJECT_SOURCE_DIR}/src/app/appmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/appmodel.h
-    ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.h
-    ${PROJECT_SOURCE_DIR}/src/app/projectlist.cpp ${PROJECT_SOURCE_DIR}/src/app/projectlist.h
-    ${PROJECT_SOURCE_DIR}/src/app/projectstore.cpp ${PROJECT_SOURCE_DIR}/src/app/projectstore.h
-    ${PROJECT_SOURCE_DIR}/src/app/weatherlookup.cpp ${PROJECT_SOURCE_DIR}/src/app/weatherlookup.h
+
+# What the screens do, without the screens.
+set(app ${PROJECT_SOURCE_DIR}/src/app)
+add_library(app_models STATIC
+    ${app}/answertext.cpp ${app}/answertext.h
+    ${app}/appmodel.cpp ${app}/appmodel.h
+    ${app}/columnsmodel.cpp ${app}/columnsmodel.h
+    ${app}/importfile.cpp ${app}/importfile.h
+    ${app}/importtext.cpp ${app}/importtext.h
+    ${app}/layertext.cpp ${app}/layertext.h
+    ${app}/projectlist.cpp ${app}/projectlist.h
+    ${app}/projectstore.cpp ${app}/projectstore.h
+    ${app}/tidymodel.cpp ${app}/tidymodel.h
+    ${app}/weatherlookup.cpp ${app}/weatherlookup.h
 )
-qt_add_resources(test_app cities
-    PREFIX /data
-    BASE ${PROJECT_SOURCE_DIR}/data
-    FILES ${PROJECT_SOURCE_DIR}/data/cities.txt
-)
-target_include_directories(test_app PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(test_app PRIVATE basset_engine Qt6::Network Qt6::Qml Qt6::Test)
-qt_add_resources(test_app samples
-    PREFIX /samples
-    BASE ${PROJECT_SOURCE_DIR}/samples
-    FILES ${PROJECT_SOURCE_DIR}/samples/mood-and-sleep.csv
-)
-add_test(NAME app COMMAND test_app)
+target_include_directories(app_models PUBLIC ${app})
+target_link_libraries(app_models PUBLIC basset_engine Qt6::Network Qt6::Qml)
+foreach(name projects import layers)
+    qt_add_executable(test_${name} test_${name}.cpp helpers.h)
+    target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
+    qt_add_resources(test_${name} cities
+        PREFIX /data
+        BASE ${PROJECT_SOURCE_DIR}/data
+        FILES ${PROJECT_SOURCE_DIR}/data/cities.txt
+    )
+    qt_add_resources(test_${name} samples
+        PREFIX /samples
+        BASE ${PROJECT_SOURCE_DIR}/samples
+        FILES ${PROJECT_SOURCE_DIR}/samples/mood-and-sleep.csv
+    )
+    add_test(NAME app_${name} COMMAND test_${name})
+endforeach()
 
 # Starts the real app without a display and checks that each screen draws. A
 # mistake in a screen's QML makes the app print a warning, which fails the test.

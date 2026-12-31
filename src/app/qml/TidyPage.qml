@@ -10,26 +10,26 @@ Page {
 
     TopBar { stage: 1 }
     Title {
-        text: App.nothingNew ? qsTr("You already have this data")
-            : App.importing ? qsTr("Did the app guess right?") : qsTr("Your data")
+        text: App.tidy.nothingNew ? qsTr("You already have this data")
+            : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Your data")
         topPadding: 12
     }
     Words {
         quiet: true
         font.pixelSize: 18
-        text: App.tidyText
+        text: App.tidy.text
     }
     PushButton {
         look: "main"
-        visible: App.nothingNew
+        visible: App.tidy.nothingNew
         text: qsTr("Back to the chart")
         onClicked: App.finishTidy()
     }
 
-    DateCard { visible: App.importing }
+    DateCard { visible: App.tidy.importing }
 
     Card {
-        visible: App.mainChoices.length > 1 && !App.nothingNew
+        visible: App.tidy.mainChoices.length > 1 && !App.tidy.nothingNew
         Words {
             text: qsTr("What should the chart open on?")
             font { pixelSize: 21; weight: Font.ExtraBold }
@@ -38,35 +38,35 @@ Page {
             width: parent.width
             spacing: 10
             Repeater {
-                model: App.mainChoices
+                model: App.tidy.mainChoices
                 PushButton {
                     required property var modelData
                     text: modelData.name === "" ? qsTr("(no name)") : modelData.name
-                    chosen: App.mainKey === modelData.key
-                    onClicked: App.mainKey = modelData.key
+                    chosen: App.tidy.mainKey === modelData.key
+                    onClicked: App.tidy.mainKey = modelData.key
                 }
             }
         }
     }
 
     Repeater {
-        model: App.columns
+        model: App.tidy.columns
         ColumnCard { onDeleteAsked: remove.ask(key, name) }
     }
 
     Words {
-        visible: App.mainChoices.length === 0
+        visible: App.tidy.mainChoices.length === 0
         text: qsTr("The chart needs something measured, such as mood or any set of numbers. You can save "
                  + "this now and bring one in later.")
     }
-    ErrorText { text: App.tidyError }
+    ErrorText { text: App.tidy.error }
     Flow {
-        visible: !App.nothingNew
+        visible: !App.tidy.nothingNew
         width: parent.width
         spacing: 12
         PushButton {
             look: "main"
-            text: App.importing ? qsTr("Looks right, import it") : qsTr("Save")
+            text: App.tidy.importing ? qsTr("Looks right, import it") : qsTr("Save")
             onClicked: App.finishTidy()
         }
         PushButton {

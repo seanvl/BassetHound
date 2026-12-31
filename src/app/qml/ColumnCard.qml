@@ -53,7 +53,7 @@ Card {
             anchors.right: parent.right
             text: card.isLeftOut ? qsTr("Bring it back") : qsTr("Leave it out")
             Accessible.name: (card.isLeftOut ? qsTr("Bring back %1") : qsTr("Leave out %1")).arg(card.name)
-            onClicked: App.columns.setLeftOut(card.index, !card.isLeftOut)
+            onClicked: App.tidy.columns.setLeftOut(card.index, !card.isLeftOut)
         }
     }
     Words {
@@ -76,7 +76,7 @@ Card {
                 width: Math.min(implicitWidth, parent.width)
                 text: modelData.text
                 chosen: card.join === modelData.join
-                onClicked: App.columns.setJoin(card.index, modelData.join)
+                onClicked: App.tidy.columns.setJoin(card.index, modelData.join)
             }
         }
     }
@@ -94,14 +94,14 @@ Card {
             label: qsTr("Treat it as")
             options: card.kinds.map(kind => card.kindNames[kind])
             current: card.kinds.indexOf(card.kind)
-            onChosen: index => App.columns.setKind(card.index, card.kinds[index])
+            onChosen: index => App.tidy.columns.setKind(card.index, card.kinds[index])
         }
         Field {
             width: card.half
             label: qsTr("Name")
             text: card.name
             error: card.nameError
-            onEdited: text => App.columns.setName(card.index, text)
+            onEdited: text => App.tidy.columns.setName(card.index, text)
         }
         Field {
             visible: card.isNumber
@@ -109,7 +109,7 @@ Card {
             label: qsTr("Unit (optional)")
             placeholder: qsTr("Such as hours or kg")
             text: card.unit
-            onEdited: text => App.columns.setUnit(card.index, text)
+            onEdited: text => App.tidy.columns.setUnit(card.index, text)
         }
         Field {
             id: lowest
@@ -117,7 +117,7 @@ Card {
             width: card.half
             label: qsTr("Number that means Very Unpleasant")
             hints: Qt.ImhFormattedNumbersOnly
-            onEdited: App.columns.setScale(card.index, lowest.text, highest.text)
+            onEdited: App.tidy.columns.setScale(card.index, lowest.text, highest.text)
             Component.onCompleted: text = card.low
         }
         Field {
@@ -126,7 +126,7 @@ Card {
             width: card.half
             label: qsTr("Number that means Very Pleasant")
             hints: Qt.ImhFormattedNumbersOnly
-            onEdited: App.columns.setScale(card.index, lowest.text, highest.text)
+            onEdited: App.tidy.columns.setScale(card.index, lowest.text, highest.text)
             Component.onCompleted: text = card.high
         }
         Choice {
@@ -136,14 +136,14 @@ Card {
             options: [qsTr("Their average"), qsTr("Their total"), qsTr("The first"), qsTr("The last"),
                 qsTr("The highest"), qsTr("The lowest")]
             current: card.combine
-            onChosen: index => App.columns.setCombine(card.index, index)
+            onChosen: index => App.tidy.columns.setCombine(card.index, index)
         }
     }
     ErrorText {
         text: card.isMood && !card.isJoined ? card.scaleError : ""
     }
     PushButton {
-        visible: !App.importing // until then, leaving it out does the same
+        visible: !App.tidy.importing // until then, leaving it out does the same
         text: qsTr("Delete")
         Accessible.name: qsTr("Delete %1").arg(card.name)
         onClicked: card.deleteAsked()

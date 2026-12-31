@@ -1,0 +1,443 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "tidymodel.h"
+
+#include "convert.h"
+#include "importfile.h"
+#include "importtext.h"
+#include "text.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+
+#include <algorithm>
+
+using namespace basset;
+
+static constexpr qint64 SizeLimit = 100 * 1024 * 1024;
+
+TidyModel::TidyModel(const ProjectStore &store, std::function<const Project *()> project, QObject *parent)
+    : QObject(parent)
+    , m_store(store)
+    , m_project(std::move(project))
+{
+    connect(&m_columns, &ColumnsModel::edited, this, [this] {
+        m_error.clear();
+        emit changed();
+    });
+}
+
+bool TidyModel::read(const QUrl &url)
+{
+    // On a phone, the address can be something only QFile understands.
+    const QString path = url.isLocalFile() ? url.toLocalFile() : url.toString();
+    const QString name = QFileInfo(url.path()).fileName();
+    m_draft.reset();
+    if (!m_project())
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        reject(name, tr("The app could not open this file (%1)").arg(file.errorString()),
+               tr("Check that the file is still there and that you are allowed to open it, "
+                  "then choose it again."));
+        return false;
+    }
+    if (file.size() > SizeLimit) {
+        reject(name, tr("This file is larger than 100 MB"),
+               tr("Split it into smaller files, and import them one at a time."));
+        return false;
+    }
+
+    FileError error;
+    auto draft = std::make_unique<ImportDraft>(readDraft(file.readAll(), error));
+    if (!error.title.empty()) {
+        reject(name, toQt(error.title), toQt(error.fix));
+        return false;
+    }
+    m_fileName = name;
+    m_draft = std::move(draft);
+    findMatches();
+    // What the user chose for the same data before is a better guess than a new one.
+    for (size_t i = 0; i < m_matches.size(); ++i) {
+        if (!m_matches[i] || !m_matches[i]->overlap.fits)
+            continue;
+        Reading reading = m_project()->dataSets[m_matches[i]->set].reading;
+        if (reading.kind == Kind::LeaveOut)
+            continue;
+        reading.name = m_draft->readings[i].name;
+        m_draft->readings[i] = reading;
+    }
+    auto problems = m_draft->check();
+    // Problems with the dates can wait until it is clear which column holds them.
+    if (!m_draft->dateColumnIsKnown()) {
+        problems.erase(std::remove_if(problems.begin(), problems.end(),
+                                      [](const Problem &problem) { return problem.aboutValue; }),
+                       problems.end());
+    }
+    if (!problems.empty()) {
+        reject(problems);
+        return false;
+    }
+    showDraft();
+    return true;
+}
+
+void TidyModel::showSaved()
+{
+    const Project *project = m_project();
+    if (!project)
+        return;
+    m_draft.reset();
+    QList<ColumnsModel::Column> columns;
+    for (const DataSet &set : project->dataSets) {
+        std::vector<std::string_view> values;
+        values.reserve(set.records.size());
+        for (const Record &record : set.records)
+            values.push_back(record.text);
+        columns.append({toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true});
+    }
+    m_mainKey = toQt(project->mainSet);
+    m_columns.setColumns(columns);
+}
+
+void TidyModel::showDraft()
+{
+    // A name the project already has gets a number, so the guess can be saved.
+    QStringList used = takenNames();
+    QList<ColumnsModel::Column> columns;
+    for (size_t i = 0; i < m_draft->readings.size(); ++i) {
+        ColumnsModel::Column column{toQt(newId()), m_draft->readings[i], m_draft->facts[i], {}, {},
+                                    isData(i)};
+        // Hidden ones too, as they show up when the user picks another date column.
+        const QString wanted = toQt(column.reading.name);
+        QString name = wanted;
+        for (int n = 2; used.contains(name, Qt::CaseInsensitive); ++n)
+            name = wanted + u' ' + QString::number(n);
+        column.reading.name = name.toStdString();
+        used.append(name);
+        columns.append(column);
+    }
+    putMatches(columns);
+    m_mainKey.clear();
+    m_columns.setColumns(columns);
+}
+
+std::optional<Project> TidyModel::finished()
+{
+    if (!m_project())
+        return std::nullopt;
+    const auto &columns = m_columns.columns();
+    if (m_draft && !m_draft->dateColumnIsKnown()) {
+        setError(tr("Choose which column holds the dates. It is the first question on this page."));
+        return std::nullopt;
+    }
+    if (m_draft && !m_draft->dateOrder()) {
+        setError(tr("Choose how the dates are read. It is the first question on this page."));
+        return std::nullopt;
+    }
+    if (std::none_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
+            return column.shown && (column.isJoined() || column.reading.kind != Kind::LeaveOut);
+        })) {
+        setError(tr("Everything is left out. Choose something else for at least one column."));
+        return std::nullopt;
+    }
+    if (std::any_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
+            return column.shown && column.isJoined() && column.join == Join::Ask;
+        })) {
+        setError(tr("Some values in the file differ from the ones in the project. Choose which to "
+                    "keep, above."));
+        return std::nullopt;
+    }
+    if (!m_columns.validate(takenNames())) {
+        setError(tr("Something above needs correcting. It is marked in red."));
+        return std::nullopt;
+    }
+
+    Project project = *m_project();
+    const QString main = mainKey();
+    if (m_draft) {
+        const auto isAdded = [&columns](size_t i) {
+            return columns[int(i)].shown && columns[int(i)].isJoined();
+        };
+        for (size_t i = 0; i < m_draft->readings.size(); ++i) {
+            m_draft->readings[i] = columns[int(i)].reading;
+            if (!isAdded(i))
+                continue;
+            if (m_matches[i]->overlap.nothingNew())
+                m_draft->readings[i].kind = Kind::LeaveOut;
+            else
+                m_draft->readings[i] = project.dataSets[m_matches[i]->set].reading;
+        }
+        const auto problems = m_draft->check();
+        if (!problems.empty()) {
+            reject(problems);
+            return std::nullopt;
+        }
+        for (size_t i = 0; i < m_draft->readings.size(); ++i) {
+            if (!isAdded(i))
+                continue;
+            DataSet &set = project.dataSets[m_matches[i]->set];
+            addTo(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading, columns[int(i)].join);
+            m_draft->readings[i].kind = Kind::LeaveOut; // so it is not a new data set too
+        }
+        const std::vector<DataSet> added = newDataSets(*m_draft, m_fileName);
+        project.dataSets.insert(project.dataSets.end(), added.begin(), added.end());
+        project.mainSet = main.toStdString();
+        // The choice of main measure was made before the new data sets had ids.
+        for (const auto &column : columns) {
+            for (const DataSet &set : added) {
+                if (column.key == main && set.reading.name == column.reading.name)
+                    project.mainSet = set.id;
+            }
+        }
+    } else {
+        for (int i = 0; i < columns.size(); ++i)
+            project.dataSets[size_t(i)].reading = columns[i].reading;
+        project.mainSet = main.toStdString();
+    }
+    return project;
+}
+
+void TidyModel::stop()
+{
+    m_draft.reset();
+}
+
+void TidyModel::cancel()
+{
+    stop();
+    setError({});
+}
+
+bool TidyModel::nothingNew() const
+{
+    int matched = 0;
+    for (const auto &column : m_columns.columns()) {
+        if (!column.shown || (!column.isJoined() && column.reading.kind == Kind::LeaveOut))
+            continue;
+        if (!column.isJoined() || !column.match[QStringLiteral("nothingNew")].toBool())
+            return false;
+        ++matched;
+    }
+    return m_draft && matched > 0;
+}
+
+QString TidyModel::text() const
+{
+    if (!m_draft)
+        return tr("This is how the app reads your data. Your records are never changed, only how "
+                  "they are read and shown.");
+    if (nothingNew())
+        return tr("Everything in %1 is in this project, so there is nothing to add.").arg(m_fileName);
+    return tr("The app looked at the %1 records in %2 and made a guess for each column. Correct "
+              "anything it got wrong, or just carry on.")
+        .arg(QLocale().toString(qulonglong(m_draft->rowCount())), m_fileName);
+}
+
+QVariantList TidyModel::dateColumns() const
+{
+    QVariantList choices;
+    if (m_draft) {
+        for (const size_t column : m_draft->dateColumns())
+            choices.append(preview(column));
+    }
+    return choices;
+}
+
+QVariantList TidyModel::otherColumns() const
+{
+    constexpr int MostShown = 8; // enough to recognize the rows by
+    QVariantList others;
+    if (!m_draft)
+        return others;
+    const auto &dates = m_draft->dateColumns();
+    for (size_t i = 0; i < m_draft->columnNames().size() && others.size() < MostShown; ++i) {
+        if (std::find(dates.begin(), dates.end(), i) == dates.end())
+            others.append(preview(i));
+    }
+    return others;
+}
+
+int TidyModel::dateColumn() const
+{
+    if (!m_draft || !m_draft->dateColumnIsKnown())
+        return -1;
+    const auto &choices = m_draft->dateColumns();
+    return int(std::find(choices.begin(), choices.end(), m_draft->dateColumn()) - choices.begin());
+}
+
+void TidyModel::setDateColumn(int choice)
+{
+    if (!m_draft || choice < 0 || size_t(choice) >= m_draft->dateColumns().size() || choice == dateColumn())
+        return;
+    m_draft->setDateColumn(m_draft->dateColumns()[size_t(choice)]);
+    findMatches();
+    // What the user already chose for the other columns stays.
+    auto columns = m_columns.columns();
+    for (int i = 0; i < columns.size(); ++i)
+        columns[i].shown = isData(size_t(i));
+    putMatches(columns);
+    m_columns.setColumns(columns);
+}
+
+QString TidyModel::dateText() const
+{
+    if (!m_draft || !m_draft->dateColumnIsKnown())
+        return {};
+    const QString dates = toQt(m_draft->columnNames()[m_draft->dateColumn()]);
+    if (m_draft->timeColumn() != ImportDraft::None)
+        return tr("The date comes from the %1 column, and the time of day from %2.")
+            .arg(dates, toQt(m_draft->columnNames()[m_draft->timeColumn()]));
+    return tr("The date comes from the %1 column. A date without a time means the whole day.").arg(dates);
+}
+
+QStringList TidyModel::dateOrders() const
+{
+    // Only asked when every date in the file could be read two ways.
+    if (!m_draft || !m_draft->dateColumnIsKnown() || m_draft->exampleDate().empty())
+        return {};
+    QStringList orders;
+    for (const DateOrder order : {DateOrder::MonthFirst, DateOrder::DayFirst})
+        orders.append(QLocale().toString(toQt(readWhen(m_draft->exampleDate(), order).when.day),
+                                         QLocale::LongFormat));
+    return orders;
+}
+
+int TidyModel::dateOrder() const
+{
+    return m_draft && m_draft->dateOrder() ? int(*m_draft->dateOrder()) : -1;
+}
+
+void TidyModel::setDateOrder(int order)
+{
+    if (!m_draft || order < 0 || order > 1)
+        return;
+    m_draft->setDateOrder(DateOrder(order));
+    findMatches();
+    auto columns = m_columns.columns();
+    putMatches(columns);
+    m_columns.setColumns(columns);
+}
+
+QVariantList TidyModel::mainChoices() const
+{
+    QVariantList choices;
+    const auto add = [&](const QString &key, const Reading &reading) {
+        if (reading.canBeCharted())
+            choices.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
+                                       {QStringLiteral("mood"), reading.kind == Kind::Mood}});
+    };
+    if (const Project *project = m_project(); project && m_draft) {
+        for (const DataSet &set : project->dataSets)
+            add(toQt(set.id), set.reading);
+    }
+    for (const auto &column : m_columns.columns()) {
+        if (column.shown && !column.isJoined())
+            add(column.key, column.reading);
+    }
+    return choices;
+}
+
+QString TidyModel::mainKey() const
+{
+    const QVariantList choices = mainChoices();
+    const Project *project = m_project();
+    const DataSet *saved = project ? project->mainMeasure() : nullptr;
+    for (const QString &wanted : {m_mainKey, saved ? toQt(saved->id) : QString()}) {
+        for (const QVariant &choice : choices) {
+            if (choice.toMap()[QStringLiteral("key")] == wanted)
+                return wanted;
+        }
+    }
+    // Mood first, then whatever comes first.
+    for (const QVariant &choice : choices) {
+        if (choice.toMap()[QStringLiteral("mood")].toBool())
+            return choice.toMap()[QStringLiteral("key")].toString();
+    }
+    return choices.isEmpty() ? QString() : choices.first().toMap()[QStringLiteral("key")].toString();
+}
+
+void TidyModel::setMainKey(const QString &key)
+{
+    m_mainKey = key;
+    emit changed();
+}
+
+void TidyModel::setError(const QString &error)
+{
+    m_error = error;
+    emit changed();
+}
+
+void TidyModel::reject(const QString &fileName, const QString &title, const QString &fix)
+{
+    m_store.logRejected(fileName, {title});
+    emit rejected({{QStringLiteral("title"), tr("%1 was not imported").arg(fileName)},
+                   {QStringLiteral("first"), title},
+                   {QStringLiteral("text"), fix}});
+}
+
+void TidyModel::reject(const std::vector<Problem> &problems)
+{
+    QStringList reasons;
+    for (const Problem &problem : problems)
+        reasons.append(toQt(problem.title));
+    m_store.logRejected(m_fileName, reasons);
+    emit rejected(ImportText::rejected(m_fileName, *m_draft, problems));
+}
+
+QStringList TidyModel::takenNames() const
+{
+    QStringList names;
+    const Project *project = m_project();
+    if (project && m_draft) {
+        for (const DataSet &set : project->dataSets)
+            names.append(toQt(set.reading.name));
+    }
+    return names;
+}
+
+void TidyModel::findMatches()
+{
+    m_matches.clear();
+    // Until the dates are clear, there is nothing to compare.
+    if (m_project() && m_draft->dateColumnIsKnown() && m_draft->dateOrder())
+        m_matches = basset::findMatches(*m_draft, m_project()->dataSets);
+}
+
+void TidyModel::putMatches(QList<ColumnsModel::Column> &columns) const
+{
+    for (int i = 0; i < columns.size(); ++i) {
+        ColumnsModel::Column &column = columns[i];
+        column.match.clear();
+        column.join = Join::Separate;
+        if (size_t(i) >= m_matches.size() || !m_matches[size_t(i)])
+            continue;
+        const Match &match = *m_matches[size_t(i)];
+        column.join = match.join;
+        column.match = ImportText::match(toQt(m_project()->dataSets[match.set].reading.name), match.overlap);
+    }
+}
+
+QVariantMap TidyModel::preview(size_t column) const
+{
+    constexpr size_t MostRows = 4;
+    QStringList values;
+    for (size_t row = 0; row < std::min(MostRows, m_draft->rowCount()); ++row)
+        values.append(toQt(shortened(simplified(m_draft->cell(row, column)), 40)));
+    return {{QStringLiteral("name"), toQt(m_draft->columnNames()[column])},
+            {QStringLiteral("values"), values},
+            {QStringLiteral("blank"), int(m_draft->rowCount()) - m_draft->facts[column].filled}};
+}
+
+bool TidyModel::isData(size_t column) const
+{
+    if (m_draft->isDateOrTime(column))
+        return false;
+    // Until the user has chosen, any of the date columns could be the one.
+    const auto &dates = m_draft->dateColumns();
+    return m_draft->dateColumnIsKnown() || std::find(dates.begin(), dates.end(), column) == dates.end();
+}

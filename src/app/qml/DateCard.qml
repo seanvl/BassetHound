@@ -11,8 +11,8 @@ import BassetHound
 Card {
     id: card
 
-    readonly property var dates: App.dateColumns
-    readonly property var others: App.otherColumns
+    readonly property var dates: App.tidy.dateColumns
+    readonly property var others: App.tidy.otherColumns
     readonly property bool asksColumn: dates.length > 1
 
     color: Theme.dateFill
@@ -85,8 +85,8 @@ Card {
                     required property int index
                     shown: index < card.dates.length ? card.dates[index] : nothing
                     canChoose: true
-                    chosen: App.dateColumn === index
-                    onClicked: App.dateColumn = index
+                    chosen: App.tidy.dateColumn === index
+                    onClicked: App.tidy.dateColumn = index
                 }
             }
             Repeater {
@@ -100,27 +100,27 @@ Card {
     }
     Words {
         visible: text !== ""
-        text: App.dateText
+        text: App.tidy.dateText
     }
 
     Words {
-        visible: App.dateOrders.length > 0
+        visible: App.tidy.dateOrders.length > 0
         text: qsTr("Every date here could be read two ways. The first one is one of these. Which is right?")
         font.weight: Font.DemiBold
     }
     Flow {
-        visible: App.dateOrders.length > 0
+        visible: App.tidy.dateOrders.length > 0
         width: parent.width
         spacing: 10
         Repeater {
-            model: App.dateOrders
+            model: App.tidy.dateOrders
             PushButton {
                 required property int index
                 required property string modelData
                 text: modelData
                 fill: Theme.back
-                chosen: App.dateOrder === index
-                onClicked: App.dateOrder = index
+                chosen: App.tidy.dateOrder === index
+                onClicked: App.tidy.dateOrder = index
             }
         }
     }

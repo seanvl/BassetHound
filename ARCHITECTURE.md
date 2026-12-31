@@ -30,7 +30,7 @@ about screens or where files are kept, so it builds and is tested by itself with
   never changes a record.
 - A **draft** is a file that has been read but not saved yet.
 - A **layer** is something shown on the chart with the main measure, such as
-  daylight.
+  daylight or weather.
 
 ## How data moves through the app
 
@@ -42,21 +42,31 @@ about screens or where files are kept, so it builds and is tested by itself with
 3. `importer` checks every row. If one is wrong, nothing is imported, and the app
    says which line it is and how to fix it.
 4. `overlap` finds columns that match a data set the project already has.
-5. The user corrects the guesses on the tidy-up screen (`TidyPage.qml`, with the
-   columns in `columnsmodel`).
-6. The new data sets go into the project, and `projectstore` saves it.
+5. The user corrects the guesses on the tidy-up screen (`TidyPage.qml`). `tidymodel`
+   runs that screen, with the columns in `columnsmodel`.
+6. `tidymodel` returns the project with the new data in it, and `appmodel` has
+   `projectstore` save it.
+
+**What the screens talk to**
+
+The screens reach everything through `App`, which is `appmodel`. It holds the
+projects, says which screen shows, and is the only one that saves a project. Two
+parts are models of their own: `App.list` is the project list (`projectlist`), and
+`App.tidy` is the tidy-up screen (`tidymodel`).
 
 **Showing the chart**
 
 1. `column` turns the records of the main measure into one value a day.
 2. `series` puts those days in a row, with gaps where nothing was recorded.
-3. `measurechart` draws them.
+3. `measurechart` draws them, with the layers below. `daylight` works out one layer,
+   and `weather` holds the figures from NASA that `weatherlookup` fetched.
 
 **Answering whether two things go together**
 
 1. `link` matches the days that have both values, and works out the correlation and
    how sure it is.
-2. `words` turns that into plain sentences.
+2. `words` turns that into plain sentences, and `answertext` adds the figures and
+   how they were worked out.
 
 **Saving**
 
@@ -78,13 +88,20 @@ has the rules that keep saved data safe. Read them before you change either file
 | What is saved in a project | `src/engine/project.cpp` |
 | How the chart looks | `src/app/measurechart.cpp` |
 | The project list, its folders and its search | `src/app/projectlist.cpp` |
-| What the screens show and do | `src/app/appmodel.cpp` |
+| The tidy-up screen and importing | `src/app/tidymodel.cpp` |
+| What the app says about an import | `src/app/importtext.cpp`, and `importer.cpp` for each mistake |
+| What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
+| The name, unit and hint of a layer | `src/app/layertext.cpp` |
+| Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |
+| Which screen shows, opening projects, and what is on the chart | `src/app/appmodel.cpp` |
 | How one screen looks | the file named after it in `src/app/qml` |
 
 ## Tests
 
-- `src/engine/tests` checks reading, saving and calculating, without Qt.
-- `tests/test_app.cpp` checks what the screens do, without drawing them.
+- `src/engine/tests` checks reading, saving and calculating, without Qt. There is one
+  file for each subject.
+- `tests/test_projects.cpp`, `test_import.cpp` and `test_layers.cpp` check what the
+  screens do, without drawing them.
 - `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
   a screen gives a warning. The pictures are in `build/linux/tests` on Linux.
 
