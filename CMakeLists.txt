@@ -19,6 +19,7 @@ if(NOT MSVC)
 endif()
 
 add_subdirectory(src/engine)
+add_subdirectory(src/store)
 add_subdirectory(src/app)
 
 # Tests run on the computer that builds them, so phones are left out.

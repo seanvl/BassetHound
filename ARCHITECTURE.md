@@ -13,6 +13,11 @@ moves through the app, and where to start for common changes.
 | `src/app` | What the screens do, the chart, and reading and writing files on the device | The engine and Qt |
 | `src/app/qml` | How the screens look | What `src/app` offers |
 
+There is also `src/store`, which is not used by the app yet. It will take the place of the
+project files: one SQLite database with all data, which any number of projects can use. It
+knows the engine, but not Qt. `store.h` says what it promises about keeping data safe, and
+`src/store/tests` checks that by stopping it halfway, filling the disk and damaging files.
+
 Each layer only knows the ones above it in this table. The engine knows nothing
 about screens or where files are kept, so it builds and is tested by itself with
 `make engine-test`.
