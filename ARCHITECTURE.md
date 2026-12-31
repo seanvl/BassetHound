@@ -1,0 +1,91 @@
+# How Basset Hound is built
+
+This page is for someone new to the code. It says what each part does, how data
+moves through the app, and where to start for common changes.
+[BUILDING.md](BUILDING.md) covers building, and
+[CONTRIBUTING.md](CONTRIBUTING.md) covers sending a change.
+
+## The three layers
+
+| Folder | What is in it | What it may use |
+| --- | --- | --- |
+| `src/engine` | Reading and checking files, the format of saved projects, and all calculations | Standard C++17 |
+| `src/app` | What the screens do, the chart, and reading and writing files on the device | The engine and Qt |
+| `src/app/qml` | How the screens look | What `src/app` offers |
+
+Each layer only knows the ones above it in this table. The engine knows nothing
+about screens or where files are kept, so it builds and is tested by itself with
+`make engine-test`.
+
+## Words used in the code
+
+- A **project** holds related data sets, and opens on one of them, its **main
+  measure**.
+- A **data set** is one thing that was recorded, such as mood or hours of sleep. A
+  file with five columns next to the dates becomes up to five data sets.
+- A **record** is one value with its date, and a time if there is one. The value is
+  kept as the text that was in the file.
+- A **reading** says how to understand those values: the name, the unit, what kind
+  of value it is, and how several values on one day become one. Changing a reading
+  never changes a record.
+- A **draft** is a file that has been read but not saved yet.
+- A **layer** is something shown on the chart with the main measure, such as
+  daylight.
+
+## How data moves through the app
+
+**Importing a file**
+
+1. `csv` splits the text into rows and cells.
+2. `importer` holds the draft. It finds the dates with `dates`, and guesses what each
+   column is with `column`.
+3. `importer` checks every row. If one is wrong, nothing is imported, and the app
+   says which line it is and how to fix it.
+4. `overlap` finds columns that match a data set the project already has.
+5. The user corrects the guesses on the tidy-up screen (`TidyPage.qml`, with the
+   columns in `columnsmodel`).
+6. The new data sets go into the project, and `projectstore` saves it.
+
+**Showing the chart**
+
+1. `column` turns the records of the main measure into one value a day.
+2. `series` puts those days in a row, with gaps where nothing was recorded.
+3. `measurechart` draws them.
+
+**Answering whether two things go together**
+
+1. `link` matches the days that have both values, and works out the correlation and
+   how sure it is.
+2. `words` turns that into plain sentences.
+
+**Saving**
+
+Each project is a JSON file of its own. `project` writes and reads its text, and
+`projectstore` puts it on the device. How the projects are arranged in folders is in
+`library.json`, handled by `library`. [BUILDING.md](BUILDING.md#rules-for-the-code)
+has the rules that keep saved data safe. Read them before you change either file.
+
+## Where to start for a change
+
+| To change | Look in |
+| --- | --- |
+| How a CSV file is split up | `src/engine/csv.cpp` |
+| Which dates and times are understood | `src/engine/dates.cpp` |
+| How the app guesses what a column is | `src/engine/column.cpp` |
+| What makes a file or row wrong, and what the app says about it | `src/engine/importer.cpp` |
+| How new data is matched with saved data | `src/engine/overlap.cpp` |
+| When a link counts as a link | `src/engine/link.cpp` |
+| What is saved in a project | `src/engine/project.cpp` |
+| How the chart looks | `src/app/measurechart.cpp` |
+| The project list, its folders and its search | `src/app/projectlist.cpp` |
+| What the screens show and do | `src/app/appmodel.cpp` |
+| How one screen looks | the file named after it in `src/app/qml` |
+
+## Tests
+
+- `src/engine/tests` checks reading, saving and calculating, without Qt.
+- `tests/test_app.cpp` checks what the screens do, without drawing them.
+- `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
+  a screen gives a warning. The pictures are in `build/linux/tests` on Linux.
+
+`make test` runs all of them.

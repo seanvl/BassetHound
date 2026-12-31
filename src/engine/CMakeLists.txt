@@ -2,8 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Reading, checking and calculating, in standard C++ alone. Nothing here may use
-# Qt or any other library, so it builds by itself: "make engine-test".
+# Reading, checking and calculating. It uses no Qt or other library today, so it
+# builds by itself: "make engine-test". BUILDING.md says when Qt is allowed here.
 cmake_minimum_required(VERSION 3.21)
 project(BassetHoundEngine LANGUAGES CXX)
 

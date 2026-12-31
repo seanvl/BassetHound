@@ -116,7 +116,10 @@ pictures of the app, listed under "Artifacts" on the run's page.
 - `src/engine` holds everything that is not a screen: reading and checking files,
   the format of a project file, and all calculations. It is standard C++17, which
   keeps it fast and quick to test: `make engine-test` builds and tests it by
-  itself. Use Qt there too where it makes the code better. `src/app` holds the chart and what the screens do, and `src/app/qml` holds the screens.
+  itself. It does not use Qt today. Qt is allowed there where it clearly makes the
+  code better, but then `make engine-test` and its automatic builds need Qt too.
+  `src/app` holds the chart and what the screens do, and `src/app/qml` holds the
+  screens. [ARCHITECTURE.md](ARCHITECTURE.md) has more.
 - A project file keeps every value as it was written in the imported file. How a
   value is read can change later, but the value itself never does. A value that an
   import replaces moves to the data set's `replaced` list.
