@@ -4,11 +4,11 @@
 
 #pragma once
 
-#include "columnsmodel.h"
-#include "importer.h"
+#include "cities.h"
 #include "projectlist.h"
 #include "projectstore.h"
 #include "series.h"
+#include "tidymodel.h"
 #include "weatherlookup.h"
 
 #include <QObject>
@@ -21,7 +21,8 @@
 class QJSEngine;
 class QQmlEngine;
 
-// What the screens show and do. There is one, and QML calls it App.
+// Which screen shows, the projects, and what is on the chart. There is one, and QML
+// calls it App. The project list and the tidy-up screen are models of their own.
 class AppModel : public QObject
 {
     Q_OBJECT
@@ -36,21 +37,7 @@ class AppModel : public QObject
     Q_PROPERTY(QString projectName READ projectName NOTIFY projectChanged)
     Q_PROPERTY(bool hasData READ hasData NOTIFY projectChanged)
 
-    Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
-    Q_PROPERTY(bool importing READ isImporting NOTIFY tidyChanged)
-    // Everything in the file is in the project already.
-    Q_PROPERTY(bool nothingNew READ nothingNew NOTIFY tidyChanged)
-    Q_PROPERTY(QString tidyText READ tidyText NOTIFY tidyChanged)
-    Q_PROPERTY(QVariantList dateColumns READ dateColumns NOTIFY tidyChanged)
-    Q_PROPERTY(QVariantList otherColumns READ otherColumns NOTIFY tidyChanged)
-    Q_PROPERTY(int dateColumn READ dateColumn WRITE setDateColumn NOTIFY tidyChanged)
-    Q_PROPERTY(QString dateText READ dateText NOTIFY tidyChanged)
-    Q_PROPERTY(QStringList dateOrders READ dateOrders NOTIFY tidyChanged)
-    Q_PROPERTY(int dateOrder READ dateOrder WRITE setDateOrder NOTIFY tidyChanged)
-    Q_PROPERTY(QString tidyError READ tidyError NOTIFY tidyChanged)
-    Q_PROPERTY(QVariantList mainChoices READ mainChoices NOTIFY tidyChanged)
-    Q_PROPERTY(QString mainKey READ mainKey WRITE setMainKey NOTIFY tidyChanged)
-
+    Q_PROPERTY(TidyModel *tidy READ tidy CONSTANT)
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
     // Everything that can be laid under the measure: key, name, hint, delay,
@@ -75,26 +62,7 @@ public:
     QString notice() const { return m_notice; }
     QString projectName() const;
     bool hasData() const;
-    ColumnsModel *columns() { return &m_columns; }
-    bool isImporting() const { return bool(m_draft); }
-    bool nothingNew() const;
-    QString tidyText() const;
-    // The columns that hold usable dates, as name, first values and how many are blank.
-    QVariantList dateColumns() const;
-    // A few of the other columns, to show next to the dates.
-    QVariantList otherColumns() const;
-    // The position in dateColumns() of the one in use, or -1 if the user still has
-    // to choose.
-    int dateColumn() const;
-    void setDateColumn(int choice);
-    QString dateText() const;
-    QStringList dateOrders() const;
-    int dateOrder() const;
-    void setDateOrder(int order);
-    QString tidyError() const { return m_tidyError; }
-    QVariantList mainChoices() const;
-    QString mainKey() const;
-    void setMainKey(const QString &key);
+    TidyModel *tidy() { return &m_tidy; }
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
     QVariantList layers() const;
@@ -113,11 +81,6 @@ public:
     std::vector<basset::Layer> shownLayers() const;
     // The figures of a layer from one day to another, in the units it is shown in.
     basset::DailyValues layerValues(basset::Layer layer, basset::Day from, basset::Day to) const;
-    static QString layerName(basset::Layer layer);
-    // When its figures arrive, for weather.
-    static QString layerDelay(basset::Layer layer);
-    // A figure with its unit, such as "8.5 h" or "41 \u00b0F".
-    static QString layerText(basset::Layer layer, double value);
     static basset::Day today();
     // Where to look up weather instead of NASA, for tests.
     void setWeatherAddress(const QUrl &address) { m_lookup.setAddress(address); }
@@ -170,7 +133,6 @@ signals:
     void projectsChanged();
     void noticeChanged();
     void projectChanged();
-    void tidyChanged();
     void problemChanged();
     void measureChanged();
     void weatherChanged();
@@ -178,21 +140,9 @@ signals:
 private:
     basset::Project *current();
     const basset::Project *current() const;
-    QStringList takenNames() const;
     QString nameProblem(const QString &name, const QString &self) const;
     void setPage(const QString &page);
     void setNotice(const QString &notice);
-    void setTidyError(const QString &error);
-    void showDraft();
-    // Compares the draft with what the project has.
-    void findMatches();
-    void putMatches(QList<ColumnsModel::Column> &columns) const;
-    // The name of a column of the draft and what its first rows hold.
-    QVariantMap preview(size_t column) const;
-    // Whether a column of the draft gets a panel of its own.
-    bool isData(size_t column) const;
-    void reject(const QString &fileName, const QString &title, const QString &fix);
-    void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
     void reportNotSaved(const QString &error); // nothing to report if it is empty
     // Swaps in a changed project if it can be saved.
     bool keep(const basset::Project &project);
@@ -205,15 +155,10 @@ private:
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;
-    ProjectList m_list; // needs the two above
+    ProjectList m_list; // needs m_store and m_projects
     QString m_current;
     QString m_page = QStringLiteral("projects");
     QString m_notice;
-    ColumnsModel m_columns;
-    std::unique_ptr<basset::ImportDraft> m_draft;
-    std::vector<std::optional<basset::Match>> m_matches; // for each column of the draft
-    QString m_fileName; // of the draft
-    QString m_tidyError;
-    QString m_mainKey;
+    TidyModel m_tidy; // needs m_store
     QVariantMap m_problem;
 };

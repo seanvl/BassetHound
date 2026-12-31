@@ -5,6 +5,7 @@
 #include "measurechart.h"
 
 #include "convert.h"
+#include "layertext.h"
 #include "weather.h"
 
 #include <QKeyEvent>
@@ -54,7 +55,7 @@ int decimalsFor(double step)
 // The end of a strip's scale, with just enough decimals and the layer's unit.
 QString endText(Layer layer, double value, double range)
 {
-    const QString unit = AppModel::layerText(layer, 0).section(u' ', 1);
+    const QString unit = LayerText::figure(layer, 0).section(u' ', 1);
     return QLocale().toString(value, 'f', decimalsFor(roundStep(range / 4))) + u' ' + unit;
 }
 }
@@ -242,7 +243,7 @@ QString MeasureChart::key() const
 QString MeasureChart::stripText(const Strip &strip, qsizetype day) const
 {
     if (const auto value = strip.values[size_t(day)])
-        return AppModel::layerText(strip.layer, *value);
+        return LayerText::figure(strip.layer, *value);
     return strip.waitingFrom >= 0 && day >= strip.waitingFrom ? tr("Not in yet") : tr("No figure");
 }
 
@@ -251,7 +252,7 @@ QString MeasureChart::spoken() const
     QString text = heading() + QStringLiteral(". ") + detail();
     if (m_selected >= 0) {
         for (const Strip &strip : m_strips)
-            text += QStringLiteral(". %1: %2").arg(AppModel::layerName(strip.layer), stripText(strip, m_selected));
+            text += QStringLiteral(". %1: %2").arg(LayerText::name(strip.layer), stripText(strip, m_selected));
     }
     return text;
 }
@@ -276,7 +277,7 @@ QRectF MeasureChart::plotArea() const
     const QFontMetricsF plain(labelFont());
     const QFontMetricsF strong(labelFont(true));
     for (const Strip &strip : m_strips) {
-        left = std::max(left, strong.horizontalAdvance(AppModel::layerName(strip.layer)) + 12);
+        left = std::max(left, strong.horizontalAdvance(LayerText::name(strip.layer)) + 12);
         for (const double end : {strip.bottom, strip.top})
             left = std::max(left, plain.horizontalAdvance(endText(strip.layer, end, strip.top - strip.bottom)) + 12);
     }
@@ -437,7 +438,7 @@ void MeasureChart::paintStrip(QPainter *painter, size_t index) const
     painter->setFont(labelFont(true));
     painter->setPen(m_ink);
     painter->drawText(QRectF(0, area.center().y() - 10, area.left() - 10, 20),
-                      Qt::AlignRight | Qt::AlignVCenter, AppModel::layerName(strip.layer));
+                      Qt::AlignRight | Qt::AlignVCenter, LayerText::name(strip.layer));
     painter->setFont(labelFont());
     if (std::none_of(strip.values.begin(), strip.values.end(), [](const auto &value) { return value.has_value(); })) {
         painter->setPen(QPen(m_gridLine, 1));

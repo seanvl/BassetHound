@@ -23,6 +23,9 @@ while no weather is on the chart.
 On Linux, install Qt 6 and type `make run`. [BUILDING.md](BUILDING.md) has the
 details for Linux, Mac, iPhone and iPad.
 
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is organized, and
+[CONTRIBUTING.md](CONTRIBUTING.md) how to help.
+
 ## License
 
 Basset Hound is under the [Mozilla Public License 2.0](LICENSE). It uses the

@@ -1,0 +1,108 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "columnsmodel.h"
+#include "importer.h"
+#include "projectstore.h"
+
+#include <QObject>
+#include <QUrl>
+#include <QVariant>
+#include <QtQml/qqmlregistration.h>
+
+#include <functional>
+#include <memory>
+
+// The tidy-up screen: how a new file, or the data a project already has, is read.
+// It never changes a project itself. QML calls it App.tidy.
+class TidyModel : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Part of AppModel")
+
+    Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
+    Q_PROPERTY(bool importing READ isImporting NOTIFY changed)
+    // Everything in the file is in the project already.
+    Q_PROPERTY(bool nothingNew READ nothingNew NOTIFY changed)
+    Q_PROPERTY(QString text READ text NOTIFY changed)
+    Q_PROPERTY(QVariantList dateColumns READ dateColumns NOTIFY changed)
+    Q_PROPERTY(QVariantList otherColumns READ otherColumns NOTIFY changed)
+    Q_PROPERTY(int dateColumn READ dateColumn WRITE setDateColumn NOTIFY changed)
+    Q_PROPERTY(QString dateText READ dateText NOTIFY changed)
+    Q_PROPERTY(QStringList dateOrders READ dateOrders NOTIFY changed)
+    Q_PROPERTY(int dateOrder READ dateOrder WRITE setDateOrder NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QVariantList mainChoices READ mainChoices NOTIFY changed)
+    Q_PROPERTY(QString mainKey READ mainKey WRITE setMainKey NOTIFY changed)
+
+public:
+    // `project` gives the open project, or null. The store has to outlive this.
+    TidyModel(const ProjectStore &store, std::function<const basset::Project *()> project,
+              QObject *parent = nullptr);
+
+    ColumnsModel *columns() { return &m_columns; }
+    bool isImporting() const { return bool(m_draft); }
+    bool nothingNew() const;
+    QString text() const;
+    // The columns that hold usable dates, as name, first values and how many are blank.
+    QVariantList dateColumns() const;
+    // A few of the other columns, to show next to the dates.
+    QVariantList otherColumns() const;
+    // The position in dateColumns() of the one in use, or -1 if the user still has
+    // to choose.
+    int dateColumn() const;
+    void setDateColumn(int choice);
+    QString dateText() const;
+    QStringList dateOrders() const;
+    int dateOrder() const;
+    void setDateOrder(int order);
+    QString error() const { return m_error; }
+    QVariantList mainChoices() const;
+    QString mainKey() const;
+    void setMainKey(const QString &key);
+
+    // Reads a file to import. Returns false if something in it is wrong.
+    bool read(const QUrl &file);
+    // Shows how the project's own data is read.
+    void showSaved();
+    // Shows the app's guesses for the file, without anything that the user changed.
+    void showDraft();
+    // The project with what is on the screen in it, for saving. Nothing if something
+    // there or in the file has to be corrected first.
+    std::optional<basset::Project> finished();
+    // Lets go of the file.
+    void stop();
+    // The same, when the user turns back.
+    void cancel();
+
+signals:
+    void changed();
+    // The file can't be imported. `problem` says why, for ProblemDialog.qml.
+    void rejected(const QVariantMap &problem);
+
+private:
+    QStringList takenNames() const;
+    void setError(const QString &error);
+    // Compares the draft with what the project has.
+    void findMatches();
+    void putMatches(QList<ColumnsModel::Column> &columns) const;
+    // The name of a column of the draft and what its first rows hold.
+    QVariantMap preview(size_t column) const;
+    // Whether a column of the draft gets a panel of its own.
+    bool isData(size_t column) const;
+    void reject(const QString &fileName, const QString &title, const QString &fix);
+    void reject(const std::vector<basset::Problem> &problems);
+
+    const ProjectStore &m_store;
+    std::function<const basset::Project *()> m_project;
+    ColumnsModel m_columns;
+    std::unique_ptr<basset::ImportDraft> m_draft;
+    std::vector<std::optional<basset::Match>> m_matches; // for each column of the draft
+    QString m_fileName; // of the draft
+    QString m_error;
+    QString m_mainKey;
+};
