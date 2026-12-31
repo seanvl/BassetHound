@@ -83,6 +83,7 @@ add_screen_test(your_data_phone ${second} ${samples}/home-sensors.csv --until ch
 # Everything as yes or no, and logging by hand.
 set(rows ${second} ${samples}/house-log.csv --until chart)
 add_screen_test(yes_no ${rows} --yes-no alike --size 1200x1100)
+add_screen_test(yes_no_weather --sample ${weather} --layers cloud,daylight --yes-no alike --size 1210x834 --theme dark)
 add_screen_test(yes_no_phone ${rows} --yes-no alike --size 390x1400)
 add_screen_test(yes_no_dates ${rows} --yes-no dates --size 1200x900 --theme dark)
 add_screen_test(yes_no_rule --sample --layers daylight --yes-no daylight --size 1200x900)
