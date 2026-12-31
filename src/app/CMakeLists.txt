@@ -105,6 +105,7 @@ if(APPLE)
             XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription
                 "Basset Hound shows your mood, sleep and steps on a chart, next to your other records. They stay on this device."
         )

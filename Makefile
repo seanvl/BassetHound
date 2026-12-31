@@ -15,6 +15,15 @@ FRESH  ?=
 UNAME  := $(shell uname -s)
 HOST   := $(if $(filter Darwin,$(UNAME)),mac,linux)
 
+# A Mac often points to Apple's small command line tools, which can't build for a phone.
+ifeq ($(HOST),mac)
+ifeq ($(DEVELOPER_DIR)$(findstring CommandLineTools,$(shell xcode-select -p)),CommandLineTools)
+ifneq ($(wildcard /Applications/Xcode.app),)
+export DEVELOPER_DIR := /Applications/Xcode.app/Contents/Developer
+endif
+endif
+endif
+
 # Compiling a file takes up to about 350 MB, so without a limit a build can fill
 # the memory. This allows one file for each processor, and for each GB of memory
 # that is free, but at least one.
