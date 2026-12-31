@@ -117,7 +117,9 @@ QString YesNoText::name(bool yes) const
         return yes ? toQt(m_rule.yes) : tr("Not %1").arg(inSentence(toQt(m_rule.yes)));
     switch (m_way) {
     case Way::Mood:
-        return (yes ? tr("Good %1") : tr("Bad %1")).arg(inSentence(m_layer.name));
+        if (m_layer.name.compare(QStringLiteral("mood"), Qt::CaseInsensitive) != 0) // there can be several
+            return (yes ? tr("%1: good days") : tr("%1: rough days")).arg(m_layer.name);
+        return yes ? tr("Good days") : tr("Rough days");
     case Way::YesNo:
         return yes ? m_layer.name : tr("No %1").arg(inSentence(m_layer.name));
     case Way::Words:
@@ -131,8 +133,14 @@ QString YesNoText::name(bool yes) const
 QString YesNoText::brief(bool yes) const
 {
     if (m_way == Way::Mood && m_rule.yes.empty() && m_rule.no.empty())
-        return yes ? tr("good") : tr("bad");
+        return yes ? tr("good") : tr("rough");
     return inSentence(name(yes));
+}
+
+bool YesNoText::namesDays() const
+{
+    return m_way == Way::Mood && m_rule.yes.empty() && m_rule.no.empty()
+        && m_layer.name.compare(QStringLiteral("mood"), Qt::CaseInsensitive) == 0;
 }
 
 QString YesNoText::exact(bool yes) const

@@ -22,11 +22,13 @@ public:
     YesNoText(const ChartLayer &layer, const basset::Reading *reading, const basset::YesRule &rule);
 
     QString rule() const; // "7.4 h or more"
-    // The plain names of the two sides: "Good mood" and "Bad mood", or "More steps" and
+    // The plain names of the two sides: "Good days" and "Rough days", or "More steps" and
     // "Fewer steps".
     QString name(bool yes) const;
     // For a share of days: "good" in "82% good".
     QString brief(bool yes) const;
+    // Whether the names speak of days themselves, as "Good days" does.
+    bool namesDays() const;
     // With the figure it depends on, for a sentence: "Steps 2,000 or more".
     QString exact(bool yes) const;
 

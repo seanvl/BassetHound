@@ -318,8 +318,9 @@ QString YesNoModel::note() const
                         "the most gaps, or choose a longer time range."));
     } else {
         if (m_grouped)
-            parts.append(tr("Each group holds days that are alike in every row but the first. On top is the share of them "
-                            "with %1.").arg(YesNoText::inSentence(sideName(0, true))));
+            parts.append(tr("Each group holds days that are alike in every row but the first. On top is the share of them %1.")
+                             .arg((textOf(m_rows[0]).namesDays() ? tr("that are %1") : tr("with %1"))
+                                      .arg(YesNoText::inSentence(sideName(0, true)))));
         else
             parts.append(tr("A gap is a day with nothing recorded."));
         parts.append(tr("A pattern needs %1 or more alike days, with at least %2 in 10 the same.")
@@ -478,7 +479,8 @@ QVariantMap YesNoModel::editor() const
     int no = 0;
     for (auto it = row->days.lower_bound(m_from); it != row->days.end() && !(m_to < it->first); ++it)
         ++(it->second ? yes : no);
-    map[QStringLiteral("count")] = tr("In these dates: %1 on %2 days, %3 on %4.")
+    map[QStringLiteral("count")] = (text.namesDays() ? tr("In these dates: %2 %1 and %4 %3.")
+                                                    : tr("In these dates: %1 on %2 days, %3 on %4."))
                                        .arg(YesNoText::inSentence(text.name(true))).arg(yes)
                                        .arg(YesNoText::inSentence(text.name(false))).arg(no);
     return map;

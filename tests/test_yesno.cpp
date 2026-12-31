@@ -53,11 +53,11 @@ private slots:
         open(app);
         YesNoModel &view = *app.yesNo();
         QCOMPARE(view.rowList().size(), 4);
-        QCOMPARE(of(view.rowList()[0].toMap(), "yes").toString(), QStringLiteral("Good mood"));
-        QCOMPARE(of(view.rowList()[0].toMap(), "no").toString(), QStringLiteral("Bad mood"));
+        QCOMPARE(of(view.rowList()[0].toMap(), "yes").toString(), QStringLiteral("Good days"));
+        QCOMPARE(of(view.rowList()[0].toMap(), "no").toString(), QStringLiteral("Rough days"));
         app.removeLayer(QStringLiteral("data:") + QString::fromStdString(std::get<std::string>(view.rows()[3].item)));
         const QVariantMap answer = view.answer();
-        QCOMPARE(of(answer, "sentence").toString(), QStringLiteral("Good mood went with sleep 8.5 or more."));
+        QCOMPARE(of(answer, "sentence").toString(), QStringLiteral("Good days went with sleep 8.5 or more."));
         QVERIFY(of(answer, "more").toString().startsWith(QStringLiteral("That was so on 80% of those 30 days, and on 0% of the other 30.")));
         QVERIFY(of(answer, "rest").toString().contains(QStringLiteral("No clear link: coffee.")));
         QCOMPARE(view.mixes().mixes.size(), size_t(4));
@@ -112,7 +112,7 @@ private slots:
         app.openProject(of(app.projects()[0].toMap(), "id").toString());
         QVERIFY(app.asYesNo());
         YesNoModel &view = *app.yesNo();
-        QCOMPARE(of(view.answer(), "sentence").toString(), QStringLiteral("Good mood went with not slept badly."));
+        QCOMPARE(of(view.answer(), "sentence").toString(), QStringLiteral("Good days went with not slept badly."));
         view.setEditing(id);
         QCOMPARE(of(view.editor(), "yesName").toString(), QStringLiteral("Slept badly"));
         view.useSuggested();
@@ -130,7 +130,7 @@ private slots:
             YesNoModel &view = *app.yesNo();
             view.setEditing(of(view.rowList()[0].toMap(), "key").toString());
             view.setNoName(QStringLiteral("Low mood"));
-            QCOMPARE(view.sideName(0, true), QStringLiteral("Good mood"));
+            QCOMPARE(view.sideName(0, true), QStringLiteral("Good days"));
             view.setYesName(QStringLiteral("Fine"));
             QCOMPARE(view.sideName(0, false), QStringLiteral("Low mood")); // still there
         }
@@ -142,7 +142,7 @@ private slots:
         view.setEditing(of(view.rowList()[0].toMap(), "key").toString());
         view.setYesName({});
         view.setNoName({});
-        QCOMPARE(view.sideName(0, false), QStringLiteral("Bad mood"));
+        QCOMPARE(view.sideName(0, false), QStringLiteral("Rough days"));
     }
 
     // Changing something else keeps the rules, and a rule never changes the other view.
