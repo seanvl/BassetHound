@@ -20,8 +20,9 @@ jobs:
           swiftc -O tools/read_text.swift -o build/read_text
           app=build/Probe.app; mkdir -p $app
           printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.seanvl.probe</string><key>CFBundleExecutable</key><string>Probe</string><key>CFBundleName</key><string>Probe</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string><key>MinimumOSVersion</key><string>18.0</string><key>UILaunchScreen</key><dict/><key>NSHealthShareUsageDescription</key><string>Testing whether the question about Health shows.</string></dict></plist>' > $app/Info.plist
+          sed 's|<dict>|<dict><key>application-identifier</key><string>FAKETEAMID.io.github.seanvl.probe</string>|' src/app/ios/BassetHound.entitlements > build/probe.entitlements
           xcrun -sdk iphonesimulator swiftc -target x86_64-apple-ios18.0-simulator tools/probe/main.swift -o $app/Probe \
-            -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker src/app/ios/BassetHound.entitlements
+            -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker build/probe.entitlements
           codesign -s - $app
           python3 - <<'P'
           p='src/app/ios/healthreader.mm'; s=open(p).read()
@@ -38,7 +39,7 @@ jobs:
           xcrun simctl boot "iPhone 17"; xcrun simctl bootstatus "iPhone 17" > /dev/null
           xcrun simctl install "iPhone 17" build/Probe.app
           xcrun simctl install "iPhone 17" "$(find build/ios -name bassethound.app -path '*iphonesimulator*' | head -1)"
-          for id in probe bassethound probe; do
+          for id in probe bassethound; do
             echo "=== $id"
             xcrun simctl launch --terminate-running-process --console-pty "iPhone 17" io.github.seanvl.$id $([ $id = probe ] || echo --health) > build/$id.txt 2>&1 &
             for try in 1 2 3 4 5; do
@@ -49,4 +50,5 @@ jobs:
             grep -a PROBE build/$id.txt
             xcrun simctl terminate "iPhone 17" io.github.seanvl.$id
           done
-          xcrun simctl spawn "iPhone 17" log show --last 8m --style compact --predicate 'process == "bassethound" OR process == "Probe" OR process CONTAINS "HealthPrivacy" OR eventMessage CONTAINS "bassethound"' | grep -iE "health|authoriz|scene|present" | cut -c1-260 | head -120
+          xcrun simctl spawn "iPhone 17" log show --last 9m --style compact --info --debug --predicate '(process == "bassethound" OR process == "Probe" OR process CONTAINS "HealthPrivacy") AND (subsystem CONTAINS "ealth" OR eventMessage CONTAINS[c] "health" OR eventMessage CONTAINS[c] "PROBE" OR eventMessage CONTAINS[c] "present")' | cut -c1-420 | head -200
+          xcrun simctl spawn "iPhone 17" log show --last 9m --style compact --info --predicate 'process == "healthd" AND eventMessage CONTAINS[c] "authorization"' | cut -c1-420 | tail -60
