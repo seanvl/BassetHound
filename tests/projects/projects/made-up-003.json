@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "made-up-003",
+ "name": "New mattress",
+ "description": "Before and after the change in June",
+ "main": "",
+ "created": "2026-04-20T12:00:00Z",
+ "dataSets": [
+  {
+   "id": "made-up-003-0",
+   "name": "Hours asleep",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "0"
+    ],
+    [
+     "2026-01-02",
+     "7"
+    ]
+   ]
+  },
+  {
+   "id": "made-up-003-1",
+   "name": "Woke up",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "1"
+    ],
+    [
+     "2026-01-02",
+     "8"
+    ]
+   ]
+  }
+ ],
+ "layers": []
+}

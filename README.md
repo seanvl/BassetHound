@@ -8,7 +8,8 @@ open source.
 
 **Status:** early. You can create a project, import a CSV file, check how the app
 reads it, and see it on a chart. You can also add the hours of daylight in your
-city and read whether they go together. Projects stay on your device.
+city and read whether they go together. Projects can go in folders, and
+the list can be searched, sorted and filtered. Projects stay on your device.
 
 ## Build it
 

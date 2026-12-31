@@ -27,6 +27,7 @@ struct Project
     std::vector<DataSet> dataSets;
     std::optional<City> city; // where the user is, for daylight
     bool showsDaylight = false; // only with a city
+    std::string description = {}; // in the user's own words
     std::vector<std::string> savedLayers = {}; // as in the file, also those of a newer app
     Json others = {}; // what else a newer app saved
 

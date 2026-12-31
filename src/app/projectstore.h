@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "library.h"
 #include "project.h"
 
 #include <QDir>
@@ -22,10 +23,16 @@ public:
     QString save(const basset::Project &project) const;
     QString remove(const QString &id) const;
 
+    // How the projects are arranged. If the file can't be read, `problem` says so,
+    // and a copy of it is kept.
+    basset::Library loadLibrary(QString *problem) const;
+    QString saveLibrary(const basset::Library &library) const;
+
     // Adds a rejected import to the log: where and why, never the values.
     void logRejected(const QString &fileName, const QStringList &reasons) const;
 
 private:
     QString pathOf(const QString &id) const;
+    QString libraryPath() const;
     QDir m_folder;
 };

@@ -5,6 +5,7 @@
 #include "check.h"
 #include "importer.h"
 #include "json.h"
+#include "library.h"
 #include "text.h"
 
 #include <chrono>
@@ -299,11 +300,11 @@ static void samples()
 // Saving never drops what a newer app added to the file.
 static void newerProjects()
 {
-    const std::string newer = R"({"format":1,"id":"p","name":"Old","main":"d","created":"2026-01-01T00:00:00",)"
+    const std::string newer = R"({"format":1,"id":"p","name":"Old","description":"Mine","main":"d","created":"2026-01-01T00:00:00",)"
         R"("dataSets":[{"id":"d","name":"Mood","unit":"","kind":"mood","combine":"average","low":1,"high":7,)"
         R"("decimalComma":false,"source":"a.csv","records":[["2026-01-01","5"]],"column":"How I felt"}],)"
         R"("city":{"name":"Oslo","latitude":59.5,"longitude":10.5,"zone":"Europe/Oslo"},)"
-        R"("layers":["rain","daylight","snow"],"description":"Mine","weather":{"days":[1,null,2.5]}})";
+        R"("layers":["rain","daylight","snow"],"goal":"Rest","weather":{"days":[1,null,2.5]}})";
     auto project = Project::read(newer);
     CHECK(project.has_value());
     SAME(project->write(), newer);
@@ -316,6 +317,7 @@ static void newerProjects()
     SAME((*changed)["name"].toText(), "New");
     SAME((*changed)["layers"].write(), R"(["rain","snow"])");
     SAME((*changed)["description"].toText(), "Mine");
+    SAME((*changed)["goal"].toText(), "Rest");
     SAME((*changed)["weather"].write(), R"({"days":[1,null,2.5]})");
     SAME((*changed)["dataSets"].at(0)["name"].toText(), "Feeling");
     SAME((*changed)["dataSets"].at(0)["column"].toText(), "How I felt");
@@ -339,6 +341,54 @@ static void newerProjects()
     // A record with more in it than this app can keep: the file is left alone.
     CHECK(!Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"mood","combine":"average",)"
                          R"("records":[["2026-01-01","5","more"]]}]})"));
+}
+
+static void library()
+{
+    Library library;
+    library.folders = {{"a", "Health", "", true}, {"b", "Sleep", "a", false}, {"c", "Naps", "b", true}};
+    library.projects = {{"p", {"b", "2026-01-02T03:04:05Z", true}}, {"q", {"c", "", false}}};
+    library.sort = "name";
+
+    auto again = Library::read(library.write());
+    CHECK(again);
+    SAME(again->folders.size(), 3u);
+    SAME(again->find("b")->name, "Sleep");
+    SAME(again->find("b")->parent, "a");
+    CHECK(!again->find("b")->open);
+    SAME(again->projects["p"].folder, "b");
+    SAME(again->projects["p"].opened, "2026-01-02T03:04:05Z");
+    CHECK(again->projects["p"].favorite);
+    CHECK(!again->projects["q"].favorite);
+    SAME(again->sort, "name");
+
+    CHECK(again->isWithin("c", "a"));
+    CHECK(again->isWithin("a", "a"));
+    CHECK(!again->isWithin("a", "c"));
+    CHECK(!again->isWithin("", "a"));
+
+    // What was in a deleted folder moves up one level.
+    again->removeFolder("b");
+    SAME(again->folders.size(), 2u);
+    SAME(again->find("c")->parent, "a");
+    SAME(again->projects["p"].folder, "a");
+    SAME(again->projects["q"].folder, "c");
+    again->removeFolder("a");
+    SAME(again->projects["p"].folder, "");
+
+    // Nothing gets lost when the file is wrong: circles and missing folders.
+    library.folders = {{"a", "A", "b", true}, {"b", "B", "a", true}, {"c", "C", "gone", true}, {"d", "D", "d", true}};
+    library.projects = {{"p", {"gone", "", false}}};
+    again = Library::read(library.write());
+    CHECK(again);
+    int atTop = 0;
+    for (const Folder &folder : again->folders)
+        atTop += folder.parent.empty();
+    SAME(atTop, 3); // one of the circle, and the last two
+    SAME(again->projects["p"].folder, "");
+
+    CHECK(!Library::read("{\"format\": 2}"));
+    CHECK(!Library::read("{\"format\": 1"));
 }
 
 static void largeFile()
@@ -369,6 +419,7 @@ int main()
     combining();
     json();
     projects();
+    library();
     badFiles();
     badRows();
     samples();

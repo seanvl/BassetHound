@@ -59,6 +59,7 @@ static std::vector<DataSet> finished(const ImportDraft &draft, const QString &fi
 AppModel::AppModel(const QString &folder, QObject *parent)
     : QObject(parent)
     , m_store(folder)
+    , m_list(m_store, m_projects)
 {
     theApp = this;
     int unreadable = 0;
@@ -67,6 +68,10 @@ AppModel::AppModel(const QString &folder, QObject *parent)
         m_notice = tr("%n project file(s) could not be opened, and were left as they are. A newer "
                       "version of the app may have made them. They are in %1.", nullptr, unreadable)
                        .arg(QDir::toNativeSeparators(folder));
+    const QString problem = m_list.load();
+    if (!problem.isEmpty())
+        m_notice += (m_notice.isEmpty() ? QString() : QStringLiteral("\n")) + problem;
+    connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
     connect(&m_columns, &ColumnsModel::edited, this, [this] {
         m_tidyError.clear();
         emit tidyChanged();
@@ -329,25 +334,61 @@ bool AppModel::keep(const Project &project)
     return true;
 }
 
-QString AppModel::createProject(const QString &name)
+QString AppModel::nameProblem(const QString &wanted, const QString &self) const
 {
-    const QString wanted = name.simplified();
     if (wanted.isEmpty())
         return tr("Type a name for the project, such as My mood.");
     for (const Project &project : m_projects) {
-        if (toQt(project.name).compare(wanted, Qt::CaseInsensitive) == 0)
+        if (toQt(project.id) != self && toQt(project.name).compare(wanted, Qt::CaseInsensitive) == 0)
             return tr("You already have a project called %1. Type a different name.")
                 .arg(toQt(project.name));
     }
+    return {};
+}
+
+QString AppModel::createProject(const QString &name, const QString &folder,
+                                const QString &description)
+{
+    const QString wanted = name.simplified();
+    const QString problem = nameProblem(wanted, {});
+    if (!problem.isEmpty())
+        return problem;
     m_current.clear();
-    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false}))
+    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false,
+              description.trimmed().toStdString()})) {
+        m_list.place(m_current, folder);
+        m_list.opened(m_current);
         setPage(QStringLiteral("import"));
+    }
+    return {};
+}
+
+QString AppModel::editProject(const QString &id, const QString &name, const QString &description)
+{
+    const QString wanted = name.simplified();
+    const QString problem = nameProblem(wanted, id);
+    if (!problem.isEmpty())
+        return problem;
+    for (Project &project : m_projects) {
+        if (toQt(project.id) != id)
+            continue;
+        Project edited = project;
+        edited.name = wanted.toStdString();
+        edited.description = description.trimmed().toStdString();
+        const QString error = m_store.save(edited);
+        if (!error.isEmpty())
+            return error;
+        project = std::move(edited);
+    }
+    emit projectsChanged();
+    emit projectChanged();
     return {};
 }
 
 void AppModel::openProject(const QString &id)
 {
     m_current = id;
+    m_list.opened(id);
     emit projectChanged();
     emit measureChanged();
     setPage(hasData() ? QStringLiteral("chart") : QStringLiteral("import"));
@@ -361,22 +402,26 @@ void AppModel::deleteProject(const QString &id)
     if (m_current == id)
         m_current.clear();
     m_projects.removeIf([&](const Project &project) { return toQt(project.id) == id; });
+    m_list.forget(id);
     emit projectsChanged();
     emit projectChanged();
+}
+
+void AppModel::deleteFolder(const QString &id)
+{
+    setNotice(m_list.deleteFolder(id));
 }
 
 void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
-    QString emptied; // the example, if everything in it was deleted
-    Json others; // what a newer app saved about it
+    const Project *old = nullptr; // the example, if everything in it was deleted
     for (const Project &project : m_projects) {
         if (toQt(project.name) != name)
             continue;
         if (!project.dataSets.empty())
             return openProject(toQt(project.id));
-        emptied = toQt(project.id);
-        others = project.others;
+        old = &project;
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
@@ -388,12 +433,17 @@ void AppModel::openSample()
                     City{"Oslo, Norway", {59.91, 10.75}}, false}; // as in tools/make_samples.py
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
-    if (!emptied.isEmpty())
-        project.id = emptied.toStdString();
-    project.others = others;
-    m_current = emptied;
-    if (keep(project))
+    if (old) { // its data comes back, and what was said about it stays
+        project.id = old->id;
+        project.description = old->description;
+        project.savedLayers = old->savedLayers;
+        project.others = old->others;
+    }
+    m_current = old ? toQt(old->id) : QString();
+    if (keep(project)) {
+        m_list.opened(m_current);
         setPage(QStringLiteral("chart"));
+    }
 }
 
 void AppModel::showProjects()

@@ -21,8 +21,8 @@ constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "firs
 
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
-const std::vector<std::string_view> ProjectNames{"format", "id", "name", "main", "created",
-                                                 "dataSets", "city", "layers"};
+const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
+                                                 "created", "dataSets", "city", "layers"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "records"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
@@ -109,6 +109,7 @@ std::string Project::write() const
     json.set("format", FileFormat);
     json.set("id", id);
     json.set("name", name);
+    json.set("description", description);
     json.set("main", mainSet);
     json.set("created", created);
     json.set("dataSets", std::move(sets));
@@ -151,6 +152,7 @@ std::optional<Project> Project::read(std::string_view text)
             return std::nullopt;
         project.dataSets.push_back(std::move(*set));
     }
+    project.description = (*json)["description"].toText();
     const Json &city = (*json)["city"];
     if (city.type() == Json::Object)
         project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()},
