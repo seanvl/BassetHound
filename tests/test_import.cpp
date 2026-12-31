@@ -22,6 +22,66 @@ private slots:
         QLocale::setDefault(QLocale::c());
     }
 
+    void healthIsImported()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds asked) override { kinds = asked; }
+            Kinds kinds;
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        QVERIFY(!app.hasHealth());
+        auto made = std::make_unique<MadeUp>();
+        MadeUp *health = made.get();
+        app.setHealth(std::move(made));
+        QVERIFY(app.hasHealth());
+        app.createProject(QStringLiteral("Mine"));
+
+        HealthRecords records;
+        records.today = Day(20003);
+        for (int day = 20000; day < 20003; ++day) {
+            records.moods.push_back({{day * 86'400'000LL + 1000, 0}, 0.5, true});
+            records.steps.push_back({Day(day), 1000.0 + day});
+        }
+        app.importHealth(true, false, true);
+        QVERIFY(health->kinds.mood && !health->kinds.sleep && health->kinds.steps);
+        QVERIFY(app.healthLoading());
+        emit health->finished(records, {});
+        QVERIFY(!app.healthLoading());
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        QCOMPARE(app.measureName(), QStringLiteral("Daily mood"));
+        QCOMPARE(app.mainMeasure()->source, std::string("Apple Health"));
+
+        // Reading it again adds only what is new.
+        records.today = Day(20004);
+        records.moods.push_back({{20003 * 86'400'000LL, 0}, -0.25, true});
+        app.showImport();
+        app.importHealth(true, false, true);
+        emit health->finished(records, {});
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        QCOMPARE(app.projects()[0].toMap()[QStringLiteral("holds")].toString(), QStringLiteral("Daily mood, Steps"));
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
+
+        // Nothing to read and a refusal are explained, and change nothing.
+        app.showImport();
+        for (const QString &error : {QString(), QStringLiteral("Locked")}) {
+            app.closeProblem();
+            app.importHealth(true, true, true);
+            emit health->finished({}, error);
+            QVERIFY(!app.problem().isEmpty());
+            QCOMPARE(app.page(), QStringLiteral("import"));
+        }
+        // An answer that comes after the user left is not shown.
+        app.importHealth(true, true, true);
+        app.showChart();
+        emit health->finished(records, {});
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+    }
+
     void sameDataIsNotAddedTwice()
     {
         QTemporaryDir folder;

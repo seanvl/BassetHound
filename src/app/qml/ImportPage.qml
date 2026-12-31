@@ -35,6 +35,49 @@ Page {
             onClicked: files.open()
         }
     }
+    Card {
+        visible: App.hasHealth
+        Words {
+            text: qsTr("Apple Health")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: qsTr("Pick what to bring in. Your device then asks whether you allow it. The app only reads "
+                     + "these, and they stay on this device.")
+        }
+        Flow {
+            width: parent.width
+            spacing: 8
+            PushButton {
+                id: mood
+                text: qsTr("Mood")
+                checkable: true
+                checked: true
+                chosen: checked
+            }
+            PushButton {
+                id: sleep
+                text: qsTr("Sleep")
+                checkable: true
+                checked: true
+                chosen: checked
+            }
+            PushButton {
+                id: steps
+                text: qsTr("Steps")
+                checkable: true
+                checked: true
+                chosen: checked
+            }
+        }
+        PushButton {
+            look: "main"
+            enabled: !App.healthLoading && (mood.checked || sleep.checked || steps.checked)
+            text: App.healthLoading ? qsTr("Reading") : qsTr("Read from Apple Health")
+            onClicked: App.importHealth(mood.checked, sleep.checked, steps.checked)
+        }
+    }
     PushButton {
         look: "link"
         visible: App.hasData

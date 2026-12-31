@@ -106,7 +106,33 @@ make ios QT=~/Qt/6.11.3/macos QT_IOS=~/Qt/6.11.3/ios
 
 Qt writes the Xcode project into `build/ios`, so nobody edits or keeps one by
 hand. The result is unsigned, which proves that the app builds but can't be put
-on a phone yet.
+on a phone.
+
+### Put it on your own iPhone or iPad
+
+A free Apple Account is enough, and Apple Health works with it.
+
+1. In Xcode, open Settings, then Accounts, and add your Apple Account.
+2. Connect the phone with a cable, unlock it, and tap Trust.
+3. Run this. It opens the app's project in Xcode:
+
+   ```
+   make iphone QT=~/Qt/6.11.3/macos QT_IOS=~/Qt/6.11.3/ios
+   ```
+
+4. At the top of the Xcode window, choose **bassethound** and your phone.
+5. Click BassetHound at the top of the list on the left, then the bassethound target, then
+   Signing & Capabilities. If no team is chosen, choose yours.
+6. Press the Run button. The first time, the phone asks for two things: turning on
+   Developer Mode (Settings, Privacy & Security), and trusting you as the developer
+   (Settings, General, VPN & Device Management).
+
+With a free account, the app stops opening after 7 days. Press Run in Xcode again, and
+it opens with everything still there. **Don't delete the app from the phone: that deletes
+its projects too.**
+
+This copy has an ID of its own, ending in `.test`. The one from the App Store will be a
+separate app that doesn't see its projects.
 
 `make ios-sim` builds for the iPhone simulator. Qt's simulator libraries are
 Intel only, so a Mac with Apple silicon also needs Rosetta and
@@ -140,6 +166,8 @@ pictures of the app, listed under "Artifacts" on the run's page.
   `src/engine/project.cpp` does not list are written back as they were. When you add
   a name, add it to its list there. When you change what an existing name means, or
   what a record holds, raise `FileFormat`, so that older apps leave the file alone.
+- `src/app/healthreader.h` is the only way to a health app. It never writes to one. Tests
+  use made-up records.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
   possible.
 - Only `src/app/weatherlookup.cpp` goes online, and only after the user agreed.

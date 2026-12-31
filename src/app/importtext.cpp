@@ -77,20 +77,20 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap)
                 when = tr("%1 at %2").arg(when, locale.toString(QTime::fromMSecsSinceStartOfDay(overlap.when.milliseconds),
                                                                 QLocale::ShortFormat));
             const auto value = [](const std::string &from) { return toQt(shortened(simplified(from), 60)); };
-            text.append(tr("On %1, the project has %2 and this file has %3.")
+            text.append(tr("On %1, the project has %2 and this import has %3.")
                             .arg(when, value(overlap.oldText), value(overlap.newText)));
             text.append(overlap.changed == 1 ? tr("That is the only difference.")
                                              : tr("%1 records differ like this.").arg(number(overlap.changed)));
         }
         if (overlap.added) {
-            text.append(overlap.added == 1 ? tr("The file has 1 new record.")
-                                           : tr("The file has %1 new records.").arg(number(overlap.added)));
+            text.append(overlap.added == 1 ? tr("There is 1 new record.")
+                                           : tr("There are %1 new records.").arg(number(overlap.added)));
         }
         if (overlap.same && !overlap.changed)
             text.append(tr("The rest is already there."));
         if (overlap.changed) {
             options = {option(Join::KeepOld, tr("Keep the project's values")),
-                       option(Join::UseNew, tr("Use the file's values"))};
+                       option(Join::UseNew, tr("Use the new values"))};
             if (overlap.added)
                 text.append(tr("They are added too, unless you keep it separate."));
         } else {

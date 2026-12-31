@@ -6,6 +6,7 @@
 
 #include "chartlayer.h"
 #include "cities.h"
+#include "healthreader.h"
 #include "layerlist.h"
 #include "projectlist.h"
 #include "projectstore.h"
@@ -57,6 +58,9 @@ class AppModel : public QObject
     Q_PROPERTY(QString weatherPlace READ weatherPlace NOTIFY measureChanged)
     Q_PROPERTY(bool weatherLoading READ weatherLoading NOTIFY weatherChanged)
     Q_PROPERTY(QString weatherError READ weatherError NOTIFY weatherChanged)
+    // Whether this device has a health app to read from, and whether that is going on.
+    Q_PROPERTY(bool hasHealth READ hasHealth CONSTANT)
+    Q_PROPERTY(bool healthLoading READ healthLoading NOTIFY healthChanged)
     Q_PROPERTY(int windowFlags READ windowFlags CONSTANT)
 
 public:
@@ -83,6 +87,8 @@ public:
     QString weatherPlace() const;
     bool weatherLoading() const { return m_lookup.isBusy(); }
     QString weatherError() const { return m_weatherError; }
+    bool hasHealth() const { return bool(m_health); }
+    bool healthLoading() const { return !m_healthProject.isEmpty(); }
     static int windowFlags();
 
     // The data set that the chart opens on, or null.
@@ -96,6 +102,10 @@ public:
     static basset::Day today();
     // Where to look up weather instead of NASA, for tests.
     void setWeatherAddress(const QUrl &address) { m_lookup.setAddress(address); }
+
+    // Reads from this instead of the device's own health app, for tests. Call it before
+    // the screens load.
+    void setHealth(std::unique_ptr<HealthReader> reader);
 
     // Creates a project, in a folder or at the top, and opens it. Returns what is
     // wrong with the name, if anything is.
@@ -130,6 +140,8 @@ public:
     Q_INVOKABLE void lookUpWeather();
 
     Q_INVOKABLE void importFile(const QUrl &file);
+    // Asks for permission to read these from the health app, and then imports them.
+    Q_INVOKABLE void importHealth(bool mood, bool sleep, bool steps);
     Q_INVOKABLE void editData();
     // Deletes a saved data set at once, without saving what else was changed on the
     // screen for editing data.
@@ -152,6 +164,7 @@ signals:
     void problemChanged();
     void measureChanged();
     void weatherChanged();
+    void healthChanged();
 
 private:
     basset::Project *current();
@@ -166,10 +179,13 @@ private:
     // Whether it can go on the chart right now.
     bool mayShow(const basset::ChartItem &item) const;
     void takeWeather(const WeatherLookup::Result &result);
+    void takeHealth(const basset::HealthRecords &records, const QString &error);
 
     ProjectStore m_store;
     WeatherLookup m_lookup;
     QString m_weatherError;
+    std::unique_ptr<HealthReader> m_health; // null without a health app
+    QString m_healthProject; // the id it is reading for, or empty
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;

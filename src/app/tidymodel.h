@@ -5,6 +5,7 @@
 #pragma once
 
 #include "columnsmodel.h"
+#include "health.h"
 #include "importer.h"
 #include "projectstore.h"
 
@@ -68,6 +69,8 @@ public:
 
     // Reads a file to import. Returns false if something in it is wrong.
     bool read(const QUrl &file);
+    // The same for what the health app gave, or for why it gave nothing.
+    bool read(const basset::HealthRecords &records, const QString &error);
     // Shows how the project's own data is read.
     void showSaved();
     // Shows the app's guesses for the file, without anything that the user changed.
@@ -86,6 +89,8 @@ signals:
     void rejected(const QVariantMap &problem);
 
 private:
+    // Takes a draft that has been read, unless something in it is wrong.
+    bool take(const QString &name, basset::ImportDraft draft, const basset::FileError &error);
     QStringList takenNames() const;
     void setError(const QString &error);
     // Compares the draft with what the project has.

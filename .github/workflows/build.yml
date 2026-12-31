@@ -89,6 +89,12 @@ jobs:
           target: ios
           cache: true
       - run: make ios QT_IOS="$QT_ROOT_DIR" QT="$QT_HOST_PATH"
+      # Without this line, the app would be closed as soon as it asks for Apple Health.
+      - name: Check that the app says why it reads Apple Health
+        run: |
+          app=$(find build/ios -name bassethound.app -path '*iphoneos*' | head -1)
+          plutil -p "$app/Info.plist"
+          plutil -extract NSHealthShareUsageDescription raw "$app/Info.plist"
 
   # Qt's simulator libraries are Intel only, so this runs on an Intel Mac.
   ios-simulator:
@@ -115,6 +121,10 @@ jobs:
           xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --sample
           sleep 10
           xcrun simctl io "iPhone 17" screenshot iphone-chart.png
+          # Apple's own question about Health should be on top of the app.
+          xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --health
+          sleep 20
+          xcrun simctl io "iPhone 17" screenshot iphone-health.png
           # Fails if the app has crashed since it started.
           xcrun simctl spawn "iPhone 17" launchctl list | grep io.github.seanvl.bassethound
       - name: Check that the app fills the screen

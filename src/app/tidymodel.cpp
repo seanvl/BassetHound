@@ -52,13 +52,33 @@ bool TidyModel::read(const QUrl &url)
     }
 
     FileError error;
-    auto draft = std::make_unique<ImportDraft>(readDraft(file.readAll(), error));
+    ImportDraft draft = readDraft(file.readAll(), error);
+    return take(name, std::move(draft), error);
+}
+
+bool TidyModel::read(const HealthRecords &records, const QString &problem)
+{
+    const QString name = tr("Apple Health");
+    m_draft.reset();
+    if (!m_project())
+        return false;
+    if (!problem.isEmpty()) {
+        reject(name, problem, tr("Unlock your device if it is locked, then try again."));
+        return false;
+    }
+    FileError error;
+    ImportDraft draft = readHealth(records, error);
+    return take(name, std::move(draft), error);
+}
+
+bool TidyModel::take(const QString &name, ImportDraft draft, const FileError &error)
+{
     if (!error.title.empty()) {
         reject(name, toQt(error.title), toQt(error.fix));
         return false;
     }
     m_fileName = name;
-    m_draft = std::move(draft);
+    m_draft = std::make_unique<ImportDraft>(std::move(draft));
     findMatches();
     // What the user chose for the same data before is a better guess than a new one.
     for (size_t i = 0; i < m_matches.size(); ++i) {
@@ -147,7 +167,7 @@ std::optional<Project> TidyModel::finished()
     if (std::any_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
             return column.shown && column.isJoined() && column.join == Join::Ask;
         })) {
-        setError(tr("Some values in the file differ from the ones in the project. Choose which to "
+        setError(tr("Some new values differ from the ones in the project. Choose which to "
                     "keep, above."));
         return std::nullopt;
     }
