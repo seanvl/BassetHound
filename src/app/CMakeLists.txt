@@ -41,6 +41,7 @@ qt_add_qml_module(bassethound
         measurechart.cpp measurechart.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
+        weatherlookup.cpp weatherlookup.h
         windowedges.h
 )
 
@@ -58,7 +59,7 @@ qt_add_resources(bassethound cities
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(bassethound PRIVATE BASSETHOUND_VERSION="${PROJECT_VERSION}")
-target_link_libraries(bassethound PRIVATE basset_engine Qt6::Gui Qt6::Quick)
+target_link_libraries(bassethound PRIVATE basset_engine Qt6::Gui Qt6::Network Qt6::Quick)
 
 # Settings each platform needs. Apple-only settings belong inside this block.
 if(APPLE)

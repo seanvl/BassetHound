@@ -7,9 +7,16 @@ and show them on one chart so you can see what goes with what. It is free and
 open source.
 
 **Status:** early. You can create a project, import a CSV file, check how the app
-reads it, and see it on a chart. You can also add the hours of daylight in your
-city and read whether they go together. Projects can go in folders, and
-the list can be searched, sorted and filtered. Projects stay on your device.
+reads it, and see it on a chart. You can also add the daylight and weather in
+your city and read whether they go together. Projects can go in
+folders, and the list can be searched, sorted and filtered.
+
+## Privacy
+
+Projects stay on your device. If you agree to look up weather, the app sends NASA
+your city's position, rounded to a tenth of a degree, and the first and last date
+it needs. It sends nothing else about you or your records, and nothing at all
+while no weather is on the chart.
 
 ## Build it
 
@@ -28,3 +35,7 @@ free version of [Qt](https://www.qt.io/) under the
 The list of cities comes from [GeoNames](https://www.geonames.org/) under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `tools/make_cities.py`
 shortens and reorders it.
+
+Weather comes from the [NASA Langley Research Center's POWER
+Project](https://power.larc.nasa.gov/), funded by the NASA Earth Science Division,
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

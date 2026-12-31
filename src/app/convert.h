@@ -20,3 +20,8 @@ inline QDate toQt(basset::Day day)
     constexpr qint64 January1970 = 2440588; // as Qt counts days
     return QDate::fromJulianDay(January1970 + day.number());
 }
+
+inline basset::Day fromQt(QDate date)
+{
+    return basset::Day(int(date.toJulianDay() - toQt(basset::Day(0)).toJulianDay()));
+}

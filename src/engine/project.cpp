@@ -22,11 +22,13 @@ constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "firs
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
 const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
-                                                 "created", "dataSets", "city", "layers"};
+                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
                                                  "replaced"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
+const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
+                                                 "version", "figures"};
 
 template<std::size_t Size>
 int indexOf(const std::array<std::string_view, Size> &words, const std::string &word)
@@ -103,6 +105,98 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     set.others = json.except(DataSetNames);
     return set;
 }
+
+Json toJson(const Weather &weather)
+{
+    Json json = Json::object();
+    json.set("latitude", weather.place.latitude);
+    json.set("longitude", weather.place.longitude);
+    json.set("first", weather.days.first.toString());
+    json.set("last", weather.days.last.toString());
+    json.set("asked", weather.asked.toString());
+    json.set("version", weather.version);
+    // A list with a place for every day is much smaller than naming each day.
+    Json figures = Json::object();
+    for (const auto &[layer, values] : weather.figures) {
+        Json list = Json::list();
+        for (int day = weather.days.first.number(); day <= weather.days.last.number(); ++day) {
+            const auto it = values.find(Day(day));
+            list.add(it == values.end() ? Json() : Json(it->second));
+        }
+        figures.set(std::string(layerKey(layer)), std::move(list));
+    }
+    // A newer app's figures are moved along when there are more days now.
+    for (const auto &[name, values] : weather.otherFigures) {
+        Json list = Json::list();
+        for (int day = weather.days.first.number(); day <= weather.days.last.number(); ++day) {
+            const auto it = values.find(Day(day));
+            list.add(it == values.end() ? Json() : it->second);
+        }
+        figures.set(name, std::move(list));
+    }
+    json.set("figures", std::move(figures));
+    json.addMissing(weather.others);
+    return json;
+}
+
+// Nothing if there is something in it that this app has no way to keep.
+std::optional<Weather> weatherFrom(const Json &json)
+{
+    const auto day = [&](std::string_view name) {
+        return readWhen(json[name].toText(), DateOrder::MonthFirst);
+    };
+    const auto first = day("first");
+    const auto last = day("last");
+    const auto asked = day("asked");
+    for (const auto &reading : {first, last, asked}) {
+        if (reading.result != WhenReading::Read)
+            return std::nullopt;
+    }
+    Weather weather{{json["latitude"].toNumber(), json["longitude"].toNumber()},
+                    {first.when.day, last.when.day}, asked.when.day, json["version"].toText(), {},
+                    {}, json.except(WeatherNames)};
+    const Json &figures = json["figures"];
+    const auto days = static_cast<std::size_t>(std::max(0, last.when.day.number() - first.when.day.number() + 1));
+    for (std::size_t i = 0; i < figures.items().size(); ++i) {
+        const Json &list = figures.at(i);
+        if (list.type() != Json::List || list.items().size() != days)
+            return std::nullopt;
+        const auto layer = layerFromKey(figures.names()[i]);
+        for (std::size_t place = 0; place < days; ++place) {
+            const Json &value = list.at(place);
+            const Day date(first.when.day.number() + static_cast<int>(place));
+            if (!layer) {
+                weather.otherFigures[figures.names()[i]][date] = value;
+            } else {
+                DailyValues &values = weather.figures[*layer];
+                if (value.type() == Json::Number)
+                    values[date] = value.toNumber();
+                else if (value.type() != Json::Null)
+                    return std::nullopt;
+            }
+        }
+    }
+    return weather;
+}
+}
+
+bool Project::shows(Layer layer) const
+{
+    return std::find(layers.begin(), layers.end(), layer) != layers.end();
+}
+
+std::optional<DayRange> Project::recordedDays() const
+{
+    std::optional<DayRange> days;
+    for (const DataSet &set : dataSets) {
+        if (set.records.empty())
+            continue;
+        const Day first = set.records.front().when.day;
+        const Day last = set.records.back().when.day;
+        days = days ? DayRange{std::min(days->first, first), std::max(days->last, last)}
+                    : DayRange{first, last};
+    }
+    return days;
 }
 
 const DataSet *Project::mainMeasure() const
@@ -140,17 +234,28 @@ std::string Project::write() const
         place.addMissing(city->others);
         json.set("city", std::move(place));
     }
-    Json layers = Json::list();
-    bool hasDaylight = false;
-    for (const std::string &layer : savedLayers) {
-        const bool isDaylight = layer == "daylight";
-        if (!isDaylight || (showsDaylight && !hasDaylight))
-            layers.add(layer);
-        hasDaylight = hasDaylight || isDaylight;
+    Json shown = Json::list();
+    std::vector<Layer> written;
+    const auto show = [&](Layer layer) {
+        if (!shows(layer) || std::find(written.begin(), written.end(), layer) != written.end())
+            return;
+        shown.add(std::string(layerKey(layer)));
+        written.push_back(layer);
+    };
+    for (const Json &saved : savedLayers) { // the layers of a newer app keep their places
+        if (const auto layer = layerFromKey(saved.toText()))
+            show(*layer);
+        else
+            shown.add(saved);
     }
-    if (showsDaylight && !hasDaylight)
-        layers.add("daylight");
-    json.set("layers", std::move(layers));
+    for (const Layer layer : layers)
+        show(layer);
+    json.set("layers", std::move(shown));
+    json.set("mayAskNasa", mayAskNasa);
+    Json places = Json::list();
+    for (const Weather &saved : weather)
+        places.add(toJson(saved));
+    json.set("weather", std::move(places));
     json.addMissing(others);
     return json.write();
 }
@@ -161,8 +266,12 @@ std::optional<Project> Project::read(std::string_view text)
     if (!json)
         return std::nullopt;
     const double format = (*json)["format"].toNumber();
-    Project project{(*json)["id"].toText(), (*json)["name"].toText(), (*json)["main"].toText(),
-                    (*json)["created"].toText(), {}, {}, false};
+    Project project;
+    project.id = (*json)["id"].toText();
+    project.name = (*json)["name"].toText();
+    project.mainSet = (*json)["main"].toText();
+    project.created = (*json)["created"].toText();
+    project.mayAskNasa = (*json)["mayAskNasa"].toBool();
     if (format < 1 || format > FileFormat || project.id.empty())
         return std::nullopt;
     for (const Json &item : (*json)["dataSets"].items()) {
@@ -176,9 +285,26 @@ std::optional<Project> Project::read(std::string_view text)
     if (city.type() == Json::Object)
         project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()},
                             city.except(CityNames)};
-    for (const Json &layer : (*json)["layers"].items()) {
-        project.savedLayers.push_back(layer.toText());
-        project.showsDaylight = project.showsDaylight || (layer.toText() == "daylight" && project.city);
+    for (const Json &item : (*json)["layers"].items()) {
+        project.savedLayers.push_back(item);
+        const auto layer = layerFromKey(item.toText());
+        if (layer && !project.shows(*layer))
+            project.layers.push_back(*layer);
+    }
+    // The first builds with weather saved a single place without a list.
+    Json places = (*json)["weather"];
+    if (places.type() == Json::Object) {
+        Json list = Json::list();
+        list.add(places);
+        places = std::move(list);
+    }
+    if (places.type() != Json::Null && places.type() != Json::List)
+        return std::nullopt;
+    for (const Json &item : places.items()) {
+        auto weather = weatherFrom(item);
+        if (!weather)
+            return std::nullopt;
+        project.weather.push_back(std::move(*weather));
     }
     project.others = json->except(ProjectNames);
     return project;

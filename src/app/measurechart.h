@@ -13,9 +13,8 @@
 
 // Basset Hound's own chart of the main measure, drawn with QPainter: a dot for
 // each day and a line. Mood sits on its seven named levels, and any other number
-// has a plain scale. Daylight, when it is on, gets a strip of its own below with
-// its own scale. Touch, hover or use the left and right arrow keys to read a
-// day.
+// has a plain scale. Each layer gets a strip of its own below, with its own scale.
+// Touch, hover or use the left and right arrow keys to read a day.
 class MeasureChart : public QQuickPaintedItem
 {
     Q_OBJECT
@@ -28,9 +27,13 @@ class MeasureChart : public QQuickPaintedItem
     Q_PROPERTY(QColor gridLine MEMBER m_gridLine NOTIFY styleChanged)
     Q_PROPERTY(QColor pleasant MEMBER m_pleasant NOTIFY styleChanged)
     Q_PROPERTY(QColor unpleasant MEMBER m_unpleasant NOTIFY styleChanged)
-    Q_PROPERTY(QColor daylight MEMBER m_daylight NOTIFY styleChanged)
+    Q_PROPERTY(QColor layerColor MEMBER m_layerColor NOTIFY styleChanged)
+    // How much height the layers add.
+    Q_PROPERTY(double layersHeight READ layersHeight NOTIFY readingChanged)
     Q_PROPERTY(QString heading READ heading NOTIFY readingChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY readingChanged)
+    // The same for a screen reader, with the figures that are written on the strips.
+    Q_PROPERTY(QString spoken READ spoken NOTIFY readingChanged)
     Q_PROPERTY(QString key READ key NOTIFY readingChanged)
 
 public:
@@ -43,7 +46,9 @@ public:
 
     QString heading() const;
     QString detail() const;
+    QString spoken() const;
     QString key() const;
+    double layersHeight() const;
 
     void paint(QPainter *painter) override;
 
@@ -60,7 +65,18 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    struct Strip
+    {
+        basset::Layer layer;
+        std::vector<std::optional<double>> values; // one for each day on the chart
+        std::vector<std::optional<double>> line; // the same, or their 7-day average
+        double bottom = 0; // the ends of its scale
+        double top = 1;
+        qsizetype waitingFrom = -1; // the days from here on are not in yet
+    };
+
     void readSource();
+    Strip stripFor(basset::Layer layer) const;
     void setRange();
 
     qsizetype count() const { return qsizetype(m_series.values.size()); }
@@ -69,7 +85,8 @@ private:
     bool isNarrow() const { return width() < 560; }
     bool isSmoothed() const;
     QRectF plotArea() const;
-    QRectF daylightArea() const;
+    QRectF stripArea(size_t strip) const;
+    QString stripText(const Strip &strip, qsizetype day) const;
     double xOf(qsizetype day) const;
     double yOf(double value) const; // a mood level or a number
     double dotValue(double value) const;
@@ -82,7 +99,7 @@ private:
     void paintNumbers(QPainter *painter) const;
     void paintDates(QPainter *painter) const;
     void paintDays(QPainter *painter) const;
-    void paintDaylight(QPainter *painter) const;
+    void paintStrip(QPainter *painter, size_t strip) const;
     void paintSelection(QPainter *painter) const;
 
     AppModel *m_source = nullptr;
@@ -96,9 +113,7 @@ private:
 
     basset::Series m_series; // the days on the chart
     basset::Series m_trend;
-    std::vector<double> m_light; // hours of daylight on those days, if shown
-    double m_leastLight = 0; // the ends of its scale
-    double m_mostLight = 24;
+    std::vector<Strip> m_strips; // from top to bottom
     double m_bottom = 0; // the scale, when the measure is not mood
     double m_top = 1;
     double m_step = 1;
@@ -109,5 +124,5 @@ private:
     QColor m_gridLine = Qt::lightGray;
     QColor m_pleasant = Qt::red;
     QColor m_unpleasant = Qt::blue;
-    QColor m_daylight = Qt::darkGreen;
+    QColor m_layerColor = Qt::darkGreen;
 };

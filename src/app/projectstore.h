@@ -11,7 +11,7 @@
 #include <QList>
 #include <QStringList>
 
-// Projects saved on this device, one file each. Nothing is sent anywhere.
+// Projects saved on this device, one file each. They are never sent anywhere.
 class ProjectStore
 {
 public:
