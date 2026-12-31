@@ -77,14 +77,16 @@ Column {
     Card {
         visible: card.elsewhere
         Words {
-            text: card.fromHealth ? qsTr("Log it in the Health app, as you usually do. Then come back here, choose Import data "
-                                       + "and read from Apple Health. Only what is new is added.")
+            text: card.fromHealth ? qsTr("Log it in the Health app, as you usually do. Then come back here and check for new "
+                                       + "data. Your entry is added, with nothing else to set up.")
                                   : qsTr("Add it to %1. Then choose Import data and pick the file again. Only what is new is "
                                        + "added.").arg(card.thing.source)
         }
         PushButton {
-            text: qsTr("Import data")
-            onClicked: App.showImport()
+            readonly property bool checks: card.fromHealth && App.hasHealth
+            enabled: !App.healthLoading
+            text: !checks ? qsTr("Import data") : App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
+            onClicked: checks ? App.checkHealth() : App.showImport()
         }
     }
 

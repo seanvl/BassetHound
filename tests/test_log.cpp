@@ -119,7 +119,7 @@ private slots:
 
         app.showEntries(QStringLiteral("d"));
         const auto entry = [&](int row, const char *name) { return of(app.log()->entries()[row].toMap(), name).toString(); };
-        QCOMPARE(entry(0, "from"), QStringLiteral("Logged here"));
+        QCOMPARE(entry(0, "from"), QStringLiteral("Only in this app"));
         QCOMPARE(entry(1, "from"), QStringLiteral("Logged here as yes or no"));
         QCOMPARE(entry(1, "value"), QStringLiteral("Happy"));
         QCOMPARE(entry(2, "from"), QStringLiteral("Apple Health"));
@@ -142,7 +142,7 @@ private slots:
         again.openProject(QStringLiteral("p"));
         QVERIFY(!of(thing(again, QStringLiteral("Mood")), "warns").toBool());
         again.showEntries(QStringLiteral("d"));
-        QCOMPARE(of(again.log()->entries()[0].toMap(), "from").toString(), QStringLiteral("Logged here"));
+        QCOMPARE(of(again.log()->entries()[0].toMap(), "from").toString(), QStringLiteral("Only in this app"));
         QCOMPARE(of(again.log()->entries()[3].toMap(), "from").toString(), QStringLiteral("Apple Health"));
     }
 

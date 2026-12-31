@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "appmodel.h"
+#include "healthfile.h"
 
 #include <QCommandLineParser>
 #include <QFileInfo>
@@ -73,11 +74,17 @@ int main(int argc, char *argv[])
         QStringLiteral("Show the screen for logging <thing>, or new, or tap for the one-tap items."), QStringLiteral("thing"));
     const QCommandLineOption entries(QStringLiteral("entries"),
         QStringLiteral("Show the entries of the main measure."));
+    const QCommandLineOption health(QStringLiteral("health"),
+        QStringLiteral("Use the made-up records in <file> as this device's Apple Health."), QStringLiteral("file"));
+    const QCommandLineOption check(QStringLiteral("check"),
+        QStringLiteral("Look for new records in Apple Health."));
+    const QCommandLineOption importPage(QStringLiteral("import-page"),
+        QStringLiteral("Show the screen for importing."));
     const QCommandLineOption open(QStringLiteral("open"),
         QStringLiteral("Open the project with this <id>."), QStringLiteral("id"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({search, open, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({search, open, importPage, health, check, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -86,6 +93,8 @@ int main(int argc, char *argv[])
         ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     if (parser.isSet(weather))
         model.setWeatherAddress(QUrl::fromLocalFile(QFileInfo(parser.value(weather)).absoluteFilePath()));
+    if (parser.isSet(health))
+        model.setHealth(healthFromFile(parser.value(health)));
     if (parser.isSet(open))
         model.openProject(parser.value(open));
     if (parser.isSet(sample))
@@ -124,6 +133,10 @@ int main(int argc, char *argv[])
         model.setShowDots(true);
     if (parser.isSet(search))
         model.list()->setSearch(parser.value(search));
+    if (parser.isSet(check))
+        model.checkHealth();
+    if (parser.isSet(importPage))
+        model.showImport();
     if (parser.isSet(edit))
         model.editData();
     if (parser.isSet(newProject))

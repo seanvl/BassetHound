@@ -43,7 +43,8 @@ class LogModel : public QObject
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
     // The entry that was just saved: text and canUndo.
     Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
-    // Where data came from, for turning the reminder on and off: name and reminds.
+    // Where data came from: name, holds, newest, isHealth, and whether it reminds that a new
+    // entry stays in this app.
     Q_PROPERTY(QVariantList sources READ sources NOTIFY changed)
     // What is there already: name, when, old and new. `adds` says whether the new one can be
     // added to it, and `together` is what the day then comes to.
@@ -119,6 +120,11 @@ public:
     Q_INVOKABLE QVariantMap correct(int place, const QString &date, const QString &time, const QString &value);
     Q_INVOKABLE void remove(int place);
 
+    // A value, a date and a time of day the way the screens show them.
+    static QString shown(const basset::Reading &reading, const std::string &text);
+    static QString fullDate(const basset::When &when);
+    static QString clockTime(const basset::When &when);
+
     // Forgets what is on the screen.
     void clear();
     void refresh() { emit changed(); }
@@ -141,7 +147,6 @@ private:
                                          QString &timeError) const;
     // The text to keep for a value, or nothing and what is wrong with it.
     static std::optional<std::string> textFor(const basset::DataSet &set, const QString &value, QString &error);
-    static QString shown(const basset::Reading &reading, const std::string &text);
     QString shown(const basset::When &when) const;
     enum class Put { Next, Instead, AddUp };
     bool put(const QString &key, const basset::Record &record, Put how);

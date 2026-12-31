@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 using namespace basset;
 
@@ -244,6 +245,17 @@ void LogModel::useNow()
     emit whenChanged();
 }
 
+QString LogModel::fullDate(const When &when)
+{
+    const QString day = QLocale().toString(toQt(when.day), QStringLiteral("MMM d, yyyy"));
+    return when.isWholeDay() ? day : tr("%1 at %2").arg(day, timeText(when));
+}
+
+QString LogModel::clockTime(const When &when)
+{
+    return timeText(when);
+}
+
 QString LogModel::shown(const When &when) const
 {
     const Day today = now().day;
@@ -330,15 +342,31 @@ void LogModel::setOneTap(const QString &key, bool oneTap)
 QVariantList LogModel::sources() const
 {
     QVariantList list;
-    QStringList names;
-    const auto &quiet = m_library().quietSources;
+    std::map<std::string, std::vector<const DataSet *>> found;
+    std::vector<std::string> order;
     for (const DataSet *set : sets()) {
-        const QString name = toQt(set->source);
-        if (name.isEmpty() || names.contains(name))
+        if (set->source.empty())
             continue;
-        names.append(name);
-        list.append(QVariantMap{{QStringLiteral("name"), name},
-                                {QStringLiteral("reminds"), std::find(quiet.begin(), quiet.end(), set->source) == quiet.end()}});
+        if (!found.count(set->source))
+            order.push_back(set->source);
+        found[set->source].push_back(set);
+    }
+    const auto &quiet = m_library().quietSources;
+    for (const std::string &source : order) {
+        QStringList names;
+        std::optional<When> newest;
+        for (const DataSet *set : found[source]) {
+            names.append(toQt(set->reading.name));
+            const auto last = std::find_if(set->records.rbegin(), set->records.rend(),
+                                           [](const Record &record) { return !record.here; });
+            if (last != set->records.rend() && (!newest || *newest < last->when))
+                newest = last->when;
+        }
+        list.append(QVariantMap{{QStringLiteral("name"), toQt(source)},
+                                {QStringLiteral("holds"), QLocale().createSeparatedList(names)},
+                                {QStringLiteral("newest"), newest ? shown(When{newest->day}) : QString()},
+                                {QStringLiteral("isHealth"), source == "Apple Health"},
+                                {QStringLiteral("reminds"), std::find(quiet.begin(), quiet.end(), source) == quiet.end()}});
     }
     return list;
 }
@@ -759,7 +787,7 @@ QVariantList LogModel::entries() const
                                 {QStringLiteral("from"), set->source.empty() ? QString()
                                      : !record.here ? toQt(set->source)
                                      : readYesNoWord(record.text) && set->reading.canBeCharted() ? tr("Logged here as yes or no")
-                                                                                                : tr("Logged here")}});
+                                                                                                : tr("Only in this app")}});
     }
     return list;
 }
@@ -834,7 +862,7 @@ QVariantMap LogModel::correct(int place, const QString &date, const QString &tim
     Project project = *m_project();
     for (DataSet &changed : project.dataSets) {
         if (toQt(changed.id) == m_listed)
-            correctEntry(changed, size_t(place), {*when, *text, old.here});
+            correctEntry(changed, size_t(place), {*when, *text, old.here || !set->source.empty()});
     }
     m_saved.reset();
     if (!m_save(project))

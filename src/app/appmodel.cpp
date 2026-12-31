@@ -52,6 +52,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
                 reportNotSaved(error);
                 return error.isEmpty();
             })
+    , m_check([this] { return std::as_const(*this).current(); })
     , m_yesNo([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
 {
@@ -673,9 +674,32 @@ void AppModel::importHealth(bool mood, bool sleep, bool steps, bool medications)
 {
     if (!m_health || healthLoading() || !current())
         return;
+    m_isCheck = false;
+    readHealth({mood, sleep, steps, medications});
+}
+
+void AppModel::checkHealth()
+{
+    const auto kinds = current() ? CheckModel::kindsIn(*current()) : std::nullopt;
+    if (!m_health || healthLoading() || !kinds)
+        return;
+    m_isCheck = true;
+    readHealth(*kinds);
+}
+
+void AppModel::readHealth(HealthReader::Kinds kinds)
+{
     m_healthProject = m_current;
+    m_healthPage = m_page;
     emit healthChanged();
-    m_health->start({mood, sleep, steps, medications});
+    m_health->start(kinds);
+}
+
+void AppModel::finishCheck()
+{
+    const auto project = m_check.finished();
+    if (project && keep(*project))
+        setPage(QStringLiteral("chart"));
 }
 
 void AppModel::takeHealth(const HealthRecords &records, const QString &error)
@@ -683,8 +707,13 @@ void AppModel::takeHealth(const HealthRecords &records, const QString &error)
     const QString project = std::exchange(m_healthProject, {});
     emit healthChanged();
     // The user may have gone somewhere else in the meantime.
-    if (project != m_current || m_page != QStringLiteral("import"))
+    if (project != m_current || m_page != m_healthPage)
         return;
+    if (m_isCheck && error.isEmpty() && m_check.read(records)) {
+        setPage(QStringLiteral("check"));
+        return;
+    }
+    // Why there is nothing to read is the same for both.
     if (m_tidy.read(records, error))
         setPage(QStringLiteral("tidy"));
 }

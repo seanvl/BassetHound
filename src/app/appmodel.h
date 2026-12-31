@@ -7,6 +7,7 @@
 #include "chartlayer.h"
 #include "cities.h"
 #include "groupsmodel.h"
+#include "checkmodel.h"
 #include "healthreader.h"
 #include "layerlist.h"
 #include "logmodel.h"
@@ -47,6 +48,7 @@ class AppModel : public QObject
 
     Q_PROPERTY(TidyModel *tidy READ tidy CONSTANT)
     Q_PROPERTY(LogModel *log READ log CONSTANT)
+    Q_PROPERTY(CheckModel *check READ check CONSTANT)
     Q_PROPERTY(YesNoModel *yesNo READ yesNo CONSTANT)
     // Whether the chart shows everything as yes or no.
     Q_PROPERTY(bool asYesNo READ asYesNo WRITE setAsYesNo NOTIFY measureChanged)
@@ -87,6 +89,7 @@ public:
     bool hasData() const;
     TidyModel *tidy() { return &m_tidy; }
     LogModel *log() { return &m_log; }
+    CheckModel *check() { return &m_check; }
     YesNoModel *yesNo() { return &m_yesNo; }
     bool asYesNo() const;
     void setAsYesNo(bool yesNo); // saved with the project
@@ -174,6 +177,9 @@ public:
     Q_INVOKABLE void importFile(const QUrl &file);
     // Asks for permission to read these from the health app, and then imports them.
     Q_INVOKABLE void importHealth(bool mood, bool sleep, bool steps, bool medications = false);
+    // Looks for what is new in the health app, for what the project already has from there.
+    Q_INVOKABLE void checkHealth();
+    Q_INVOKABLE void finishCheck(); // saves what is on that screen
     Q_INVOKABLE void editData();
     // Deletes a saved data set at once, without saving what else was changed on the
     // screen for editing data.
@@ -213,6 +219,7 @@ private:
     // Whether it can go on the chart right now.
     bool mayShow(const basset::ChartItem &item) const;
     void takeWeather(const WeatherLookup::Result &result);
+    void readHealth(HealthReader::Kinds kinds);
     void takeHealth(const basset::HealthRecords &records, const QString &error);
 
     ProjectStore m_store;
@@ -220,6 +227,8 @@ private:
     QString m_weatherError;
     std::unique_ptr<HealthReader> m_health; // null without a health app
     QString m_healthProject; // the id it is reading for, or empty
+    QString m_healthPage; // where the user asked for it
+    bool m_isCheck = false; // whether it is only about what is new
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;
@@ -230,6 +239,7 @@ private:
     TidyModel m_tidy; // needs m_store
     LayerList m_layerList;
     LogModel m_log;
+    CheckModel m_check;
     YesNoModel m_yesNo;
     GroupsModel m_groups;
     QVariantMap m_problem;

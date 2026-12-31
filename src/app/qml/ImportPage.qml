@@ -17,36 +17,44 @@ Page {
     Words {
         quiet: true
         font.pixelSize: 18
+        visible: !App.hasData
         text: qsTr("Start with a file you already have. Every record needs a date, and that is all.")
     }
     Card {
-        Words {
-            text: qsTr("A CSV file")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Words {
-            quiet: true
-            text: qsTr("The first line names the columns, and each line after it is one record. Most "
-                     + "spreadsheets and apps can save one.")
-        }
-        PushButton {
-            look: "main"
-            text: qsTr("Choose a file")
-            onClicked: files.open()
-        }
-    }
-    Card {
+        id: health
         visible: App.hasHealth
+        readonly property var known: App.log.sources.find(source => source.isHealth)
+        property bool choosing: !known // what to bring in
         Words {
             text: qsTr("Apple Health")
             font { pixelSize: 21; weight: Font.ExtraBold }
         }
         Words {
+            visible: Boolean(health.known)
+            quiet: true
+            text: !health.known ? "" : qsTr("This project has %1. The newest is from %2.")
+                .arg(health.known.holds).arg(health.known.newest)
+        }
+        PushButton {
+            look: "main"
+            visible: Boolean(health.known)
+            enabled: !App.healthLoading
+            text: App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
+            onClicked: App.checkHealth()
+        }
+        PushButton {
+            visible: !health.choosing
+            text: qsTr("Choose what to bring in")
+            onClicked: health.choosing = true
+        }
+        Words {
+            visible: health.choosing
             quiet: true
             text: qsTr("Pick what to bring in. Your device then asks whether you allow it. The app only reads "
                      + "these, and they stay on this device.")
         }
         Flow {
+            visible: health.choosing
             width: parent.width
             spacing: 8
             PushButton {
@@ -78,16 +86,53 @@ Page {
             }
         }
         Words {
-            visible: medications.checked
+            visible: health.choosing && medications.checked
             quiet: true
             text: qsTr("Doses you marked as taken or skipped. This needs iOS or iPadOS 26, and your device asks "
                      + "which medications the app may read.")
         }
         PushButton {
-            look: "main"
+            look: health.known ? "" : "main"
+            visible: health.choosing
             enabled: !App.healthLoading && (mood.checked || sleep.checked || steps.checked || medications.checked)
             text: App.healthLoading ? qsTr("Reading") : qsTr("Read from Apple Health")
             onClicked: App.importHealth(mood.checked, sleep.checked, steps.checked, medications.checked)
+        }
+    }
+    Repeater {
+        model: App.log.sources.filter(source => !source.isHealth)
+        Card {
+            id: known
+            required property var modelData
+            Words {
+                text: known.modelData.name
+                font { pixelSize: 21; weight: Font.ExtraBold }
+            }
+            Words {
+                quiet: true
+                text: qsTr("This project has %1. The newest is from %2.").arg(known.modelData.holds).arg(known.modelData.newest)
+                    + " " + qsTr("The app can't check a file by itself, so choose a newer copy. Only what is new is added.")
+            }
+            PushButton {
+                text: qsTr("Choose a newer file")
+                onClicked: files.open()
+            }
+        }
+    }
+    Card {
+        Words {
+            text: App.log.sources.length > 0 ? qsTr("Something else") : qsTr("A CSV file")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: (App.log.sources.length > 0 ? qsTr("A CSV file.") + " " : "") + qsTr("The first line names the columns, and each line after it is one record. Most "
+                     + "spreadsheets and apps can save one.")
+        }
+        PushButton {
+            look: App.log.sources.length > 0 ? "" : "main"
+            text: qsTr("Choose a file")
+            onClicked: files.open()
         }
     }
     Card {
