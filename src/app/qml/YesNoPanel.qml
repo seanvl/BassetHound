@@ -90,9 +90,9 @@ Column {
                 required property int index
                 required property var modelData
                 width: panel.width
-                height: name.height + 32
+                height: name.height + 50
                 Accessible.role: Accessible.Button
-                Accessible.name: modelData.name + ": " + modelData.count
+                Accessible.name: modelData.name + ": " + modelData.percent + ", " + modelData.days
                 onClicked: {
                     App.yesNo.grouped = true
                     App.yesNo.pickMix(index)
@@ -117,16 +117,24 @@ Column {
                         y: 8
                         width: implicitWidth
                         anchors.right: parent.right
-                        text: mix.modelData.count
+                        text: mix.modelData.percent
                         font { pixelSize: 15; weight: Font.DemiBold }
                     }
+                    Words {
+                        id: days
+                        y: name.y + name.height
+                        quiet: true
+                        text: mix.modelData.days
+                        font.pixelSize: 13
+                    }
                     Rectangle {
-                        y: name.y + name.height + 4
+                        y: days.y + days.height + 4
                         width: parent.width
                         height: 8
                         radius: 4
-                        color: Theme.line
+                        color: Theme.down
                         Rectangle {
+                            visible: width > 0
                             width: parent.width * mix.modelData.share
                             height: 8
                             radius: 4

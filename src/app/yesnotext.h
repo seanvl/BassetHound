@@ -10,8 +10,8 @@
 #include <QCoreApplication>
 #include <QString>
 
-// How yes and no are said for one thing: "Slept well", "sleep 7.4 h or more" or
-// "no coffee". The user's own names come first.
+// How the two sides of a yes or no are said for one thing: "Slept well", "sleep 7.4 h
+// or more" or "no coffee". The user's own names come first.
 class YesNoText
 {
     Q_DECLARE_TR_FUNCTIONS(YesNoText)
@@ -21,10 +21,16 @@ public:
     // `reading` is null for what the app looks up.
     YesNoText(const ChartLayer &layer, const basset::Reading *reading, const basset::YesRule &rule);
 
-    QString title() const; // the name of its row
     QString rule() const; // "7.4 h or more"
-    QString yes() const;
-    QString no() const;
+    // The plain names of the two sides: "Good days" and "Rough days", or "More steps" and
+    // "Fewer steps".
+    QString name(bool yes) const;
+    // For a share of days: "good" in "82% good".
+    QString brief(bool yes) const;
+    // Whether the names speak of days themselves, as "Good days" does.
+    bool namesDays() const;
+    // With the figure it depends on, for a sentence: "Steps 2,000 or more".
+    QString exact(bool yes) const;
 
     // What to call the answers to a yes or no where it is logged.
     static QString yesAnswer(const basset::Reading &reading);
@@ -38,5 +44,7 @@ private:
     enum class Way { Mood, YesNo, Number, Words };
     const ChartLayer &m_layer;
     const basset::YesRule &m_rule;
+    QString numberName(bool high) const;
+
     Way m_way = Way::Number;
 };

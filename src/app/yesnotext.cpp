@@ -60,17 +60,10 @@ QString YesNoText::noAnswer(const Reading &reading)
     return reading.isAboutMood() ? tr("Not happy") : tr("No");
 }
 
-QString YesNoText::title() const
-{
-    if (!m_rule.yes.empty())
-        return toQt(m_rule.yes);
-    return m_way == Way::Mood ? tr("Good %1").arg(inSentence(m_layer.name)) : m_layer.name;
-}
-
 QString YesNoText::rule() const
 {
     if (m_layer.form == ChartLayer::Form::YesNo)
-        return tr("Logged as yes");
+        return tr("Logged as yes or no");
     if (m_way == Way::Mood) {
         const int level = int(*m_rule.from);
         return level == 1 ? tr("Above Neutral") : level == 3 ? toQt(moodLevelName(3))
@@ -85,22 +78,76 @@ QString YesNoText::rule() const
     return (m_rule.below ? tr("%1 or less") : tr("%1 or more")).arg(figure(m_layer, *m_rule.from));
 }
 
-QString YesNoText::yes() const
+// Which of the two sides has the higher figures.
+QString YesNoText::numberName(bool high) const
 {
-    if (!m_rule.yes.empty() || m_way == Way::Mood || m_way == Way::YesNo)
-        return title();
-    return (m_way == Way::Words ? tr("%1: %2") : tr("%1 %2")).arg(m_layer.name, rule());
+    if (const auto *layer = std::get_if<Layer>(&m_layer.item)) {
+        switch (*layer) {
+        case Layer::Daylight:
+            break;
+        case Layer::Temperature:
+            return high ? tr("Warmer") : tr("Colder");
+        case Layer::Rain:
+            return high ? tr("Rainy") : tr("Little or no rain");
+        case Layer::Snow:
+            return high ? tr("Snowy") : tr("Little or no snow");
+        case Layer::Cloud:
+            return high ? tr("Cloudy") : tr("Less cloudy");
+        case Layer::Pressure:
+            return high ? tr("High pressure") : tr("Low pressure");
+        }
+    }
+    const QString name = inSentence(m_layer.name);
+    // "Fewer steps", but "less stress".
+    const bool isPlural = name.endsWith(u's') && !name.endsWith(QStringLiteral("ss"));
+    static const QStringList Times{QStringLiteral("h"), QStringLiteral("hr"), QStringLiteral("hrs"), QStringLiteral("hours"),
+                                   QStringLiteral("min"), QStringLiteral("minutes")};
+    const bool isAmount = isPlural || name.contains(QStringLiteral("sleep"))
+        || m_layer.form == ChartLayer::Form::Bars || Times.contains(m_layer.unit.toLower());
+    if (!isAmount)
+        return (high ? tr("High %1") : tr("Low %1")).arg(name);
+    return (high ? tr("More %1") : isPlural ? tr("Fewer %1") : tr("Less %1")).arg(name);
 }
 
-QString YesNoText::no() const
+QString YesNoText::name(bool yes) const
 {
+    if (!yes && !m_rule.no.empty())
+        return toQt(m_rule.no);
     if (!m_rule.yes.empty())
-        return m_rule.no.empty() ? tr("Not %1").arg(inSentence(toQt(m_rule.yes))) : toQt(m_rule.no);
-    if (m_way == Way::Mood)
-        return tr("Not a good %1").arg(inSentence(m_layer.name));
-    if (m_way == Way::YesNo)
-        return tr("No %1").arg(inSentence(m_layer.name));
-    if (m_way == Way::Words)
-        return tr("%1: not %2").arg(m_layer.name, rule());
+        return yes ? toQt(m_rule.yes) : tr("Not %1").arg(inSentence(toQt(m_rule.yes)));
+    switch (m_way) {
+    case Way::Mood:
+        if (m_layer.name.compare(QStringLiteral("mood"), Qt::CaseInsensitive) != 0) // there can be several
+            return (yes ? tr("%1: good days") : tr("%1: rough days")).arg(m_layer.name);
+        return yes ? tr("Good days") : tr("Rough days");
+    case Way::YesNo:
+        return yes ? m_layer.name : tr("No %1").arg(inSentence(m_layer.name));
+    case Way::Words:
+        return (yes ? tr("%1: %2") : tr("%1: not %2")).arg(m_layer.name, rule());
+    case Way::Number:
+        break;
+    }
+    return numberName(yes != m_rule.below);
+}
+
+QString YesNoText::brief(bool yes) const
+{
+    if (m_way == Way::Mood && m_rule.yes.empty() && m_rule.no.empty())
+        return yes ? tr("good") : tr("rough");
+    return inSentence(name(yes));
+}
+
+bool YesNoText::namesDays() const
+{
+    return m_way == Way::Mood && m_rule.yes.empty() && m_rule.no.empty()
+        && m_layer.name.compare(QStringLiteral("mood"), Qt::CaseInsensitive) == 0;
+}
+
+QString YesNoText::exact(bool yes) const
+{
+    if (m_way != Way::Number || !m_rule.yes.empty() || (!yes && !m_rule.no.empty()))
+        return name(yes);
+    if (yes)
+        return tr("%1 %2").arg(m_layer.name, rule());
     return (m_rule.below ? tr("%1 over %2") : tr("%1 under %2")).arg(m_layer.name, figure(m_layer, *m_rule.from));
 }

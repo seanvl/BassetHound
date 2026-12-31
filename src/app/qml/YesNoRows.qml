@@ -37,17 +37,18 @@ Column {
         Column {
             id: names
             y: chart.firstRow
-            width: view.narrow ? 118 : 160
+            width: view.narrow ? 124 : 180
             spacing: chart.rowGap
             Repeater {
                 model: App.yesNo.rows
                 AbstractButton {
                     id: row
+                    required property int index
                     required property var modelData
                     width: names.width - 8
                     height: chart.rowHeight
                     Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("%1, %2. Change what counts as yes.").arg(modelData.title).arg(modelData.rule)
+                    Accessible.name: qsTr("%1 or %2, %3. Change what counts as yes.").arg(modelData.yes).arg(modelData.no).arg(modelData.rule)
                     onClicked: view.edit(modelData.key)
                     Keys.onReturnPressed: clicked()
                     Keys.onEnterPressed: clicked()
@@ -60,11 +61,28 @@ Column {
                         Column {
                             width: parent.width
                             anchors.verticalCenter: parent.verticalCenter
-                            Words {
-                                text: row.modelData.title
-                                font { pixelSize: 15; weight: Font.Bold }
-                                wrapMode: Text.NoWrap
-                                elide: Text.ElideRight
+                            Repeater {
+                                model: [[row.modelData.yes, row.index === 0 ? Theme.up : Theme.layer],
+                                    [row.modelData.no, row.index === 0 ? Theme.down : Theme.layerNo]]
+                                Row {
+                                    id: side
+                                    required property var modelData
+                                    spacing: 6
+                                    Rectangle {
+                                        width: 12
+                                        height: 12
+                                        radius: 3
+                                        color: side.modelData[1]
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                    Words {
+                                        width: names.width - 26
+                                        text: side.modelData[0]
+                                        font { pixelSize: 14; weight: Font.Bold }
+                                        wrapMode: Text.NoWrap
+                                        elide: Text.ElideRight
+                                    }
+                                }
                             }
                             Words {
                                 quiet: true
@@ -88,30 +106,20 @@ Column {
             ink: Theme.ink
             muted: Theme.muted
             mainColor: Theme.up
+            mainNoColor: Theme.down
             layerColor: Theme.layer
-            noColor: Theme.line
+            layerNoColor: Theme.layerNo
             pickColor: Theme.focus
             pickedBack: Theme.soft
             Accessible.role: Accessible.Chart
             Accessible.name: qsTr("Yes and no for each day. %1: %2").arg(App.yesNo.pickedTitle).arg(App.yesNo.pickedText)
         }
     }
-    Flow {
-        visible: view.hasAny
-        width: parent.width
-        spacing: 16
-        Row {
-            spacing: 6
-            Rectangle { width: 14; height: 14; radius: 3; color: Theme.up; anchors.verticalCenter: parent.verticalCenter }
-            Rectangle { width: 14; height: 14; radius: 3; color: Theme.layer; anchors.verticalCenter: parent.verticalCenter }
-            Words { width: implicitWidth; quiet: true; font.pixelSize: 14; text: qsTr("Yes") }
-        }
-        Row {
-            spacing: 6
-            Rectangle { width: 14; height: 14; radius: 3; color: Theme.line; anchors.verticalCenter: parent.verticalCenter }
-            Words { width: implicitWidth; quiet: true; font.pixelSize: 14; text: qsTr("No") }
-        }
-        Words { width: implicitWidth; quiet: true; font.pixelSize: 14; text: qsTr("\u25b2 Unlike its group") }
+    Words {
+        visible: App.yesNo.against.length > 0
+        quiet: true
+        font.pixelSize: 14
+        text: qsTr("\u25b2 Unlike its group")
     }
     Words {
         quiet: true
