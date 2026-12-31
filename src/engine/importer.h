@@ -12,8 +12,8 @@
 
 namespace basset {
 
-// Whether a data set of this kind has at most one value at a time. Two events with
-// the same name at the same time are two events.
+// Whether the same value twice at one time is only one value for a data set of this kind.
+// Two events with the same name at the same time are two events.
 inline bool holdsOneValue(Kind kind)
 {
     return kind == Kind::Mood || kind == Kind::Number || kind == Kind::YesNo;
@@ -80,9 +80,20 @@ public:
 
     // Every problem in the file, in order.
     std::vector<Problem> check() const;
-    // What a column holds, in order of time. A kind that holds one value for each
-    // time leaves out repeats.
-    std::vector<Record> records(std::size_t column, Kind kind) const;
+    // What a column holds, in order of time. A repeated value is left out, except for
+    // events and for amounts that add up.
+    std::vector<Record> records(std::size_t column, const Reading &reading) const;
+    bool keepsRepeats(const Reading &reading) const;
+    // The same, with or without the same value twice at the same time.
+    std::vector<Record> records(std::size_t column, bool withRepeats) const;
+    // Whether the same amount twice at one time is two amounts, such as two coffees of 5,
+    // or one that was written twice. Nothing until the user says, and then both count, so
+    // that nothing is lost.
+    std::optional<bool> repeatsCount = {};
+    // At how many times there is more than one value.
+    int timesWithSeveral(std::size_t column) const;
+    // The first value that is there twice at the same time.
+    std::optional<Record> firstRepeat(std::size_t column) const;
     // The data sets to save, without ids or a source. Only use this when check()
     // finds nothing.
     std::vector<DataSet> dataSets() const;

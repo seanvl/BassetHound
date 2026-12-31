@@ -59,11 +59,11 @@ static void answers()
     std::vector<double> follows;
     std::vector<double> unrelated;
     for (int i = 0; i < 100; ++i) {
-        days.push_back(i);
-        follows.push_back(i + (i * 37) % 23);
+        days.push_back((i * 31) % 97);
+        follows.push_back(days.back() + (i * 37) % 23);
         unrelated.push_back((i * 37) % 23);
     }
-    const auto verdict = [](const std::vector<Pair> &pairs) { return answer(pairs, pearson(pairs)); };
+    const auto verdict = [](const std::vector<Pair> &pairs) { return answer(pairs); };
     CHECK(verdict(pairsOf(days, follows)).verdict == Verdict::StrongLink);
     CHECK(verdict(pairsOf(days, unrelated)).verdict == Verdict::NoClearLink);
     days.resize(12);
@@ -82,6 +82,90 @@ static void answers()
     SAME(groups[2].days, 2);
 }
 
+// Made-up days without any link between the two, or with a real one. The generator is
+// written out because the ones in the standard library differ between systems.
+static void slowChanges()
+{
+    unsigned state = 7;
+    const auto noise = [&state] {
+        double sum = 0;
+        for (int i = 0; i < 12; ++i) {
+            state = state * 1664525u + 1013904223u;
+            sum += (state >> 8) / 16777216.0;
+        }
+        return sum - 6; // close to a normal distribution
+    };
+    constexpr int Tries = 200;
+    constexpr int Days = 90;
+    const auto links = [&](int days, auto make) {
+        int found = 0;
+        for (int i = 0; i < Tries; ++i) {
+            const auto [x, y] = make(days);
+            const Verdict verdict = answer(pairsOf(x, y)).verdict;
+            found += verdict == Verdict::Link || verdict == Verdict::StrongLink;
+        }
+        return 100 * found / Tries; // percent
+    };
+    using Two = std::pair<std::vector<double>, std::vector<double>>;
+    const auto drifting = [&](int days) {
+        std::vector<double> values;
+        double value = 0;
+        for (int i = -100; i < days; ++i) {
+            value = 0.9 * value + noise();
+            if (i >= 0)
+                values.push_back(value);
+        }
+        return values;
+    };
+    const auto rising = [&](int days) {
+        std::vector<double> values;
+        for (int i = 0; i < days; ++i)
+            values.push_back(3.0 * i / days + noise());
+        return values;
+    };
+    const int independent = links(Days, [&](int days) {
+        Two two;
+        for (int i = 0; i < days; ++i) {
+            two.first.push_back(noise());
+            two.second.push_back(noise());
+        }
+        return two;
+    });
+    const int drift = links(Days, [&](int days) { return Two(drifting(days), drifting(days)); });
+    const int trend = links(Days, [&](int days) { return Two(rising(days), rising(days)); });
+    // What really goes together is still found, also with something as slow as daylight.
+    const int real = links(Days, [&](int days) {
+        Two two{drifting(days), {}};
+        for (const double value : two.first)
+            two.second.push_back(0.5 * value + noise());
+        return two;
+    });
+    const int seasons = links(365, [&](int days) {
+        Two two;
+        for (int i = 0; i < days; ++i) {
+            two.first.push_back(std::sin(i * 6.283 / 365));
+            two.second.push_back(two.first.back() + noise());
+        }
+        return two;
+    });
+    std::cout << "Links in made-up days: " << independent << "% independent, " << drift << "% drifting, " << trend
+              << "% rising, " << real << "% real, " << seasons << "% real with the seasons\n";
+    CHECK(independent <= 3);
+    CHECK(drift <= 4);
+    CHECK(trend <= 4);
+    CHECK(real >= 90);
+    CHECK(seasons >= 90);
+
+    // It is said, and not hidden, when two things only drifted together.
+    std::vector<double> up;
+    std::vector<double> alsoUp;
+    for (int i = 0; i < Days; ++i) {
+        up.push_back(i + i % 3);
+        alsoUp.push_back(i + (i * 7) % 5);
+    }
+    CHECK(answer(pairsOf(up, alsoUp)).verdict == Verdict::MayBeChance);
+}
+
 // Categories: the same test as for numbers, with more room for chance.
 static void categories()
 {
@@ -98,7 +182,7 @@ static void categories()
     SAME(groups[1].days, 30);
     SAME(groups[3].days, 0);
     CHECK(groups[1].average > groups[0].average + 4);
-    CHECK(answer(pairs, correlationRatio(pairs, groups), 3).verdict == Verdict::StrongLink);
+    CHECK(answer(pairs, groups).verdict == Verdict::StrongLink);
 
     // With two categories it is Pearson's figure without the sign.
     const auto two = pairsOf(values, halvesOnly);
@@ -111,7 +195,7 @@ static void categories()
     const auto unique = pairsOf(values, each);
     const auto ratio = correlationRatio(unique, byCategory(unique, 90));
     NEAR(*ratio, 1.0, 1e-12);
-    CHECK(answer(unique, ratio, 90).verdict == Verdict::NoClearLink);
+    CHECK(answer(unique, byCategory(unique, 90)).verdict == Verdict::NoClearLink);
 
     const std::vector<double> flat(90, 0.0);
     CHECK(!correlationRatio(pairsOf(values, flat), byCategory(pairsOf(values, flat), 1)));
@@ -156,6 +240,7 @@ static void words()
     SAME(say(Verdict::Link, -0.4, mood).sentence, "Shorter days went with a better mood.");
     SAME(say(Verdict::StrongLink, 0.7, steps).verdict, "There is a strong link");
     SAME(say(Verdict::StrongLink, 0.7, steps).sentence, "Longer days went with higher Steps.");
+    SAME(say(Verdict::MayBeChance, 0.7, steps).sentence, "Longer days went with higher Steps, but that could be chance.");
     SAME(say(Verdict::NoClearLink, 0.1, mood).sentence, "No clear link between daylight and your mood.");
     const auto few = inWords({Verdict::NotEnoughData, 0.9, 12, 18}, mood, wordsFor(Layer::Daylight));
     SAME(few.verdict, "Not enough data");
@@ -191,7 +276,7 @@ static void moodAgainstDaylight()
     const auto matched = match(mood, daylightHours(first, last, {59.91, 10.75}), first, last);
     SAME(matched.pairs.size(), mood.size());
     SAME(int(matched.pairs.size()) + matched.leftOut, last.number() - first.number() + 1);
-    const auto result = answer(matched.pairs, pearson(matched.pairs));
+    const auto result = answer(matched.pairs);
     CHECK(result.verdict == Verdict::Link || result.verdict == Verdict::StrongLink);
     CHECK(*result.correlation > 0);
     const auto groups = thirds(matched.pairs);
@@ -204,6 +289,7 @@ int main()
     correlations();
     matching();
     answers();
+    slowChanges();
     categories();
     series();
     words();

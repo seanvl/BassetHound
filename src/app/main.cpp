@@ -66,7 +66,7 @@ int main(int argc, char *argv[])
         QStringLiteral("Start an empty project."));
     const QCommandLineOption logs(QStringLiteral("log"),
         QStringLiteral("Log something, such as Mood=yes,Coffee=no, and show the screen for that. Something new is "
-                       "a yes or no."), QStringLiteral("entries"));
+                       "a yes or no, or a number if that is what it says."), QStringLiteral("entries"));
     const QCommandLineOption entries(QStringLiteral("entries"),
         QStringLiteral("Show the entries of the main measure."));
     const QCommandLineOption search(QStringLiteral("search"),
@@ -130,7 +130,12 @@ int main(int argc, char *argv[])
                 if (thing.toMap()[QStringLiteral("name")] == name)
                     key = thing.toMap()[QStringLiteral("key")].toString();
             }
-            if (key.isEmpty() ? !model.log()->create(name, QStringLiteral("yesno"), {}, value) : !model.log()->log(key, value)) {
+            bool isNumber = false;
+            value.toDouble(&isNumber);
+            const QString way = isNumber ? QStringLiteral("number") : QStringLiteral("yesno");
+            const bool done = key.isEmpty() ? model.log()->create(name, way, {}, value, LogModel::addsUp(name, {}))
+                                            : model.log()->log(key, value);
+            if (!done && model.log()->conflict().isEmpty()) { // a question on the screen is fine
                 qCritical("Could not log %s", qPrintable(entry));
                 return 1;
             }

@@ -98,7 +98,7 @@ static void joining()
     };
     const auto numbers = readFile("Date,Sleep\n2026-01-01,7\n2026-01-02,8\n2026-01-04,6\n").dataSets()[0];
     const auto more = readFile("Date,Sleep\n2026-01-02,8.5\n2026-01-03,5\n2026-01-04,6.0\n");
-    const auto fresh = more.records(1, Kind::Number);
+    const auto fresh = more.records(1, false);
     SAME(texts(joined(numbers, fresh, more.readings[1], Join::KeepOld).records), "01=7 02=8 03=5 04=6 ");
     SAME(texts(joined(numbers, fresh, more.readings[1], Join::UseNew).records), "01=7 02=8.5 03=5 04=6 ");
 
@@ -118,7 +118,7 @@ static void joining()
     notes.reading.kind = Kind::Note;
     const auto file = readFile("Date,Note\n2026-01-01,tea\n2026-01-01,tea\n2026-01-01,walk\n"
                                "2026-01-01,call\n2026-01-02,run far\n");
-    const auto events = file.records(1, Kind::Note);
+    const auto events = file.records(1, true);
     const Overlap overlap = compare(notes, events, file.readings[1]);
     SAME(overlap.same, 3);
     SAME(overlap.added, 1);

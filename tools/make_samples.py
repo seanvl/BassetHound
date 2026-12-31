@@ -143,6 +143,16 @@ def main():
         rows.append([day.isoformat(), min(10, max(1, round(mood))), weekly, daily])
     write("medication.csv", rows)
 
+    # Two amounts on March 7, and the same amount twice on March 21.
+    spent = random.Random(15)
+    rows = [["Date", "Mood", "Amount", "Steps"]]
+    for i, day in enumerate(days[59:104]):
+        amounts = [""] if spent.random() < 0.4 else [spent.choice(["5.00", "8.20", "12.50", "23.10"])]
+        amounts = ["5.00", "12.50"] if i == 6 else ["5.00", "5.00"] if i == 20 else amounts
+        rows.append([day.isoformat(), spent.randint(3, 9), amounts[0], spent.randint(3000, 12000)])
+        rows += [[day.isoformat(), "", more, ""] for more in amounts[1:]]
+    write("spending.csv", rows)
+
     write_weather(days)
 
 

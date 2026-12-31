@@ -114,6 +114,79 @@ private slots:
         QCOMPARE(records().size(), size_t(2));
     }
 
+    void amountsAddUp()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        LogModel &log = *app.log();
+        QVERIFY(LogModel::addsUp(QStringLiteral("Coffee"), {}) && LogModel::addsUp(QStringLiteral("Pages"), {}));
+        QVERIFY(!LogModel::addsUp(QStringLiteral("Weight"), {}) && !LogModel::addsUp(QStringLiteral("Me"), QStringLiteral("kg")));
+
+        // Three times one coffee is three, also twice in the same minute.
+        QVERIFY(log.create(QStringLiteral("Coffee"), QStringLiteral("number"), {}, QStringLiteral("1"), true));
+        const QString key = keyOf(app, QStringLiteral("Coffee"));
+        const auto today = [&] { return app.measureSeries(1).values[0].value(); };
+        QVERIFY(!log.log(key, QStringLiteral("1")));
+        QVERIFY(of(log.conflict(), "adds").toBool());
+        QCOMPARE(of(log.conflict(), "together").toString(), QStringLiteral("2"));
+        log.addToDay();
+        stopClock(app, 10);
+        QVERIFY(log.log(key, QStringLiteral("1")));
+        QVERIFY(of(thing(app, QStringLiteral("Coffee")), "saved").toString().endsWith(QStringLiteral("adds up to 3.")));
+        QCOMPARE(today(), 3.0);
+
+        // A figure for the whole day can replace all of them, and that can be taken back.
+        log.setWhen(QStringLiteral("12/31/2025"), {});
+        QVERIFY(!log.log(key, QStringLiteral("5")));
+        QCOMPARE(of(log.conflict(), "old").toString(), QStringLiteral("3"));
+        log.settle(true);
+        QCOMPARE(today(), 5.0);
+        QCOMPARE(app.mainMeasure()->replaced.size(), size_t(3));
+        log.undo();
+        QCOMPARE(today(), 3.0);
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(3));
+        QVERIFY(app.mainMeasure()->replaced.empty());
+
+        // Something measured is averaged, and never asks to be added.
+        log.useNow();
+        QVERIFY(log.create(QStringLiteral("Weight"), QStringLiteral("number"), QStringLiteral("kg"), QStringLiteral("70")));
+        QVERIFY(!log.log(keyOf(app, QStringLiteral("Weight")), QStringLiteral("72")));
+        QVERIFY(!of(log.conflict(), "adds").toBool());
+    }
+
+    // Steps logged next to a total from before, which an older app averaged.
+    void addingToATotal()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.importFile(write("Date,Steps\n2025-12-30,7000\n2025-12-31,8000\n"));
+        app.tidy()->columns()->setCombine(0, int(Combine::Average));
+        QVERIFY(app.finishTidy());
+        app.showLog();
+        LogModel &log = *app.log();
+        const QString key = keyOf(app, QStringLiteral("Steps"));
+        QVERIFY(!log.log(key, QStringLiteral("500")));
+        QCOMPARE(of(log.conflict(), "old").toString(), QStringLiteral("8,000"));
+        QCOMPARE(of(log.conflict(), "together").toString(), QStringLiteral("8,500"));
+        log.settle(false);
+        QCOMPARE(app.measureSeries(1).values[0].value(), 8000.0);
+        log.log(key, QStringLiteral("500"));
+        log.addToDay();
+        QCOMPARE(app.measureSeries(1).values[0].value(), 8500.0);
+        log.undo();
+        QCOMPARE(app.measureSeries(1).values[0].value(), 8000.0);
+        QVERIFY(app.mainMeasure()->reading.combine == Combine::Average); // as it was
+        log.log(key, QStringLiteral("500"));
+        log.settle(true);
+        QCOMPARE(app.measureSeries(1).values[0].value(), 500.0);
+        QCOMPARE(app.mainMeasure()->replaced[0].text, std::string("8000"));
+    }
+
     void anyEarlierTime()
     {
         QTemporaryDir folder;

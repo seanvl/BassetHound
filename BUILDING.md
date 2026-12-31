@@ -60,6 +60,7 @@ made-up weather in `tests`.
 | `mood-and-sleep.csv` | A year of mood, sleep, coffee and notes |
 | `mood-with-mistakes.csv` | How the app refuses a file with mistakes in it |
 | `house-log.csv` | Columns that the app has to guess at |
+| `spending.csv` | Several amounts on one date, once the same amount twice |
 | `house-log-later.csv` | The same log a month later, to import into the same project |
 | `home-sensors.csv` | A file with 40 columns, to see how the app copes with a lot at once |
 | `medication.csv` | Two medications, one at three doses, with skipped doses and days without a record |

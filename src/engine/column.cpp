@@ -273,19 +273,69 @@ void guess(Reading &reading, const ColumnFacts &facts)
         reading.combine = Combine::Lowest;
     else if (name == "close")
         reading.combine = Combine::Last;
-    else if (containsAny(name, {"steps"}))
+    else if (reading.kind == Kind::Number && addsUp(reading).value_or(false))
         reading.combine = Combine::Total;
 }
 
-// Mood as a yes or no.
+std::vector<Combine> combineChoices(const Reading &reading)
+{
+    if (reading.kind == Kind::YesNo && !reading.detail)
+        return {Combine::Last, Combine::First, Combine::Highest, Combine::Lowest};
+    std::vector<Combine> choices{Combine::Average, Combine::First, Combine::Last, Combine::Highest, Combine::Lowest};
+    if (reading.kind == Kind::Number && reading.entry != Entry::Scale)
+        choices.insert(choices.begin() + 1, Combine::Total);
+    return choices;
+}
+
+Combine combineOf(const Reading &reading)
+{
+    const auto choices = combineChoices(reading);
+    const bool fits = std::find(choices.begin(), choices.end(), reading.combine) != choices.end();
+    return fits ? reading.combine : choices.front();
+}
+
+std::optional<bool> addsUp(const Reading &reading)
+{
+    const std::string name = lower(reading.name);
+    const std::string unit = lower(trimmed(reading.unit));
+    const auto isUnit = [&unit](std::initializer_list<std::string_view> units) {
+        return std::find(units.begin(), units.end(), std::string_view(unit)) != units.end();
+    };
+    // These come first: an average amount doesn't add up.
+    if (name == "open" || name == "high" || name == "low" || name == "close"
+        || containsAny(name, {"average", "weight", "temperature", "heart", "pulse", "pressure", "rating", "score", "level",
+                              "price", "height", "bmi", "humidity", "glucose", "oxygen", "balance", "speed", "percent"})
+        || unit.find('/') != std::string::npos
+        || isUnit({"kg", "lb", "lbs", "%", "\u00b0c", "\u00b0f", "bpm", "mmhg", "cm"}))
+        return false;
+    if (containsAny(name, {"steps", "coffee", "amount", "cost", "spent", "spending", "expense", "purchase", "cups", "glasses",
+                           "drinks", "calories"})
+        || isUnit({"steps", "cups", "glasses", "drinks", "kcal", "cal", "$", "\u20ac", "\u00a3"}))
+        return true;
+    return std::nullopt;
+}
+
+bool combinedAnswer(const std::vector<std::pair<When, bool>> &answers, Combine how)
+{
+    const auto isYes = [](const std::pair<When, bool> &answer) { return answer.second; };
+    if (how == Combine::First)
+        return answers.front().second;
+    if (how == Combine::Lowest)
+        return std::all_of(answers.begin(), answers.end(), isYes);
+    // Without times, nothing says which one was last.
+    if (how == Combine::Highest || answers.back().first.isWholeDay())
+        return std::any_of(answers.begin(), answers.end(), isYes);
+    return answers.back().second;
+}
+
 static DailyValues dailyAnswers(const std::vector<Record> &records, const Reading &reading)
 {
     Reading scale = reading;
-    scale.kind = Kind::Mood;
+    scale.kind = reading.detail.value_or(Kind::YesNo);
     struct Values
     {
-        std::vector<double> moods;
-        std::vector<double> answers; // the same as yes or no, with those logged that way
+        std::vector<double> figures;
+        std::vector<std::pair<When, bool>> answers; // the same as yes or no, with those logged that way
     };
     std::map<Day, Values> days;
     for (const Record &record : records) {
@@ -293,24 +343,28 @@ static DailyValues dailyAnswers(const std::vector<Record> &records, const Readin
         if (!answer)
             continue;
         Values &values = days[record.when.day];
-        values.answers.push_back(*answer);
-        if (const auto mood = scale.mood(record.text))
-            values.moods.push_back(*mood);
+        values.answers.emplace_back(record.when, *answer == 1);
+        if (!scale.canBeCharted() || readYesNoWord(record.text))
+            continue;
+        if (const auto figure = scale.value(record.text))
+            values.figures.push_back(*figure);
     }
     const YesRule rule = settled(scale, {});
     DailyValues result;
     for (const auto &[day, values] : days) {
-        if (values.moods.size() < values.answers.size())
-            result[day] = combined(values.answers, reading.combine);
-        else
-            result[day] = rule.allows(moodAnswerLevel(combined(values.moods, reading.combine))) ? 1 : 0;
+        if (values.figures.size() < values.answers.size()) {
+            result[day] = combinedAnswer(values.answers, reading.combine);
+        } else {
+            const double figure = combined(values.figures, combineOf(scale));
+            result[day] = rule.allows(scale.kind == Kind::Mood ? moodAnswerLevel(figure) : figure);
+        }
     }
     return result;
 }
 
 DailyValues daily(const std::vector<Record> &records, const Reading &reading)
 {
-    if (reading.kind == Kind::YesNo && reading.isAboutMood())
+    if (reading.kind == Kind::YesNo)
         return dailyAnswers(records, reading);
     std::map<Day, std::vector<double>> days;
     for (const Record &record : records) {
@@ -319,7 +373,7 @@ DailyValues daily(const std::vector<Record> &records, const Reading &reading)
     }
     DailyValues result;
     for (const auto &[day, values] : days)
-        result[day] = combined(values, reading.combine);
+        result[day] = combined(values, combineOf(reading));
     return result;
 }
 

@@ -43,6 +43,8 @@ about screens or where files are kept, so it builds and is tested by itself with
    column is with `column`.
 3. `importer` checks every row. If one is wrong, nothing is imported, and the app
    says which line it is and how to fix it.
+   Several amounts on one date are no mistake. If the same amount is there twice, the
+   user says whether that is one or two (`repeatsCount`).
 4. `overlap` finds columns that match a data set the project already has.
 5. The user can say what they want to find out, which decides what the chart opens on, and
    corrects the guesses on the tidy-up screen (`TidyPage.qml`). `tidymodel`
@@ -84,11 +86,16 @@ where the user groups their moods (`groupsmodel`).
    `replaced` in the project file, so a correction or a deletion never loses it.
 3. `appmodel` saves the project. If that fails, nothing changes and the app says so.
 
+An amount on a day that already has a figure for the whole day, or for the same minute, is
+a question: add it, or replace what is there.
+
 Going from yes or no to a scale, or back, changes the reading and never a record.
 
 **Showing the chart**
 
-1. `column` turns the records of the main measure into one value a day.
+1. `column` turns the records of the main measure into one value a day. `combineChoices`
+   says which ways to do that make sense for it, so moods and yes answers are never added
+   up. The figures of a day are combined first, and only then turned into a yes or a no.
 2. `series` puts those days in a row, with gaps where nothing was recorded.
 3. `chartlayer` does the same for each layer, and says whether it is drawn as a line,
    bars, yes or no, or words. The values come from a data set, from `daylight`, which
@@ -117,7 +124,9 @@ Going from yes or no to a scale, or back, changes the reading and never a record
 **Answering whether two things go together**
 
 1. `link` matches the days that have both values, and works out the correlation and
-   how sure it is.
+   how sure it is. Two things that change slowly often move together by chance, so days
+   that are much like the day before count for less. What only passes without that is
+   `MayBeChance`, and the app says so.
 2. `words` turns that into plain sentences, and `answertext` adds the figures and
    how they were worked out.
 

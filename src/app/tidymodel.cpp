@@ -174,6 +174,10 @@ std::optional<Project> TidyModel::finished()
         setError(tr("Choose how the dates are read. It is the first question on this page."));
         return std::nullopt;
     }
+    if (!repeats().isEmpty() && repeatsCount() < 0) {
+        setError(tr("Say whether the same amount twice is one or two. It is the question near the top of this page."));
+        return std::nullopt;
+    }
     if (std::none_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
             return column.shown && (column.isJoined() || column.reading.kind != Kind::LeaveOut);
         })) {
@@ -219,7 +223,7 @@ std::optional<Project> TidyModel::finished()
             if (!isAdded(i))
                 continue;
             DataSet &set = project.dataSets[m_matches[i]->set];
-            addTo(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading, columns[int(i)].join);
+            addTo(set, m_draft->records(i, set.reading), columns[int(i)].reading, columns[int(i)].join);
             if (const auto it = m_draft->aboutDay.find(i); it != m_draft->aboutDay.end())
                 addAboutDay(set, it->second);
             if (columns[int(i)].key == about)
@@ -363,6 +367,40 @@ void TidyModel::setDateOrder(int order)
     if (!m_draft || order < 0 || order > 1)
         return;
     m_draft->setDateOrder(DateOrder(order));
+    findMatches();
+    auto columns = m_columns.columns();
+    putMatches(columns);
+    m_columns.setColumns(columns);
+}
+
+QString TidyModel::repeats() const
+{
+    if (!m_draft)
+        return {};
+    const auto &columns = m_columns.columns();
+    for (int i = 0; i < columns.size(); ++i) {
+        const auto &column = columns[i];
+        if (!column.shown || column.repeat.isEmpty() || (column.isJoined() && !column.repeatIsNew))
+            continue;
+        const Reading &reading = column.isJoined() ? m_project()->dataSets[m_matches[size_t(i)]->set].reading : column.reading;
+        // It only makes a difference for amounts that add up.
+        if (reading.kind == Kind::Number && combineOf(reading) == Combine::Total)
+            return tr("%1 has the same amount more than once at the same time, such as %2. Are those separate, "
+                      "or is it the same one twice?").arg(toQt(reading.name), column.repeat);
+    }
+    return {};
+}
+
+int TidyModel::repeatsCount() const
+{
+    return m_draft && m_draft->repeatsCount ? int(*m_draft->repeatsCount) : -1;
+}
+
+void TidyModel::setRepeatsCount(int count)
+{
+    if (!m_draft || count < 0 || count > 1)
+        return;
+    m_draft->repeatsCount = count == 1;
     findMatches();
     auto columns = m_columns.columns();
     putMatches(columns);
@@ -536,12 +574,25 @@ void TidyModel::putMatches(QList<ColumnsModel::Column> &columns) const
         ColumnsModel::Column &column = columns[i];
         // The dates may be read in another way now.
         column.doses = column.shown && m_draft->dateColumnIsKnown() && m_draft->dateOrder()
-            ? dosesIn(m_draft->records(size_t(i), Kind::Medication), column) : QVariantMap();
+            ? dosesIn(m_draft->records(size_t(i), true), column) : QVariantMap();
         column.match.clear();
         column.join = Join::Separate;
+        column.repeat.clear();
+        column.repeatIsNew = true;
+        column.several = 0;
+        const bool isReady = column.shown && m_draft->dateColumnIsKnown() && m_draft->dateOrder();
+        if (const auto repeat = isReady ? m_draft->firstRepeat(size_t(i)) : std::nullopt)
+            column.repeat = tr("%1 on %2").arg(toQt(shortened(simplified(repeat->text), 30)),
+                                               QLocale().toString(toQt(repeat->when.day), QStringLiteral("MMM d, yyyy")));
+        if (isReady)
+            column.several = m_draft->timesWithSeveral(size_t(i));
         if (size_t(i) >= m_matches.size() || !m_matches[size_t(i)])
             continue;
         const Match &match = *m_matches[size_t(i)];
+        // Whether the project has each of them already, as often as the file does.
+        if (!column.repeat.isEmpty())
+            column.repeatIsNew = !compare(m_project()->dataSets[match.set], m_draft->records(size_t(i), true),
+                                          m_draft->readings[size_t(i)]).nothingNew();
         column.join = match.join;
         column.match = ImportText::match(toQt(m_project()->dataSets[match.set].reading.name), match.overlap);
     }
@@ -595,7 +646,7 @@ QString TidyModel::aboutHealth(size_t column) const
 {
     const Reading &reading = m_draft->readings[column];
     const ColumnFacts &facts = m_draft->facts[column];
-    const std::vector<Record> records = m_draft->records(column, reading.kind);
+    const std::vector<Record> records = m_draft->records(column, reading);
     if (records.empty())
         return {};
     const QLocale locale;

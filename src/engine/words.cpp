@@ -66,6 +66,7 @@ AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWor
         return {"No clear link", "No clear link between " + layer.name + " and " + measured + ".",
                 "That is worth knowing too: in these dates, one did not move with the other."};
 
+    const bool isMoreOf = *answer.correlation > 0;
     const std::string better = measure.kind == Kind::YesNo
         ? (measure.yes.yes.empty() ? isMood ? "more days with a good mood" : "more days with " + measure.name
                                    : "more \u201c" + measure.yes.yes + "\u201d days")
@@ -73,8 +74,12 @@ AnswerWords inWords(const Answer &answer, const Reading &measure, const LayerWor
     std::string more = "They moved together in your records. That does not prove that one caused the other.";
     if (!layer.caution.empty())
         more += ' ' + layer.caution;
-    return {answer.verdict == Verdict::StrongLink ? "There is a strong link" : "There is a link",
-            (*answer.correlation > 0 ? layer.more : layer.less) + " went with " + better + '.', more};
+    const std::string sentence = (isMoreOf ? layer.more : layer.less) + " went with " + better;
+    if (answer.verdict == Verdict::MayBeChance)
+        return {"Could be chance", sentence + ", but that could be chance.",
+                "At least one of them changed slowly here, and two things that have nothing to do with each other "
+                "often seem to move together then. A longer time range can make it clearer."};
+    return {answer.verdict == Verdict::StrongLink ? "There is a strong link" : "There is a link", sentence + '.', more};
 }
 
 }

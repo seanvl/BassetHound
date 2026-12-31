@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace basset {
@@ -141,6 +142,16 @@ void takeUnitFromName(Reading &reading);
 // Fixed rules: what the column's name and values suggest it is.
 void guess(Reading &reading, const ColumnFacts &facts);
 
+// The ways to combine that make sense for a reading. Two moods or two ratings are never
+// added up, and a yes and a no have no average.
+std::vector<Combine> combineChoices(const Reading &reading);
+// The way that is used: the one in the reading, or the nearest that makes sense. For a yes
+// or no that is the last answer. Where no answer has a time of day, one yes is enough.
+Combine combineOf(const Reading &reading);
+// Whether several of them on one day add up, such as cups of coffee, or not, such as
+// weight. Nothing when the name and the unit don't say.
+std::optional<bool> addsUp(const Reading &reading);
+
 struct Record
 {
     When when;
@@ -153,9 +164,12 @@ using DailyValues = std::map<Day, double>;
 
 // Several values on one day, in order of time, as one.
 double combined(const std::vector<double> &values, Combine how);
-// For mood as a yes or no, the moods of a day are combined first, and what counts is
-// whether the result is a yes.
+// When a scale is shown as a yes or no, the figures of a day are combined first, and what
+// counts is whether the result is a yes.
 DailyValues daily(const std::vector<Record> &records, const Reading &reading);
+
+// One yes or no for all the answers of a day, which are in order of time.
+bool combinedAnswer(const std::vector<std::pair<When, bool>> &answers, Combine how);
 
 // The same for a category, where each word gets a number: its place in `words`. The
 // last word of a day counts, and words are in the order they were first used.

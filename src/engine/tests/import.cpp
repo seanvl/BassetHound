@@ -8,7 +8,9 @@
 #include "column.h"
 #include "overlap.h"
 #include "text.h"
+#include "yesno.h"
 
+#include <algorithm>
 #include <chrono>
 
 using namespace basset;
@@ -88,6 +90,89 @@ static void combining()
     SAME(firstDay(Combine::Lowest), 2.0);
 }
 
+// Several amounts on one date, which is all that a card statement may give.
+static void amounts()
+{
+    const std::string file = "Date,Amount,Weight\n2026-01-01,5,70\n2026-01-01,12,\n2026-01-02,5,70\n2026-01-02,5.0,70\n";
+    auto draft = readFile(file);
+    CHECK(draft.check().empty());
+    CHECK(draft.readings[1].combine == Combine::Total);
+    CHECK(draft.readings[2].combine == Combine::Average);
+    const auto on = [&](int day) {
+        const auto set = draft.dataSets()[0];
+        return daily(set.records, set.reading).at(Day(20454 + day));
+    };
+    SAME(on(0), 17.0);
+    SAME(on(1), 10.0); // nothing is lost while the user has not said
+    SAME(draft.firstRepeat(1)->text, "5.0");
+    SAME(draft.timesWithSeveral(1), 2);
+    draft.repeatsCount = false;
+    SAME(on(0), 17.0);
+    SAME(on(1), 5.0);
+    SAME(draft.dataSets()[1].records.size(), std::size_t(2)); // the same weight twice is one weight
+
+    // The same file again brings nothing new, and a second coffee that was added since does.
+    draft.repeatsCount.reset();
+    const auto sets = draft.dataSets();
+    CHECK(findMatches(readFile(file), sets)[1]->overlap.nothingNew());
+    SAME(findMatches(readFile(file + "2026-01-01,5,\n"), sets)[1]->overlap.added, 1);
+
+    const auto adds = [](const char *name, const char *unit) {
+        Reading reading;
+        reading.name = name;
+        reading.unit = unit;
+        const auto answer = addsUp(reading);
+        return !answer ? "?" : *answer ? "yes" : "no";
+    };
+    SAME(adds("Coffee", ""), std::string("yes"));
+    SAME(adds("Food", "kcal"), std::string("yes"));
+    SAME(adds("Average steps", ""), std::string("no"));
+    SAME(adds("Me", "kg"), std::string("no"));
+    SAME(adds("Pages", ""), std::string("?"));
+}
+
+// Yes and no on one day, by Combine, and what a day of ratings comes to.
+static void oneDay()
+{
+    Reading reading;
+    reading.kind = Kind::YesNo;
+    const auto day = [&](const std::vector<Record> &records) { return daily(records, reading).at(Day(0)); };
+    const std::vector<Record> timed{{{Day(0), 100}, "yes"}, {{Day(0), 200}, "no"}};
+    const std::vector<Record> untimed{{{Day(0)}, "yes"}, {{Day(0)}, "no"}};
+    for (const Combine senseless : {Combine::Average, Combine::Total, Combine::Last}) {
+        reading.combine = senseless;
+        SAME(day(timed), 0.0); // the last one
+        SAME(day(untimed), 1.0); // no times, so one yes is enough
+        SAME(day({{{Day(0), 100}, "yes"}, {{Day(0), 200}, "yes"}}), 1.0); // never 200%
+    }
+    reading.combine = Combine::First;
+    SAME(day(timed), 1.0);
+    reading.combine = Combine::Lowest;
+    SAME(day(untimed), 0.0);
+    CHECK(readFile("Date,Walk\n2026-01-01,yes\n2026-01-01,no\n2026-01-02,yes\n").check().empty());
+
+    // Stress of 2, 2 and 10 is 4.7 on average, which is a yes from 4, as a scale and as yes or no.
+    const std::vector<Record> stress{{{Day(0), 1}, "2"}, {{Day(0), 2}, "2"}, {{Day(0), 3}, "10"}};
+    reading.kind = Kind::Number;
+    reading.entry = Entry::Scale;
+    reading.low = 1;
+    reading.high = 10;
+    reading.yes.from = 4;
+    reading.combine = Combine::Total; // ratings are never added up
+    NEAR(day(stress), 14.0 / 3, 1e-12);
+    CHECK(yesDays(stress, reading).at(Day(0)));
+    reading.detail = Kind::Number;
+    reading.kind = Kind::YesNo;
+    CHECK(yesDays(stress, reading).at(Day(0)));
+
+    Reading mood;
+    mood.kind = Kind::Mood;
+    mood.combine = Combine::Total;
+    NEAR(daily({{{Day(0), 1}, "0.8"}, {{Day(0), 2}, "0.8"}}, mood).at(Day(0)), 0.8, 1e-12);
+    const auto choices = combineChoices(mood);
+    CHECK(std::find(choices.begin(), choices.end(), Combine::Total) == choices.end());
+}
+
 static void badFiles()
 {
     const struct { std::string bytes; const char *says; } cases[] = {
@@ -112,18 +197,18 @@ static void badFiles()
 
 static void badRows()
 {
-    const auto problems = readFile("Date,Steps,Walk\n"
-                                   "2026-01-01,100,yes\n"
-                                   ",100,yes\n"            // 3: no date
-                                   "2026-02-30,100,yes\n"  // 4: not a real date
-                                   "soon,100,yes\n"        // 5: unreadable
-                                   "2026-01-05,100\n"      // 6: too few
-                                   "2026-01-06,1,yes,no\n" // 7: too many
-                                   "2026-01-07,lots,yes\n" // 8: not a number
-                                   "2026-01-08,8,maybe\n"  // 9: not yes or no
-                                   "2026-01-01,200,yes\n"  // 10: conflicts with line 2
-                                   "2026-01-01,100,yes\n"  // the same again is fine
-                                   "2026-01-12,,\n").check(); // blanks are gaps
+    const auto problems = readFile("Date,Steps,Walk,Mood\n"
+                                   "2026-01-01,100,yes,5\n"
+                                   ",100,yes,5\n"            // 3: no date
+                                   "2026-02-30,100,yes,5\n"  // 4: not a real date
+                                   "soon,100,yes,5\n"        // 5: unreadable
+                                   "2026-01-05,100,yes\n"    // 6: too few
+                                   "2026-01-06,1,yes,5,no\n" // 7: too many
+                                   "2026-01-07,lots,yes,5\n" // 8: not a number
+                                   "2026-01-08,8,maybe,5\n"  // 9: not yes or no
+                                   "2026-01-01,200,no,7\n"   // 10: another mood than line 2, but steps can add up
+                                   "2026-01-01,100,yes,5\n"  // the same again is fine
+                                   "2026-01-12,,,\n").check(); // blanks are gaps
     SAME(problems.size(), 8u);
     for (std::size_t i = 0; i < problems.size(); ++i) {
         SAME(problems[i].line, int(i) + 3);
@@ -168,6 +253,8 @@ int main()
     values();
     guesses();
     combining();
+    amounts();
+    oneDay();
     badFiles();
     badRows();
     samples();
