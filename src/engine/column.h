@@ -16,7 +16,7 @@
 namespace basset {
 
 // What a column of values is.
-enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut };
+enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut, Medication };
 
 // How several values on one day become one.
 enum class Combine { Average, Total, First, Last, Highest, Lowest };
@@ -40,6 +40,18 @@ struct YesRule
     bool isEmpty() const;
     // Whether a number counts as yes. It needs `from`.
     bool allows(double value) const { return below ? value <= *from : value >= *from; }
+};
+
+// What the days without a record were, for a medication that is taken every day.
+enum class Unmarked { Unknown, Taken, Skipped };
+
+// How a medication is shown.
+struct MedicationChoices
+{
+    // Whether each dose is shown apart. Nothing until the user chose, as the app never assumes it.
+    std::optional<bool> byDose = {};
+    Unmarked unmarked = Unmarked::Unknown;
+    Json others = {}; // what a newer app saved about it
 };
 
 // Moods that the user puts together under a name of their own. It starts at one of the
@@ -67,6 +79,7 @@ struct Reading
     // they were written. For a yes or no, this says what numbers among them are.
     std::optional<Kind> detail = {};
     YesRule yes = {};
+    MedicationChoices medication = {};
     // The user's own groups of moods, from the best to the worst. Empty until they make any.
     std::vector<MoodGroup> groups = {};
 
@@ -108,6 +121,8 @@ struct ColumnFacts
     int numbers = 0;
     int levels = 0; // names of moods, such as "Slightly Pleasant"
     int yesNos = 0;
+    int doses = 0; // that can be read as a dose, also plain numbers
+    int clearDoses = 0; // such as "20 mg" or "skipped"
     bool wholeNumbers = true;
     double lowest = 0;
     double highest = 0;

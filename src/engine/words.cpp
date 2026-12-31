@@ -41,6 +41,8 @@ LayerWords wordsFor(const Reading &reading, const std::string &category)
         return {name, "Days when " + name + " was yes", "Days when " + name + " was no", {}};
     case Kind::Category:
         return {name, "Days when " + name + " was " + category, {}, {}};
+    case Kind::Medication:
+        return {name, "Days with " + name, "Days without " + name, {}};
     default:
         return {name, "Days with higher " + name, "Days with lower " + name, {}};
     }

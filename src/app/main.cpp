@@ -44,6 +44,10 @@ int main(int argc, char *argv[])
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
         QStringLiteral("With --import, accept what the app guessed and ticked, and show the chart."));
+    const QCommandLineOption goal(QStringLiteral("goal"),
+        QStringLiteral("With --import, say what to find out: the number of the choice, from 1."), QStringLiteral("number"));
+    const QCommandLineOption doses(QStringLiteral("doses"),
+        QStringLiteral("Show each medication on the chart together or by dose."), QStringLiteral("way"));
     const QCommandLineOption then(QStringLiteral("then"),
         QStringLiteral("With --import and --accept, import another file into the same project."),
         QStringLiteral("file"));
@@ -68,7 +72,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, then, until, dots, showList, edit, yesNo, groups, newProject, logs, entries});
+                       import, accept, goal, doses, then, until, dots, showList, edit, yesNo, groups, newProject, logs,
+                       entries});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -90,6 +95,8 @@ int main(int argc, char *argv[])
             return 1;
         }
         model.importFile(QUrl::fromLocalFile(file.absoluteFilePath()));
+        if (parser.isSet(goal))
+            model.tidy()->setGoal(model.tidy()->goals().value(parser.value(goal).toInt() - 1).toMap()[QStringLiteral("key")].toString());
         if (parser.isSet(accept)) {
             model.finishTidy();
             model.finishChoosing();
@@ -100,6 +107,10 @@ int main(int argc, char *argv[])
             model.finishTidy();
         if (parser.value(until) == QStringLiteral("chart"))
             model.finishChoosing();
+    }
+    if (parser.isSet(doses)) {
+        for (const QVariant &layer : model.layers())
+            model.setByDose(layer.toMap()[QStringLiteral("key")].toString(), parser.value(doses) != QStringLiteral("together"));
     }
     if (parser.isSet(dots))
         model.setShowDots(true);

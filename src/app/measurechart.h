@@ -90,6 +90,8 @@ private:
     QRectF stripArea(size_t strip) const;
     QString stripText(const Strip &strip, qsizetype day) const;
     double xOf(qsizetype day) const;
+    // The part of the chart that a span of days takes up, if any of it is on the chart.
+    std::optional<std::pair<double, double>> placeOf(const basset::DoseSpan &span) const;
     double yOf(double value) const; // a mood level or a number
     size_t groupAt(double value) const; // its place in m_groups
     double dotValue(double value) const;
@@ -107,6 +109,9 @@ private:
     void paintStripName(QPainter *painter, const Strip &strip, const QRectF &area) const;
     void paintLine(QPainter *painter, const Strip &strip, const QRectF &area) const;
     void paintYesNo(QPainter *painter, const Strip &strip, const QRectF &area) const;
+    void paintDoses(QPainter *painter, const Strip &strip, const QRectF &area) const;
+    // Behind the main measure: how long each dose was taken, and skipped doses.
+    void paintDosesBehind(QPainter *painter) const;
     void paintWords(QPainter *painter, const Strip &strip, const QRectF &area) const;
     void paintSelection(QPainter *painter) const;
 

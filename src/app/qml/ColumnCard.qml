@@ -25,16 +25,20 @@ Card {
     required property int join
     required property string about // what the health app gave, if it came from there
     required property bool aboutMood
+    required property var doses // what there is to know about a medication
+    required property int byDose
+    required property int unmarked
 
     signal deleteAsked()
     signal entriesAsked()
 
     // These are in the order that the app keeps them in.
     readonly property var kindNames: [qsTr("Mood"), qsTr("Number"), qsTr("Yes or no"),
-        qsTr("Category"), qsTr("Note")]
+        qsTr("Category"), qsTr("Note"), "", qsTr("Medication")]
     readonly property bool isMood: kind === 0
     readonly property bool isNumber: kind === 1
     readonly property bool isLeftOut: kind === 5
+    readonly property bool isMedication: kind === 6
     // It goes into that data set, which already has a name and a kind.
     readonly property bool isJoined: join !== 1 && !isLeftOut
     readonly property real half: width < 560 ? width - 40 : (width - 52) / 2
@@ -161,6 +165,26 @@ Card {
             current: card.combine
             onChosen: index => App.tidy.columns.setCombine(card.index, index)
         }
+    }
+    Words {
+        visible: card.isMedication && !card.isJoined && text !== ""
+        text: [card.doses.text ?? ""].concat(card.doses.spans ?? []).join("\n")
+    }
+    DoseChoice {
+        visible: card.isMedication && !card.isJoined && (card.doses.count ?? 0) > 1
+        width: parent.width
+        name: card.name
+        current: card.byDose
+        onChosen: byDose => App.tidy.columns.setByDose(card.index, byDose)
+    }
+    Choice {
+        visible: card.isMedication && !card.isJoined && (card.doses.unmarked ?? 0) > 0
+        width: card.half
+        label: card.doses.unmarked === 1 ? qsTr("1 day has no record. What was it?")
+                                         : qsTr("%1 days have no record. What were they?").arg(card.doses.unmarked)
+        options: [qsTr("I don't know"), qsTr("Taken"), qsTr("Skipped")]
+        current: card.unmarked
+        onChosen: index => App.tidy.columns.setUnmarked(card.index, index)
     }
     ErrorText {
         text: card.isMood && !card.isJoined ? card.scaleError : ""

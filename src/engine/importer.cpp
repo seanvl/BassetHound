@@ -4,6 +4,8 @@
 
 #include "importer.h"
 
+#include "medication.h"
+
 #include "text.h"
 
 #include <algorithm>
@@ -302,6 +304,11 @@ std::vector<Problem> ImportDraft::check() const
         for (std::size_t i = 0; i < m_names.size(); ++i) {
             const std::string &cell = row.cells[i];
             const Reading &column = readings[i];
+            if (column.kind == Kind::Medication && !isDateOrTime(i) && !cell.empty() && !readDose(cell, column)) {
+                add("has a value in " + m_names[i] + " that is not a dose",
+                    "Write it like 20 mg, taken or skipped, or leave it blank if nothing was recorded.", true);
+                continue;
+            }
             if (isDateOrTime(i) || cell.empty() || !(column.canBeCharted() || column.kind == Kind::YesNo))
                 continue;
             const auto value = column.value(cell);

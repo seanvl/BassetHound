@@ -14,6 +14,7 @@ add_library(app_models STATIC
     ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
     ${app}/logmodel.cpp ${app}/logmodel.h
+    ${app}/medicationtext.cpp ${app}/medicationtext.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
     ${app}/tidymodel.cpp ${app}/tidymodel.h
@@ -23,7 +24,7 @@ add_library(app_models STATIC
 )
 target_include_directories(app_models PUBLIC ${app})
 target_link_libraries(app_models PUBLIC basset_engine Qt6::Network Qt6::Qml)
-foreach(name projects import layers log yesno groups)
+foreach(name projects import layers log medication yesno groups)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -100,6 +101,15 @@ add_screen_test(log --new --log Mood=yes,Coffee=no --size 900x1100)
 add_screen_test(log_many --sample --log Mood=5 --size 390x1500)
 add_screen_test(logged_chart --new --log Mood=yes,Coffee=no --yes-no alike --size 390x1100)
 add_screen_test(entries --sample --log Mood=5 --entries --size 390x844)
+# Medications: the question first, then each dose or all together.
+set(doses --import ${samples}/medication.csv)
+add_screen_test(goal ${doses} --size 900x1900)
+add_screen_test(goal_phone ${doses} --size 390x2600)
+add_screen_test(doses_not_chosen ${doses} --accept --size 1200x1500)
+add_screen_test(doses_each ${doses} --goal 2 --accept --doses each --size 1200x1700)
+add_screen_test(doses_together_phone ${doses} --goal 5 --accept --doses together --size 390x2200 --theme dark)
+add_screen_test(doses_yes_no ${doses} --accept --yes-no alike --size 1200x1100)
+add_screen_test(doses_log ${doses} --accept --log "Medication B=skipped" --size 800x1400)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 

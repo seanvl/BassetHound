@@ -4,6 +4,7 @@
 
 #include "health.h"
 
+#include "medication.h"
 #include "text.h"
 
 #include <algorithm>
@@ -36,6 +37,43 @@ using Rows = std::map<When, std::array<std::string, ColumnCount>>;
 
 // Two different entries at one moment are both kept, a thousandth of a second apart.
 // Returns when the entry is, or nothing if the same one is there already.
+// The doses of each medication, by its name. Strengths of the same one are joined.
+std::map<std::string, std::map<When, std::string>> dosesOf(std::vector<HealthRecords::Dose> doses)
+{
+    const auto order = [](const HealthRecords::Dose &dose) {
+        return std::make_tuple(dose.when.utc, dose.medication, dose.skipped, dose.quantity);
+    };
+    std::sort(doses.begin(), doses.end(), [&](const auto &a, const auto &b) { return order(a) < order(b); });
+    std::map<std::string, std::string> names; // the way each one is written first
+    std::map<std::string, std::map<When, std::string>> found;
+    for (const auto &dose : doses) {
+        const NameParts parts = splitMedicationName(dose.medication);
+        if (parts.name.empty())
+            continue;
+        std::string text = "skipped";
+        if (!dose.skipped && parts.strength)
+            text = plain(dose.quantity * *parts.strength) + ' ' + parts.unit;
+        else if (!dose.skipped)
+            text = dose.quantity == 1 ? "taken" : plain(dose.quantity) + " doses";
+        auto &times = found[names.emplace(lower(parts.name), parts.name).first->second];
+        // Two at the same moment are two doses.
+        When when = localTime(dose.when);
+        while (times.count(when) && when.milliseconds < FullDay - 1)
+            ++when.milliseconds;
+        times[when] = text;
+    }
+    return found;
+}
+
+// A cell of a CSV file, whatever is in it.
+std::string quoted(const std::string &text)
+{
+    std::string cell = "\"";
+    for (const char c : text)
+        cell += c == '"' ? std::string("\"\"") : std::string(1, c);
+    return cell + '"';
+}
+
 using Taken = std::map<When, std::pair<std::string, bool>>;
 std::optional<When> place(Taken &taken, When when, const std::string &value, bool wholeDay)
 {
@@ -105,6 +143,12 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
             rows[{steps.day}][StepCount] = plain(std::round(steps.count));
     }
 
+    const auto doses = dosesOf(records.doses);
+    for (const auto &[name, times] : doses) {
+        for (const auto &[when, text] : times)
+            rows[when]; // so that there is a row for it
+    }
+
     std::array<int, ColumnCount> filled{};
     for (const auto &[when, values] : rows) {
         for (std::size_t i = 0; i < values.size(); ++i)
@@ -115,7 +159,7 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
         if (filled[i])
             columns.push_back(i);
     }
-    if (columns.empty()) {
+    if (columns.empty() && doses.empty()) {
         error = {"Apple Health gave the app no records",
                  "There may be none, or the app may not be allowed to read them. Health does not say which. "
                  "To check, open the Health app, tap your picture, then Apps, then Basset Hound, and turn on "
@@ -126,10 +170,16 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
     std::string text = "Date";
     for (const std::size_t column : columns)
         text += std::string(",") + Names[column];
+    for (const auto &[name, times] : doses)
+        text += ',' + quoted(name);
     for (const auto &[when, values] : rows) {
         text += '\n' + when.toString();
         for (const std::size_t column : columns)
             text += ',' + values[column];
+        for (const auto &[name, times] : doses) {
+            const auto dose = times.find(when);
+            text += ',' + (dose == times.end() ? std::string() : dose->second);
+        }
     }
     ImportDraft draft = ImportDraft::read(text, error);
     if (!error.title.empty())
@@ -147,6 +197,13 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
         if (columns[i] == Sleep)
             reading.unit = "hours";
         draft.readings[i + 1] = reading;
+    }
+    std::size_t place = columns.size() + 1;
+    for (const auto &[name, times] : doses) {
+        Reading reading;
+        reading.name = name;
+        reading.kind = Kind::Medication;
+        draft.readings[place++] = reading;
     }
     return draft;
 }

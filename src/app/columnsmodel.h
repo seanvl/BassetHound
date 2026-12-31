@@ -39,6 +39,8 @@ public:
         // When importing: the data set in the project that this column goes with,
         // in words for the screen, and what to do about it. Empty if there is none.
         QVariantMap match = {};
+        // For what may be a medication: text, doses, and unmarked, the days without a record.
+        QVariantMap doses = {};
         basset::Join join = basset::Join::Separate;
         bool isJoined() const
         {
@@ -47,7 +49,8 @@ public:
     };
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
-                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole };
+                WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole,
+                DosesRole, ByDoseRole, UnmarkedRole };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -58,6 +61,9 @@ public:
     Q_INVOKABLE void setName(int row, const QString &name);
     Q_INVOKABLE void setUnit(int row, const QString &unit);
     Q_INVOKABLE void setKind(int row, int kind);
+    // Each dose of a medication apart, or all together.
+    Q_INVOKABLE void setByDose(int row, bool byDose);
+    Q_INVOKABLE void setUnmarked(int row, int unmarked);
     Q_INVOKABLE void setLeftOut(int row, bool leftOut);
     Q_INVOKABLE void setCombine(int row, int combine);
     Q_INVOKABLE void setJoin(int row, int join);

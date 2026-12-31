@@ -29,6 +29,8 @@ about screens or where files are kept, so it builds and is tested by itself with
   of value it is, and how several values on one day become one. Changing a reading
   never changes a record.
 - A **draft** is a file that has been read but not saved yet.
+- A **medication** is a data set of doses. Each record says how much was taken, or that it
+  was skipped. A day without a record is never counted as skipped.
 - A **layer** is something shown on the chart with the main measure. It is either a
   data set of the project, or something the app looks up, such as daylight or weather.
 
@@ -42,7 +44,8 @@ about screens or where files are kept, so it builds and is tested by itself with
 3. `importer` checks every row. If one is wrong, nothing is imported, and the app
    says which line it is and how to fix it.
 4. `overlap` finds columns that match a data set the project already has.
-5. The user corrects the guesses on the tidy-up screen (`TidyPage.qml`). `tidymodel`
+5. The user can say what they want to find out, which decides what the chart opens on, and
+   corrects the guesses on the tidy-up screen (`TidyPage.qml`). `tidymodel`
    runs that screen, with the columns in `columnsmodel`.
 6. `tidymodel` returns the project with the new data in it, and `appmodel` has
    `projectstore` save it.
@@ -54,7 +57,8 @@ about screens or where files are kept, so it builds and is tested by itself with
 1. `healthreader` asks the user for permission and reads the records. There is one
    version for iPhone and iPad, in `src/app/ios`, and one for systems without a health
    app.
-2. `health` puts them in a draft, like a file with a column for mood, sleep and steps.
+2. `health` puts them in a draft, like a file with a column for mood, sleep and steps,
+   and one for each medication, whatever its strengths.
    It works out which day a night belongs to, and leaves out today, which isn't over.
    Moods about a day and about a moment are one column. `DataSet::aboutDay` says which
    were about a day, but all of them count the same.
@@ -117,6 +121,19 @@ Going from yes or no to a scale, or back, changes the reading and never a record
 2. `words` turns that into plain sentences, and `answertext` adds the figures and
    how they were worked out.
 
+**Medications**
+
+1. `medication` in the engine reads the doses and works out how long each dose was taken,
+   which doses were skipped, and which days have no record.
+2. `measurechart` draws those below the chart, and `medicationtext` compares the measure at
+   each dose, around skipped doses and by days since a dose. It says what happened, never why.
+3. Whether each dose is shown apart is `byDose`, under `medication` in the reading. It is
+   missing until the user chooses, and the app then asks instead of assuming. `unmarked` there
+   is what the user said about days without a record.
+
+In the project file a medication is a `category` that has `medication` next to it, so an older
+app shows it as words and loses nothing.
+
 **Saving**
 
 Each project is a JSON file of its own. `project` writes and reads its text, and
@@ -152,6 +169,7 @@ these without using them.
 | What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
 | What counts as yes, and which days are unlike their group | `src/engine/yesno.cpp` |
 | The view as yes or no | `src/app/yesnomodel.cpp`, and `yesnochart.cpp` for how it looks |
+| Doses, skipped doses and how a medication is compared | `src/engine/medication.cpp`, and `src/app/medicationtext.cpp` for the words |
 | Moods in the user's own groups | `src/engine/groups.cpp`, and `src/app/groupsmodel.cpp` for the screen |
 | Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
@@ -166,7 +184,8 @@ these without using them.
 - `src/engine/tests` checks reading, saving and calculating, without Qt. There is one
   file for each subject.
 - `tests/test_projects.cpp`, `test_import.cpp`, `test_layers.cpp`, `test_log.cpp`,
-  `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without drawing them.
+  `test_medication.cpp`, `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without
+  drawing them.
 - `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
   a screen gives a warning. The pictures are in `build/linux/tests` on Linux.
 

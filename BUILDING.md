@@ -62,6 +62,7 @@ made-up weather in `tests`.
 | `house-log.csv` | Columns that the app has to guess at |
 | `house-log-later.csv` | The same log a month later, to import into the same project |
 | `home-sensors.csv` | A file with 40 columns, to see how the app copes with a lot at once |
+| `medication.csv` | Two medications, one at three doses, with skipped doses and days without a record |
 | `two-dates.csv` | Two date columns, so the app asks which one to use |
 | `unclear-dates.csv` | Dates that can be read two ways |
 

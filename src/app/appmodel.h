@@ -22,6 +22,7 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include <functional>
 #include <memory>
 
 class QJSEngine;
@@ -158,12 +159,16 @@ public:
     // Whether the measure goes with a layer, in words and figures, over the last
     // `days` days. Empty when there is nothing to compare with yet.
     Q_INVOKABLE QVariantMap layerAnswer(const QString &key, int days) const;
+    // How a medication is shown: each dose apart or all together, and what its days without
+    // a record were, as in basset::Unmarked. Its records stay as they are.
+    Q_INVOKABLE void setByDose(const QString &key, bool byDose);
+    Q_INVOKABLE void setUnmarked(const QString &key, int unmarked);
     // Looks up the weather that the chart needs and does not have.
     Q_INVOKABLE void lookUpWeather();
 
     Q_INVOKABLE void importFile(const QUrl &file);
     // Asks for permission to read these from the health app, and then imports them.
-    Q_INVOKABLE void importHealth(bool mood, bool sleep, bool steps);
+    Q_INVOKABLE void importHealth(bool mood, bool sleep, bool steps, bool medications = false);
     Q_INVOKABLE void editData();
     // Deletes a saved data set at once, without saving what else was changed on the
     // screen for editing data.
@@ -199,6 +204,7 @@ private:
     bool keep(const basset::Project &project);
     void setView(basset::View view);
 
+    void changeMedication(const QString &key, const std::function<void(basset::MedicationChoices &)> &change);
     // Whether it can go on the chart right now.
     bool mayShow(const basset::ChartItem &item) const;
     void takeWeather(const WeatherLookup::Result &result);

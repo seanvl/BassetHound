@@ -22,6 +22,7 @@ public:
         bool mood = true;
         bool sleep = true;
         bool steps = true;
+        bool medications = true;
     };
 
     // Null where there is nothing to read from.

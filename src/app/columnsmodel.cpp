@@ -57,7 +57,8 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
     return {{NameRole, "name"}, {UnitRole, "unit"}, {KindRole, "kind"}, {CombineRole, "combine"},
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
             {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
-            {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"}};
+            {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"},
+            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}};
 }
 
 QVariant ColumnsModel::data(const QModelIndex &index, int role) const
@@ -87,6 +88,8 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
             if (column.facts.fits(Kind(kind)) || kind == int(column.reading.kind))
                 kinds.append(kind);
         }
+        if (column.facts.fits(Kind::Medication) || column.reading.kind == Kind::Medication)
+            kinds.append(int(Kind::Medication));
         return kinds;
     }
     case NameErrorRole:
@@ -103,6 +106,12 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.about;
     case IsMoodRole:
         return column.reading.isAboutMood();
+    case DosesRole:
+        return column.reading.kind == Kind::Medication ? column.doses : QVariantMap();
+    case ByDoseRole: // -1 while the user has not chosen
+        return column.reading.medication.byDose ? int(*column.reading.medication.byDose) : -1;
+    case UnmarkedRole:
+        return int(column.reading.medication.unmarked);
     }
     return {};
 }
@@ -138,7 +147,7 @@ void ColumnsModel::setUnit(int row, const QString &unit)
 void ColumnsModel::setKind(int row, int kind)
 {
     Column *column = at(row);
-    if (column && kind >= 0 && kind < int(Kind::LeaveOut)) {
+    if (column && kind >= 0 && (kind < int(Kind::LeaveOut) || kind == int(Kind::Medication))) {
         column->reading.kind = Kind(kind);
         column->scaleError.clear();
         column->nameError.clear();
@@ -164,6 +173,23 @@ void ColumnsModel::setLeftOut(int row, bool leftOut)
     }
     column->nameError.clear();
     changed(row);
+}
+
+void ColumnsModel::setByDose(int row, bool byDose)
+{
+    if (Column *column = at(row)) {
+        column->reading.medication.byDose = byDose;
+        changed(row);
+    }
+}
+
+void ColumnsModel::setUnmarked(int row, int unmarked)
+{
+    Column *column = at(row);
+    if (column && unmarked >= int(Unmarked::Unknown) && unmarked <= int(Unmarked::Skipped)) {
+        column->reading.medication.unmarked = Unmarked(unmarked);
+        changed(row);
+    }
 }
 
 void ColumnsModel::setCombine(int row, int combine)

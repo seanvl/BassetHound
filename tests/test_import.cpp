@@ -92,6 +92,40 @@ private slots:
         QCOMPARE(app.page(), QStringLiteral("chart"));
     }
 
+    // Doses come in as one medication, and skipped ones say so.
+    void healthDosesAreImported()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds asked) override { kinds = asked; }
+            Kinds kinds;
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        auto made = std::make_unique<MadeUp>();
+        MadeUp *health = made.get();
+        app.setHealth(std::move(made));
+        app.createProject(QStringLiteral("Mine"));
+        HealthRecords records;
+        records.today = Day(20010);
+        for (int day = 20000; day < 20010; ++day) {
+            const HealthRecords::Moment when{day * 86'400'000LL + 1000, 0};
+            records.moods.push_back({when, 0.5, true});
+            records.doses.push_back({when, day < 20005 ? "Example 10 mg Oral Tablet" : "Example 20 mg Oral Tablet",
+                                     1, day == 20003});
+        }
+        app.importHealth(true, false, false, true);
+        QVERIFY(health->kinds.medications);
+        emit health->finished(records, {});
+        ColumnsModel *columns = app.tidy()->columns();
+        QCOMPARE(columns->rowCount(), 2);
+        QCOMPARE(columns->index(1).data(ColumnsModel::KindRole).toInt(), int(Kind::Medication));
+        const QVariantMap doses = columns->index(1).data(ColumnsModel::DosesRole).toMap();
+        QCOMPARE(doses[QStringLiteral("text")].toString(), QStringLiteral("9 doses taken and 1 skipped."));
+        QCOMPARE(doses[QStringLiteral("count")].toInt(), 2);
+        QVERIFY(app.finishTidy());
+    }
+
     void healthMoodsBecomeOne()
     {
         // As the first test version saved them.

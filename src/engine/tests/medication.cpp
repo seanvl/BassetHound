@@ -1,0 +1,248 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Doses of a medication: taken, skipped or not recorded, and what was taken for how long.
+
+#include "health.h"
+#include "helpers.h"
+#include "medication.h"
+#include "yesno.h"
+
+using namespace basset;
+
+static Reading medication()
+{
+    Reading reading;
+    reading.name = "Medication A";
+    reading.kind = Kind::Medication;
+    return reading;
+}
+
+static std::string shape(const Course &course)
+{
+    std::string text;
+    for (const DoseSpan &span : course.spans)
+        text += std::to_string(span.first.number()) + "-" + std::to_string(span.last.number()) + " " + inWords(span.amounts) + "; ";
+    return text;
+}
+
+// One record for each text, `gap` days apart. An empty text is a day without a record.
+static std::vector<Record> records(const std::vector<std::string> &texts, int gap = 1)
+{
+    std::vector<Record> list;
+    for (std::size_t i = 0; i < texts.size(); ++i) {
+        if (!texts[i].empty())
+            list.push_back({{Day(static_cast<int>(i) * gap), When::WholeDay}, texts[i]});
+    }
+    return list;
+}
+
+static void reading()
+{
+    const Reading plain = medication();
+    const auto say = [&](const std::string &text, const Reading &how) {
+        const auto dose = readDose(text, how);
+        return !dose ? "?" : dose->skipped ? "skipped" : dose->amount ? inWords(Amounts{{dose->unit, *dose->amount}}) : "taken";
+    };
+    SAME(say("20 mg", plain), "20 mg");
+    SAME(say("2.5MG", plain), "2.5 mg");
+    SAME(say("50 \u00b5g", plain), "50 mcg");
+    SAME(say("2 Tablets", plain), "2 tablets");
+    SAME(say(" Taken", plain), "taken");
+    SAME(say("yes", plain), "taken");
+    SAME(say("Skipped", plain), "skipped");
+    SAME(say("missed", plain), "skipped");
+    SAME(say("0 mg", plain), "skipped");
+    SAME(say("20", plain), "20");
+    SAME(say("70 kg", plain), "?");
+    SAME(say("-5 mg", plain), "?");
+    SAME(say("after lunch", plain), "?");
+    Reading german = medication();
+    german.unit = "mg";
+    german.decimalComma = true;
+    SAME(say("2,5", german), "2.5 mg");
+    CHECK(isClearlyDose("skipped") && isClearlyDose("20 mg") && !isClearlyDose("20") && !isClearlyDose("5 g"));
+}
+
+static void spans()
+{
+    Reading reading = medication();
+    SAME(shape(courseOf({}, reading)), "");
+    // Daily, with a change, two skipped doses and a day without a record.
+    auto course = courseOf(records({"10 mg", "10 mg", "skipped", "10 mg", "", "20 mg", "skipped", "20 mg"}), reading);
+    CHECK(course.isDaily());
+    SAME(shape(course), "0-4 10 mg; 5-7 20 mg; ");
+    SAME(course.unmarked.size(), 1u);
+    CHECK(course.unmarked[0] == Day(4));
+    SAME(course.days.size(), 7u);
+    SAME(*course.sinceSkipped(Day(5)), 3);
+    CHECK(!course.sinceSkipped(Day(1)));
+    SAME(*course.sinceTaken(Day(4)), 1);
+    SAME(*course.doseOn(Day(6)), 1u);
+    CHECK(!course.doseOn(Day(8)));
+
+    // Only the user can say what the day without a record was.
+    reading.medication.unmarked = Unmarked::Skipped;
+    course = courseOf(records({"10 mg", "", "10 mg", "10 mg", "10 mg"}), reading);
+    SAME(course.unmarked.size(), 0u);
+    SAME(course.days.at(Day(1)).skipped, 1);
+    reading.medication.unmarked = Unmarked::Unknown;
+
+    // Several doses are one daily total, and skipping one of them is no new dose. Neither is
+    // a last day that is not over.
+    std::vector<Record> twice;
+    for (int day = 0; day < 4; ++day) {
+        twice.push_back({{Day(day), 100}, "20 mg"});
+        if (day != 3)
+            twice.push_back({{Day(day), 900}, day == 1 ? "skipped" : "10 mg"});
+    }
+    course = courseOf(twice, reading);
+    SAME(shape(course), "0-3 30 mg; ");
+    SAME(course.days.at(Day(1)).skipped, 1);
+    SAME(course.days.at(Day(1)).taken, 1);
+
+    // Weekly: a dose counts for its week, and a long break ends it. No day is unmarked.
+    course = courseOf(records({"5 mg", "5 mg", "skipped", "10 mg", "", "", "", "", "", "10 mg"}, 7), reading);
+    SAME(course.usualGap, 7);
+    SAME(shape(course), "0-20 5 mg; 21-27 10 mg; 63-69 10 mg; ");
+    SAME(course.unmarked.size(), 0u);
+    SAME(course.doses.size(), 2u);
+
+    // Without amounts there is one dose, and it is not known how much.
+    course = courseOf(records({"skipped", "taken", "taken"}), reading);
+    SAME(shape(course), "0-2 ; ");
+    // 5 comes before 10, though not in text.
+    course = courseOf(records({"10 mg", "10 mg", "5 mg", "5 mg"}), reading);
+    SAME(inWords(course.doses[0]), "5 mg");
+
+    const auto days = yesDays(records({"10 mg", "skipped", "", "10 mg"}), reading);
+    SAME(days.size(), 3u);
+    CHECK(days.at(Day(0)) && !days.at(Day(1)));
+}
+
+static void kindsOfDays()
+{
+    const Course course = courseOf(records({"", "", "", "10 mg", "10 mg", "skipped", "20 mg", "20 mg"}, 1), medication());
+    const auto places = [](const DayKinds &kinds) {
+        std::string text;
+        for (const auto &[day, place] : kinds.places)
+            text += std::to_string(static_cast<int>(place));
+        return text;
+    };
+    SAME(places(byDose(course, false, Day(0), Day(9))), "0001112233");
+    SAME(byDose(course, false, Day(0), Day(9)).count, 4u);
+    SAME(places(byDose(course, true, Day(0), Day(9))), "0001111122");
+    SAME(places(bySkip(course, Day(0), Day(9))), "44012");
+    SAME(places(byDaysSince(course, Day(0), Day(9))), "00100");
+    SAME(byDose(Course(), true, Day(0), Day(9)).places.size(), 0u);
+}
+
+static void names()
+{
+    const auto split = [](const std::string &name) {
+        const NameParts parts = splitMedicationName(name);
+        return parts.name + "|" + (parts.strength ? inWords(Amounts{{parts.unit, *parts.strength}}) : "");
+    };
+    SAME(split("Example 20 mg Oral Tablet"), "Example|20 mg");
+    SAME(split("Example Salt 2.5MG"), "Example Salt|2.5 mg");
+    SAME(split("Example"), "Example|");
+    SAME(split("Vitamin B 12"), "Vitamin B 12|");
+    SAME(split("One 10 mg / Two 5 mg"), "One 10 mg / Two 5 mg|");
+    SAME(split("One 10 MG/5ML Syrup"), "One 10 MG/5ML Syrup|");
+    SAME(split("20 mg"), "20 mg|"); // there has to be a name
+}
+
+static void fromHealth()
+{
+    HealthRecords records;
+    records.today = Day(20);
+    const auto at = [](int day, int hour) { return HealthRecords::Moment{(day * 24LL + hour) * 3600 * 1000, 0}; };
+    records.moods = {{at(1, 9), 0.5, false}};
+    records.doses = {{at(1, 8), "Example, long 20 mg Tablet", 2, false},
+                     {at(1, 8), "Example, long 10 mg Tablet", 1, false},
+                     {at(2, 8), "example, long 20 mg Tablet", 1, true},
+                     {at(3, 8), "Other", 1, false},
+                     {at(4, 8), "Other", 2, false}};
+    FileError error;
+    const auto draft = readHealth(records, error);
+    SAME(error.title, "");
+    CHECK(draft.check().empty());
+    const auto sets = draft.dataSets();
+    SAME(sets.size(), 3u);
+    SAME(sets[1].reading.name, "Example, long");
+    CHECK(sets[1].reading.kind == Kind::Medication);
+    SAME(sets[1].records.size(), 3u);
+    SAME(inWords(courseOf(sets[1].records, sets[1].reading).days.at(Day(1)).amounts), "50 mg");
+    SAME(sets[1].records[2].text, "skipped");
+    SAME(sets[2].records[0].text, "taken");
+    SAME(sets[2].records[1].text, "2 doses");
+
+    // A medication can be all there is.
+    records.moods.clear();
+    SAME(readHealth(records, error).dataSets().size(), 2u);
+}
+
+static void files()
+{
+    const auto kindOf = [](const std::string &cells) {
+        const auto draft = readFile("Date,Thing\n" + cells);
+        return draft.readings[1].kind;
+    };
+    CHECK(kindOf("2025-01-01,20 mg\n2025-01-02,skipped\n") == Kind::Medication);
+    CHECK(kindOf("2025-01-01,taken\n2025-01-02,\n2025-01-03,skipped\n") == Kind::Medication);
+    CHECK(kindOf("2025-01-01,yes\n2025-01-02,no\n") == Kind::YesNo);
+    CHECK(kindOf("2025-01-01,20\n2025-01-02,30\n") == Kind::Number);
+    CHECK(kindOf("2025-01-01,5 g\n2025-01-02,5 g\n") != Kind::Medication); // sugar, perhaps
+    CHECK(readFile("Date,Thing\n2025-01-01,yes\n").facts[1].fits(Kind::Medication));
+    CHECK(!readFile("Date,Thing\n2025-01-01,20\n").facts[1].fits(Kind::Medication));
+
+    auto draft = readFile("Date,Thing\n2025-01-01,20 mg\n2025-01-02,later\n");
+    draft.readings[1].kind = Kind::Medication;
+    const auto problems = draft.check();
+    SAME(problems.size(), 1u);
+    SAME(problems[0].title.find("later"), std::string::npos); // the log never has values
+}
+
+static void saving()
+{
+    Reading reading = medication();
+    reading.medication.byDose = false;
+    reading.medication.unmarked = Unmarked::Taken;
+    Project project{"p", "Mine", "", "", {{"d", reading, {}, {}, records({"20 mg", "skipped"}), {}}}, {}, {}, false, {}};
+    const std::string text = project.write();
+    // An app from before medications has to be able to open it.
+    SAME((*Json::read(text))["dataSets"].at(0)["kind"].toText(), "category");
+    auto loaded = Project::read(text);
+    CHECK(loaded.has_value());
+    SAME(loaded->write(), text);
+    CHECK(loaded->dataSets[0].reading.kind == Kind::Medication);
+    CHECK(loaded->dataSets[0].reading.medication.byDose == false);
+    CHECK(loaded->dataSets[0].reading.medication.unmarked == Unmarked::Taken);
+    // The choices are still there after it was something else for a while.
+    loaded->dataSets[0].reading.kind = Kind::Category;
+    loaded = Project::read(loaded->write());
+    CHECK(loaded->dataSets[0].reading.kind == Kind::Category);
+    CHECK(loaded->dataSets[0].reading.medication.byDose == false);
+
+    const std::string newer = R"({"is":true,"unmarked":"half","color":"red"})";
+    const auto kept = Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"category","combine":"last",)"
+                                    R"("records":[],"medication":)" + newer + "}]}");
+    CHECK(kept.has_value());
+    const Json again = (*Json::read(kept->write()))["dataSets"].at(0)["medication"];
+    SAME(again["unmarked"].toText(), "half");
+    SAME(again["color"].toText(), "red");
+    CHECK(kept->dataSets[0].reading.kind == Kind::Medication);
+}
+
+int main()
+{
+    reading();
+    spans();
+    kindsOfDays();
+    names();
+    fromHealth();
+    files();
+    saving();
+    return report();
+}

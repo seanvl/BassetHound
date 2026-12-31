@@ -7,6 +7,7 @@
 #include "convert.h"
 #include "layertext.h"
 #include "series.h"
+#include "yesno.h"
 #include "yesnotext.h"
 
 #include <QLocale>
@@ -79,6 +80,18 @@ void fillLookedUp(ChartLayer &layer, Layer kind, const Project &project, Day fro
 void fillFrom(ChartLayer &layer, const DataSet &set, Day from, Day to)
 {
     layer.name = toQt(set.reading.name);
+    if (set.reading.kind == Kind::Medication) {
+        layer.form = ChartLayer::Form::Doses;
+        layer.course = courseOf(set.records, set.reading);
+        layer.byDose = set.reading.medication.byDose;
+        DailyValues taken;
+        for (const auto &[day, dose] : layer.course.days)
+            taken.emplace_hint(taken.end(), day, dose.skipped == 0 ? 1 : 0);
+        layer.values = between(taken, from, to);
+        layer.yes = QCoreApplication::translate("ChartLayer", "Taken");
+        layer.no = QCoreApplication::translate("ChartLayer", "Skipped");
+        return;
+    }
     DailyValues all;
     if (set.reading.kind == Kind::Category) {
         layer.form = ChartLayer::Form::Words;
@@ -115,7 +128,7 @@ QString ChartLayer::figure(double value) const
 {
     if (form == Form::Words)
         return words.value(int(value));
-    if (form == Form::YesNo)
+    if (form == Form::YesNo || form == Form::Doses)
         return value >= 0.5 ? yes.isEmpty() ? tr("yes") : yes : no.isEmpty() ? tr("no") : no;
     if (isMood)
         return toQt(moodLevelName(moodLevel(value)));

@@ -4,6 +4,7 @@
 
 #include "column.h"
 
+#include "medication.h"
 #include "text.h"
 #include "yesno.h"
 
@@ -196,6 +197,8 @@ bool ColumnFacts::fits(Kind kind) const
         return numbers * 2 > filled;
     if (kind == Kind::YesNo)
         return yesNos * 2 > filled;
+    if (kind == Kind::Medication)
+        return doses * 2 > filled && (clearDoses > 0 || yesNos * 2 > filled);
     return true;
 }
 
@@ -212,8 +215,11 @@ ColumnFacts lookAt(const std::vector<std::string_view> &values, const Reading &r
             facts.highest = facts.numbers ? std::max(facts.highest, *number) : *number;
             facts.wholeNumbers = facts.wholeNumbers && std::floor(*number) == *number;
             ++facts.numbers;
+            facts.doses += *number >= 0;
         } else {
             facts.levels += moodLevelFromName(value).has_value();
+            facts.doses += readDose(value, reading).has_value();
+            facts.clearDoses += isClearlyDose(value);
         }
         facts.yesNos += readYesNo(value).has_value();
         if (seen.size() <= MostCategories && seen.insert(value).second && facts.samples.size() < 4)
@@ -247,6 +253,8 @@ void guess(Reading &reading, const ColumnFacts &facts)
     else if (facts.levels * 2 > facts.filled
              || (containsAny(name, {"mood", "feeling", "valence"}) && facts.fits(Kind::Mood)))
         reading.kind = Kind::Mood;
+    else if (facts.clearDoses > 0 && facts.doses == facts.filled)
+        reading.kind = Kind::Medication;
     else if (facts.fits(Kind::YesNo) && facts.distinct <= 6)
         reading.kind = Kind::YesNo;
     else if (facts.fits(Kind::Number))

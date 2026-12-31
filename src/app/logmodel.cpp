@@ -5,6 +5,7 @@
 #include "logmodel.h"
 
 #include "convert.h"
+#include "medication.h"
 #include "importfile.h"
 #include "text.h"
 #include "yesno.h"
@@ -53,7 +54,7 @@ QString wayOf(const Reading &reading)
         return *detail == Detail::YesNo ? QStringLiteral("yesno")
             : *detail == Detail::Levels ? QStringLiteral("levels") : QStringLiteral("scale");
     }
-    return reading.kind == Kind::Category ? QStringLiteral("words")
+    return reading.kind == Kind::Category || reading.kind == Kind::Medication ? QStringLiteral("words")
         : reading.kind == Kind::Note      ? QStringLiteral("note") : QStringLiteral("number");
 }
 
@@ -81,6 +82,16 @@ QStringList optionsOf(const DataSet &set)
         dailyWords(set.records, words);
         for (size_t i = words.size() > MostWords ? words.size() - MostWords : 0; i < words.size(); ++i)
             options.append(toQt(words[i]));
+        // Skipping a dose is as easy to log as taking one.
+        if (set.reading.kind == Kind::Medication) {
+            options.removeIf([&](const QString &word) {
+                const auto dose = readDose(word.toStdString(), set.reading);
+                return !dose || dose->skipped;
+            });
+            if (options.isEmpty())
+                options.append(LogModel::tr("taken"));
+            options.append(LogModel::tr("skipped"));
+        }
     }
     return options;
 }
@@ -272,6 +283,14 @@ std::optional<std::string> LogModel::textFor(const Reading &reading, const QStri
             error = tr("Type something first.");
         else
             return (reading.kind == Kind::Note ? typed : typed.simplified()).toStdString();
+        return std::nullopt;
+    }
+    if (reading.kind == Kind::Medication) {
+        // The two words are saved in English, whatever language the screen is in.
+        const std::string text = typed == tr("taken") ? "taken" : typed == tr("skipped") ? "skipped" : typed.simplified().toStdString();
+        if (readDose(text, reading))
+            return text;
+        error = tr("Type a dose, such as 20 mg, taken or skipped.");
         return std::nullopt;
     }
     // Someone may type 7,5 or 7.5, whatever the file used. It is kept the way the rest is.

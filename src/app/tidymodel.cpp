@@ -7,6 +7,7 @@
 #include "convert.h"
 #include "importfile.h"
 #include "importtext.h"
+#include "medication.h"
 #include "text.h"
 
 #include <QFile>
@@ -126,9 +127,12 @@ void TidyModel::showSaved()
         values.reserve(set.records.size());
         for (const Record &record : set.records)
             values.push_back(record.text);
-        columns.append({toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true});
+        ColumnsModel::Column column{toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true};
+        column.doses = dosesIn(set.records, column);
+        columns.append(column);
     }
     m_mainKey = toQt(project->mainSet);
+    m_goal.clear();
     m_columns.setColumns(columns);
 }
 
@@ -153,6 +157,7 @@ void TidyModel::showDraft()
     }
     putMatches(columns);
     m_mainKey.clear();
+    m_goal.clear();
     m_columns.setColumns(columns);
 }
 
@@ -187,6 +192,9 @@ std::optional<Project> TidyModel::finished()
         return std::nullopt;
     }
 
+    m_goalLayer.clear();
+    const QString about = m_goal.section(u':', 0, 0) == QStringLiteral("dose") || m_goal.section(u':', 0, 0) == QStringLiteral("skip")
+        ? m_goal.section(u':', 1) : QString();
     Project project = *m_project();
     const QString main = mainKey();
     if (m_draft) {
@@ -214,6 +222,8 @@ std::optional<Project> TidyModel::finished()
             addTo(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading, columns[int(i)].join);
             if (const auto it = m_draft->aboutDay.find(i); it != m_draft->aboutDay.end())
                 addAboutDay(set, it->second);
+            if (columns[int(i)].key == about)
+                m_goalLayer = toQt(itemKey(set.id));
             m_draft->readings[i].kind = Kind::LeaveOut; // so it is not a new data set too
         }
         const std::vector<DataSet> added = newDataSets(*m_draft, m_fileName);
@@ -224,6 +234,8 @@ std::optional<Project> TidyModel::finished()
             for (const DataSet &set : added) {
                 if (column.key == main && set.reading.name == column.reading.name)
                     project.mainSet = set.id;
+                if (column.key == about && set.reading.name == column.reading.name)
+                    m_goalLayer = toQt(itemKey(set.id));
             }
         }
     } else {
@@ -376,6 +388,11 @@ QVariantList TidyModel::mainChoices() const
     return choices;
 }
 
+static bool isMood(const QString &name)
+{
+    return name.compare(QStringLiteral("mood"), Qt::CaseInsensitive) == 0;
+}
+
 QString TidyModel::mainKey() const
 {
     const QVariantList choices = mainChoices();
@@ -397,6 +414,78 @@ void TidyModel::setMainKey(const QString &key)
 {
     m_mainKey = key;
     emit changed();
+}
+
+QVariantList TidyModel::goals() const
+{
+    QVariantList goals;
+    const auto add = [&](const QString &key, const QString &text) {
+        goals.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("text"), text}});
+    };
+    QVariantList mains = mainChoices();
+    std::stable_sort(mains.begin(), mains.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap()[QStringLiteral("rank")].toInt() < b.toMap()[QStringLiteral("rank")].toInt();
+    });
+    if (!m_draft || mains.isEmpty())
+        return goals;
+    std::vector<const ColumnsModel::Column *> medications;
+    for (const auto &column : m_columns.columns()) {
+        if (column.shown && column.reading.kind == Kind::Medication)
+            medications.push_back(&column);
+    }
+    for (const QVariant &main : mains) {
+        const QString name = main.toMap()[QStringLiteral("name")].toString();
+        add(QStringLiteral("with:") + main.toMap()[QStringLiteral("key")].toString(),
+            tr("What goes with %1").arg(name.isEmpty() ? tr("(no name)") : isMood(name) ? tr("my mood") : name));
+    }
+    // What a medication does is asked about the main measure, whichever that is.
+    constexpr size_t MostNamed = 3;
+    for (size_t i = 0; i < std::min(MostNamed, medications.size()); ++i) {
+        const auto &column = *medications[i];
+        add(QStringLiteral("dose:") + column.key, medications.size() == 1 ? tr("Whether my medication helps")
+                                                                         : tr("Whether %1 helps").arg(toQt(column.reading.name)));
+    }
+    size_t mostSkips = MostNamed;
+    for (const auto *column : medications) {
+        if (column->doses[QStringLiteral("skipped")].toInt() == 0)
+            continue;
+        add(QStringLiteral("skip:") + column->key, medications.size() == 1 ? tr("What happens when I skip a dose")
+                : tr("When I skip %1").arg(toQt(column->reading.name)));
+        if (--mostSkips == 0)
+            break;
+    }
+    // One choice is no question.
+    if (goals.size() == 1)
+        return {};
+    if (!goals.isEmpty())
+        add(QStringLiteral("look"), tr("I'm just looking"));
+    return goals;
+}
+
+void TidyModel::setGoal(const QString &key)
+{
+    m_goal = key;
+    if (key.startsWith(QStringLiteral("with:")))
+        m_mainKey = key.section(u':', 1);
+    emit changed();
+}
+
+QString TidyModel::goalText() const
+{
+    QString opens;
+    for (const QVariant &choice : mainChoices()) {
+        if (choice.toMap()[QStringLiteral("key")] == mainKey())
+            opens = choice.toMap()[QStringLiteral("name")].toString();
+    }
+    QString added;
+    for (const auto &column : m_columns.columns()) {
+        if (column.key == m_goal.section(u':', 1) && !m_goal.startsWith(QStringLiteral("with:")))
+            added = toQt(column.reading.name);
+    }
+    if (m_goal.isEmpty())
+        return tr("You can skip this. It decides what your chart opens on, which is %1 for now.").arg(opens);
+    return added.isEmpty() ? tr("Your chart will open on %1. Everything else can be added to it.").arg(opens)
+                           : tr("Your chart will open on %1, with %2 on it already.").arg(opens, added);
 }
 
 void TidyModel::setError(const QString &error)
@@ -445,6 +534,9 @@ void TidyModel::putMatches(QList<ColumnsModel::Column> &columns) const
 {
     for (int i = 0; i < columns.size(); ++i) {
         ColumnsModel::Column &column = columns[i];
+        // The dates may be read in another way now.
+        column.doses = column.shown && m_draft->dateColumnIsKnown() && m_draft->dateOrder()
+            ? dosesIn(m_draft->records(size_t(i), Kind::Medication), column) : QVariantMap();
         column.match.clear();
         column.join = Join::Separate;
         if (size_t(i) >= m_matches.size() || !m_matches[size_t(i)])
@@ -466,6 +558,39 @@ QVariantMap TidyModel::preview(size_t column) const
             {QStringLiteral("blank"), int(m_draft->rowCount()) - m_draft->facts[column].filled}};
 }
 
+QVariantMap TidyModel::dosesIn(const std::vector<Record> &records, const ColumnsModel::Column &column)
+{
+    if (!column.facts.fits(Kind::Medication) && column.reading.kind != Kind::Medication)
+        return {};
+    Reading reading = column.reading;
+    reading.medication.unmarked = Unmarked::Unknown; // the question stays after it is answered
+    const Course course = courseOf(records, reading);
+    int taken = 0;
+    int skipped = 0;
+    for (const auto &[day, dose] : course.days) {
+        taken += dose.taken;
+        skipped += dose.skipped;
+    }
+    const QLocale locale;
+    QStringList doses;
+    if (course.doses.size() > 1) {
+        const auto date = [&locale](Day day) { return locale.toString(toQt(day), QStringLiteral("MMM d, yyyy")); };
+        constexpr size_t MostShown = 6;
+        for (size_t i = 0; i < std::min(MostShown, course.spans.size()); ++i) {
+            const DoseSpan &span = course.spans[i];
+            const QString amount = span.amounts.empty() ? tr("Amount not known") : toQt(inWords(span.amounts));
+            doses.append(tr("%1: %2 to %3").arg(amount, date(span.first), date(std::min(span.last, course.days.rbegin()->first))));
+        }
+        if (course.spans.size() > MostShown)
+            doses.append(tr("and %1 more changes").arg(course.spans.size() - MostShown));
+    }
+    return {{QStringLiteral("text"), tr("%1 doses taken and %2 skipped.").arg(locale.toString(taken), locale.toString(skipped))},
+            {QStringLiteral("skipped"), skipped},
+            {QStringLiteral("count"), int(course.doses.size())},
+            {QStringLiteral("spans"), doses},
+            {QStringLiteral("unmarked"), int(course.unmarked.size())}};
+}
+
 QString TidyModel::aboutHealth(size_t column) const
 {
     const Reading &reading = m_draft->readings[column];
@@ -481,6 +606,9 @@ QString TidyModel::aboutHealth(size_t column) const
     const QString last = date(records.back());
     const QString days = first == last ? tr("on %1").arg(first) : tr("from %1 to %2").arg(first, last);
     const QString count = locale.toString(qulonglong(records.size()));
+    if (reading.kind == Kind::Medication)
+        return tr("Doses you marked %1. Several in one day are one daily total. Doses you never marked are not in here, "
+                  "because Health does not say whether you took them.").arg(days);
     if (reading.isAboutMood())
         return (records.size() == 1 ? tr("1 entry %1.").arg(days) : tr("%1 entries %2.").arg(count, days))
             + tr(" The chart shows one mood for each day: the average of your daily and momentary moods.");

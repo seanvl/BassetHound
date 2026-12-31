@@ -78,7 +78,7 @@ public:
 
     // After an import: marks these data sets as new. Returns whether there is something
     // to ask, and starts asking if so.
-    bool ask(const QString &file, const std::vector<std::string> &dataSets);
+    bool ask(const QString &file, const std::vector<std::string> &dataSets, const QString &wanted = {});
     bool isAsking() const { return m_asking; }
     // The project's layers with what was ticked, and without what was unticked.
     std::vector<basset::ChartItem> chosen() const;

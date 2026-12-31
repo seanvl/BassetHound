@@ -24,6 +24,7 @@ add_library(basset_engine STATIC
     json.cpp json.h
     library.cpp library.h
     link.cpp link.h
+    medication.cpp medication.h
     overlap.cpp overlap.h
     project.cpp project.h
     series.cpp series.h
@@ -45,7 +46,7 @@ include(CTest)
 if(NOT BUILD_TESTING OR IOS OR ANDROID)
     return()
 endif()
-foreach(name files dates import groups health overlap saving link daylight weather yesno)
+foreach(name files dates import groups health medication overlap saving link daylight weather yesno)
     add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)
     target_compile_definitions(engine_${name} PRIVATE

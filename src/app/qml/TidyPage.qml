@@ -30,7 +30,33 @@ Page {
     DateCard { visible: App.tidy.importing && !App.tidy.fromHealth }
 
     Card {
-        visible: App.tidy.mainChoices.length > 1 && !App.tidy.nothingNew
+        id: goals
+        visible: App.tidy.goals.length > 0 && !App.tidy.nothingNew
+        Words {
+            text: qsTr("What would you like to find out?")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: App.tidy.goalText
+        }
+        Flow {
+            width: parent.width
+            spacing: 10
+            Repeater {
+                model: App.tidy.goals
+                PushButton {
+                    required property var modelData
+                    width: Math.min(implicitWidth, parent.width)
+                    text: modelData.text
+                    chosen: App.tidy.goal === modelData.key
+                    onClicked: App.tidy.goal = modelData.key
+                }
+            }
+        }
+    }
+    Card {
+        visible: App.tidy.mainChoices.length > 1 && !App.tidy.importing
         Words {
             text: qsTr("What should the chart open on?")
             font { pixelSize: 21; weight: Font.ExtraBold }

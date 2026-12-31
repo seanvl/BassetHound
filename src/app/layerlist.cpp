@@ -201,6 +201,16 @@ QString LayerList::hint(const ChartItem &item) const
         const QString text = first.join(QStringLiteral(", "));
         return words.size() > size_t(MostWords) ? tr("Category: %1 and others").arg(text) : tr("Category: %1").arg(text);
     }
+    case Kind::Medication: {
+        const Course course = courseOf(set.records, set.reading);
+        QStringList doses;
+        for (const Amounts &amounts : course.doses) {
+            if (!amounts.empty())
+                doses.append(toQt(inWords(amounts)));
+        }
+        const QString often = course.isDaily() ? tr("Daily medication") : course.usualGap == 7 ? tr("Weekly medication") : tr("Medication");
+        return doses.isEmpty() || doses.size() > 4 ? often : tr("%1: %2").arg(often, doses.join(QStringLiteral(", ")));
+    }
     default:
         return set.reading.unit.empty() ? tr("Numbers") : tr("Numbers, in %1").arg(toQt(set.reading.unit));
     }
@@ -299,7 +309,7 @@ void LayerList::tick(const QString &key)
     refresh();
 }
 
-bool LayerList::ask(const QString &file, const std::vector<std::string> &dataSets)
+bool LayerList::ask(const QString &file, const std::vector<std::string> &dataSets, const QString &wanted)
 {
     m_file = file;
     m_new = dataSets;
@@ -317,8 +327,17 @@ bool LayerList::ask(const QString &file, const std::vector<std::string> &dataSet
     m_ticked.clear();
     if (m_asking) {
         m_ticked = project->shownLayers();
-        for (size_t i = 0; i < fresh.size() && fresh.size() <= size_t(FewNew) && onCount() < m_limit; ++i)
-            m_ticked.push_back(fresh[i]);
+        // What the user wants to find out about comes first.
+        const auto first = itemFromKey(wanted.toStdString());
+        if (first && project->canShow(*first) && !has(m_ticked, *first)) {
+            if (onCount() >= m_limit)
+                m_ticked.pop_back();
+            m_ticked.insert(m_ticked.begin(), *first);
+        }
+        for (size_t i = 0; i < fresh.size() && fresh.size() <= size_t(FewNew) && onCount() < m_limit; ++i) {
+            if (!has(m_ticked, fresh[i]))
+                m_ticked.push_back(fresh[i]);
+        }
     }
     refresh();
     return m_asking;
