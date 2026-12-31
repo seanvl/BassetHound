@@ -10,6 +10,8 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
 // The columns on the tidy-up screen: what the app guessed for each one, and
 // what the user made of it.
 class ColumnsModel : public QAbstractListModel
@@ -27,6 +29,8 @@ public:
         QString nameError;
         QString scaleError;
         bool shown = true; // false for the column that holds the dates
+        // What to go back to when it is no longer left out.
+        std::optional<basset::Kind> kindBefore = {};
     };
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
@@ -41,6 +45,7 @@ public:
     Q_INVOKABLE void setName(int row, const QString &name);
     Q_INVOKABLE void setUnit(int row, const QString &unit);
     Q_INVOKABLE void setKind(int row, int kind);
+    Q_INVOKABLE void setLeftOut(int row, bool leftOut);
     Q_INVOKABLE void setCombine(int row, int combine);
     Q_INVOKABLE void setScale(int row, const QString &low, const QString &high);
 

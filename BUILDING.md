@@ -52,6 +52,7 @@ The files in `samples` are made up. `tools/make_samples.py` writes them.
 | `mood-and-sleep.csv` | A year of mood, sleep, coffee and notes |
 | `mood-with-mistakes.csv` | How the app refuses a file with mistakes in it |
 | `house-log.csv` | Columns that the app has to guess at |
+| `two-dates.csv` | Two date columns, so the app asks which one to use |
 | `unclear-dates.csv` | Dates that can be read two ways |
 
 To see how the app copes with many projects, let it make up to 500 of them:

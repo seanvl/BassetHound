@@ -12,7 +12,7 @@
 
 namespace basset {
 namespace {
-constexpr std::size_t DateSample = 500; // rows to look at when searching for dates
+constexpr std::size_t TimeSample = 500; // rows to look at when searching for times
 
 bool looksLikeDate(std::string_view text)
 {
@@ -96,7 +96,7 @@ ImportDraft ImportDraft::read(std::string_view bytes, FileError &error, ZoneOffs
 
     dropEmptyEnd(draft.m_table);
     draft.nameColumns();
-    const std::size_t dates = draft.findDateColumn();
+    const std::size_t dates = draft.findDateColumns();
     if (dates == None)
         error = {"No column in this file holds dates",
                  "Every record needs a date. Add a column named Date, with dates written like "
@@ -122,7 +122,8 @@ ImportDraft ImportDraft::read(std::string_view bytes, FileError &error, ZoneOffs
         guess(reading, draft.facts.back());
         draft.readings.push_back(std::move(reading));
     }
-    draft.setDateColumn(dates);
+    draft.m_dateColumnIsKnown = draft.m_dateColumns.size() == 1;
+    draft.readDatesFrom(dates);
     return draft;
 }
 
@@ -139,36 +140,54 @@ void ImportDraft::nameColumns()
     }
 }
 
-std::size_t ImportDraft::findDateColumn() const
+std::size_t ImportDraft::findDateColumns()
 {
-    const std::size_t rows = std::min(DateSample, m_table.rows.size());
-    std::size_t column = None;
-    double best = 0;
+    struct Candidate { std::size_t column, dates; double score; };
+    std::vector<Candidate> candidates;
+    std::size_t most = 0;
     for (std::size_t i = 0; i < m_names.size(); ++i) {
-        int dates = 0;
-        int filled = 0;
-        for (std::size_t r = 0; r < rows; ++r) {
-            const std::string_view cell = m_table.rows[r].cell(i);
+        // Every row counts here, so that no second date column goes unnoticed.
+        std::size_t dates = 0;
+        std::size_t filled = 0;
+        for (const CsvRow &row : m_table.rows) {
+            const std::string_view cell = row.cell(i);
             filled += !cell.empty();
             dates += looksLikeDate(cell);
         }
         if (dates == 0 || dates * 2 < filled)
             continue;
         const bool named = containsAny(lower(m_names[i]), {"date", "day", "time", "when", "start"});
-        const double score = static_cast<double>(dates) / filled + (named ? 0.3 : 0);
-        if (score > best) {
-            best = score;
-            column = i;
+        candidates.push_back({i, dates, static_cast<double>(dates) / static_cast<double>(filled) + (named ? 0.3 : 0)});
+        most = std::max(most, dates);
+    }
+    // Every record needs a date. A column that is mostly blank can't give them one
+    // when another column can.
+    const std::size_t rows = m_table.rows.size();
+    std::size_t likeliest = None;
+    double best = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.dates * 2 < rows && most * 2 >= rows)
+            continue;
+        m_dateColumns.push_back(candidate.column);
+        if (candidate.score > best) {
+            best = candidate.score;
+            likeliest = candidate.column;
         }
     }
-    return column;
+    return likeliest;
 }
 
 void ImportDraft::setDateColumn(std::size_t column)
 {
+    m_dateColumnIsKnown = true;
+    readDatesFrom(column);
+}
+
+void ImportDraft::readDatesFrom(std::size_t column)
+{
     m_dateColumn = column;
     m_timeColumn = None;
-    const std::size_t rows = std::min(DateSample, m_table.rows.size());
+    const std::size_t rows = std::min(TimeSample, m_table.rows.size());
     bool hasTimes = false;
     for (std::size_t r = 0; r < rows && !hasTimes; ++r) {
         const std::string_view cell = m_table.rows[r].cell(column);
@@ -246,6 +265,8 @@ std::vector<Problem> ImportDraft::check() const
             problems.push_back({row.line, "Line " + std::to_string(row.line) + ' ' + title, fix, row.text,
                                 aboutValue});
         };
+        // With another date column to choose, that one may be right.
+        const bool canSwitch = m_dateColumns.size() > 1;
         const std::string inDates = " in the " + m_names[m_dateColumn] + " column.";
         if (row.cells.size() != m_names.size()) {
             const bool many = row.cells.size() > m_names.size();
@@ -257,23 +278,24 @@ std::vector<Problem> ImportDraft::check() const
             continue;
         }
         if (row.cells[m_dateColumn].empty()) {
-            add("has no date", "Type the date" + inDates);
+            add("has no date", "Type the date" + inDates, canSwitch);
             continue;
         }
         if (m_dates[r].result == WhenReading::NotARealDate) {
-            add("has a date or time that does not exist", "Correct it" + inDates);
+            add("has a date or time that does not exist", "Correct it" + inDates, canSwitch);
             continue;
         }
         if (m_dates[r].result == WhenReading::Unreadable) {
             add("has a date that the app can't read",
                 "Write it like 2026-05-05 or May 5, 2026" + inDates
-                    + " A time can follow, such as 2026-05-05 21:30.");
+                    + " A time can follow, such as 2026-05-05 21:30.", canSwitch);
             continue;
         }
         if (m_timeColumn != None && !row.cells[m_timeColumn].empty()
             && !readTime(row.cells[m_timeColumn])) {
             add("has a time that the app can't read",
-                "Write it like 21:30 or 9:30 PM in the " + m_names[m_timeColumn] + " column.");
+                "Write it like 21:30 or 9:30 PM in the " + m_names[m_timeColumn] + " column.",
+                canSwitch);
             continue;
         }
 

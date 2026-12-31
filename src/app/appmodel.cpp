@@ -536,7 +536,13 @@ void AppModel::importFile(const QUrl &url)
         return reject(name, toQt(error.title), toQt(error.fix));
     m_fileName = name;
     m_draft = std::move(draft);
-    const auto problems = m_draft->check();
+    auto problems = m_draft->check();
+    // Problems with the dates can wait until it is clear which column holds them.
+    if (!m_draft->dateColumnIsKnown()) {
+        problems.erase(std::remove_if(problems.begin(), problems.end(),
+                                      [](const Problem &problem) { return problem.aboutValue; }),
+                       problems.end());
+    }
     if (problems.empty()) {
         showDraft();
         return setPage(QStringLiteral("tidy"));
@@ -562,15 +568,14 @@ void AppModel::showDraft()
     QList<ColumnsModel::Column> columns;
     for (size_t i = 0; i < m_draft->readings.size(); ++i) {
         ColumnsModel::Column column{toQt(newId()), m_draft->readings[i], m_draft->facts[i], {}, {},
-                                    !m_draft->isDateOrTime(i)};
-        if (column.shown) {
-            const QString wanted = toQt(column.reading.name);
-            QString name = wanted;
-            for (int n = 2; used.contains(name, Qt::CaseInsensitive); ++n)
-                name = wanted + u' ' + QString::number(n);
-            column.reading.name = name.toStdString();
-            used.append(name);
-        }
+                                    isData(i)};
+        // Hidden ones too, as they show up when the user picks another date column.
+        const QString wanted = toQt(column.reading.name);
+        QString name = wanted;
+        for (int n = 2; used.contains(name, Qt::CaseInsensitive); ++n)
+            name = wanted + u' ' + QString::number(n);
+        column.reading.name = name.toStdString();
+        used.append(name);
         columns.append(column);
     }
     m_mainKey.clear();
@@ -651,48 +656,85 @@ QString AppModel::tidyText() const
         .arg(QLocale().toString(qulonglong(m_draft->rowCount())), m_fileName);
 }
 
-QStringList AppModel::dateColumns() const
+QVariantMap AppModel::preview(size_t column) const
 {
-    QStringList names;
+    constexpr size_t MostRows = 4;
+    QStringList values;
+    for (size_t row = 0; row < std::min(MostRows, m_draft->rowCount()); ++row)
+        values.append(toQt(shortened(simplified(m_draft->cell(row, column)), 40)));
+    return {{QStringLiteral("name"), toQt(m_draft->columnNames()[column])},
+            {QStringLiteral("values"), values},
+            {QStringLiteral("blank"), int(m_draft->rowCount()) - m_draft->facts[column].filled}};
+}
+
+QVariantList AppModel::dateColumns() const
+{
+    QVariantList choices;
     if (m_draft) {
-        for (const std::string &name : m_draft->columnNames())
-            names.append(toQt(name));
+        for (const size_t column : m_draft->dateColumns())
+            choices.append(preview(column));
     }
-    return names;
+    return choices;
+}
+
+QVariantList AppModel::otherColumns() const
+{
+    constexpr int MostShown = 8; // enough to recognize the rows by
+    QVariantList others;
+    if (!m_draft)
+        return others;
+    const auto &dates = m_draft->dateColumns();
+    for (size_t i = 0; i < m_draft->columnNames().size() && others.size() < MostShown; ++i) {
+        if (std::find(dates.begin(), dates.end(), i) == dates.end())
+            others.append(preview(i));
+    }
+    return others;
 }
 
 int AppModel::dateColumn() const
 {
-    return m_draft ? int(m_draft->dateColumn()) : -1;
+    if (!m_draft || !m_draft->dateColumnIsKnown())
+        return -1;
+    const auto &choices = m_draft->dateColumns();
+    return int(std::find(choices.begin(), choices.end(), m_draft->dateColumn()) - choices.begin());
 }
 
-void AppModel::setDateColumn(int column)
+void AppModel::setDateColumn(int choice)
 {
-    if (!m_draft || column < 0 || size_t(column) == m_draft->dateColumn()
-        || size_t(column) >= m_draft->columnNames().size())
+    if (!m_draft || choice < 0 || size_t(choice) >= m_draft->dateColumns().size() || choice == dateColumn())
         return;
-    m_draft->setDateColumn(size_t(column));
+    m_draft->setDateColumn(m_draft->dateColumns()[size_t(choice)]);
     // What the user already chose for the other columns stays.
     auto columns = m_columns.columns();
     for (int i = 0; i < columns.size(); ++i)
-        columns[i].shown = !m_draft->isDateOrTime(size_t(i));
+        columns[i].shown = isData(size_t(i));
     m_columns.setColumns(columns);
+}
+
+bool AppModel::isData(size_t column) const
+{
+    if (m_draft->isDateOrTime(column))
+        return false;
+    // Until the user has chosen, any of the date columns could be the one.
+    const auto &dates = m_draft->dateColumns();
+    return m_draft->dateColumnIsKnown() || std::find(dates.begin(), dates.end(), column) == dates.end();
 }
 
 QString AppModel::dateText() const
 {
-    if (!m_draft)
+    if (!m_draft || !m_draft->dateColumnIsKnown())
         return {};
+    const QString dates = toQt(m_draft->columnNames()[m_draft->dateColumn()]);
     if (m_draft->timeColumn() != ImportDraft::None)
-        return tr("The time of day comes from %1.")
-            .arg(toQt(m_draft->columnNames()[m_draft->timeColumn()]));
-    return tr("A date without a time means the whole day.");
+        return tr("The date comes from the %1 column, and the time of day from %2.")
+            .arg(dates, toQt(m_draft->columnNames()[m_draft->timeColumn()]));
+    return tr("The date comes from the %1 column. A date without a time means the whole day.").arg(dates);
 }
 
 QStringList AppModel::dateOrders() const
 {
     // Only asked when every date in the file could be read two ways.
-    if (!m_draft || m_draft->exampleDate().empty())
+    if (!m_draft || !m_draft->dateColumnIsKnown() || m_draft->exampleDate().empty())
         return {};
     QStringList orders;
     for (const DateOrder order : {DateOrder::MonthFirst, DateOrder::DayFirst})
@@ -762,6 +804,10 @@ bool AppModel::finishTidy()
     if (!current())
         return false;
     const auto &columns = m_columns.columns();
+    if (m_draft && !m_draft->dateColumnIsKnown()) {
+        setTidyError(tr("Choose which column holds the dates. It is the first question on this page."));
+        return false;
+    }
     if (m_draft && !m_draft->dateOrder()) {
         setTidyError(tr("Choose how the dates are read. It is the first question on this page."));
         return false;
