@@ -62,6 +62,7 @@ Window {
             : App.page === "entries" ? "qml/EntriesPage.qml"
             : App.page === "choose" ? "qml/ChoosePage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
+            : App.page === "check" ? "qml/CheckPage.qml"
             : App.page === "import" ? "qml/ImportPage.qml"
             : "qml/ProjectsPage.qml"
         // Pages scroll, so only their last line has to stay clear of the bottom.

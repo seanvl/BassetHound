@@ -59,7 +59,8 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
             {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
             {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"},
-            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}, {AsYesNoRole, "asYesNo"}};
+            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}, {AsYesNoRole, "asYesNo"},
+            {WasMedicationRole, "wasMedication"}, {IsSpanRole, "isSpan"}};
 }
 
 QVariant ColumnsModel::data(const QModelIndex &index, int role) const
@@ -121,6 +122,10 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.reading.medication.byDose ? int(*column.reading.medication.byDose) : -1;
     case AsYesNoRole:
         return column.reading.asYesNo;
+    case WasMedicationRole:
+        return column.wasMedication;
+    case IsSpanRole:
+        return column.reading.entry == Entry::Span;
     case UnmarkedRole:
         return int(column.reading.medication.unmarked);
     }
@@ -284,6 +289,16 @@ void ColumnsModel::remove(const QString &key)
         endRemoveRows();
         emit edited();
         return;
+    }
+}
+
+void ColumnsModel::replace(const Column &column)
+{
+    for (int row = 0; row < m_shown.size(); ++row) {
+        if (at(row)->key == column.key) {
+            *at(row) = column;
+            changed(row);
+        }
     }
 }
 

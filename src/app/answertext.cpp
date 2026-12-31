@@ -4,6 +4,8 @@
 
 #include "answertext.h"
 
+#include "spans.h"
+
 #include "convert.h"
 #include "groups.h"
 #include "layertext.h"
@@ -210,6 +212,8 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
                    .arg(name, howCombined(reading)));
     if (inWordsOnly)
         how.append(tr("When %1 was recorded several times in a day, the app used the last one.").arg(shown.name));
+    else if (data && holdsSpans(*data))
+        how.append(tr("Every day of %1 counts as a yes, and all other days as a no.").arg(shown.name));
     else if (data)
         how.append(tr("When %1 was recorded several times in a day, the app used %2.")
                        .arg(shown.name, howCombined(layerReading(*data))));

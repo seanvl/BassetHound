@@ -41,6 +41,7 @@ public:
         QVariantMap match = {};
         // For what may be a medication: text, doses, and unmarked, the days without a record.
         QVariantMap doses = {};
+        bool wasMedication = false; // counted, because the user said it is something else
         // When importing: how many times of the file have more than one value.
         int several = 0;
         // The first value that is there twice at one time, in words, and whether the project
@@ -56,7 +57,9 @@ public:
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, CombinesRole, SeveralRole, LowRole, HighRole,
                 WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole,
-                DosesRole, ByDoseRole, UnmarkedRole, AsYesNoRole };
+                DosesRole, ByDoseRole, UnmarkedRole, AsYesNoRole,
+                // Doses that are counted, and spans of dates. How they are read is settled.
+                WasMedicationRole, IsSpanRole };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -81,6 +84,8 @@ public:
     void setColumns(const QList<Column> &columns);
     // Takes one away. What was typed for the others stays.
     void remove(const QString &key);
+    // Puts another one in the place of the one with the same key.
+    void replace(const Column &column);
 
     // Marks every input that needs correcting. `taken` holds names already used
     // in the project. Returns true if nothing is wrong.

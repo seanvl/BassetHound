@@ -118,12 +118,18 @@ Page {
             }
             Words {
                 quiet: true
-                text: qsTr("Some of your data comes from here.")
+                text: qsTr("%1. The newest is from %2.").arg(source.modelData.holds).arg(source.modelData.newest)
             }
             Tick {
                 text: qsTr("Remind me that entries I add stay in this app")
                 checked: source.modelData.reminds
                 onToggled: App.log.setReminds(source.modelData.name, checked)
+            }
+            PushButton {
+                visible: source.modelData.isHealth && App.hasHealth
+                enabled: !App.healthLoading
+                text: App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
+                onClicked: App.checkHealth()
             }
         }
     }
@@ -132,6 +138,7 @@ Page {
         ColumnCard {
             onDeleteAsked: remove.ask(key, name)
             onEntriesAsked: App.showEntries(key)
+            onCountAsked: count.openFor(key, name)
         }
     }
 
@@ -157,6 +164,7 @@ Page {
         }
     }
 
+    CountDialog { id: count }
     AskDialog {
         id: remove
         property string key

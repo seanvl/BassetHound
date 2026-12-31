@@ -6,6 +6,7 @@ add_library(app_models STATIC
     ${app}/answertext.cpp ${app}/answertext.h
     ${app}/appmodel.cpp ${app}/appmodel.h
     ${app}/chartlayer.cpp ${app}/chartlayer.h
+    ${app}/checkmodel.cpp ${app}/checkmodel.h
     ${app}/columnsmodel.cpp ${app}/columnsmodel.h
     ${app}/groupsmodel.cpp ${app}/groupsmodel.h
     ${app}/healthreader_none.cpp ${app}/healthreader.h
@@ -135,6 +136,12 @@ add_copied_test(health_yes_no health --open health --size 390x1100)
 add_copied_test(health_log health --open health --log= --size 390x1000)
 add_copied_test(health_warning health --open health --log-into Mood --size 390x844)
 add_copied_test(health_entries health --open health --entries --size 390x844)
+set(records --health ${CMAKE_CURRENT_SOURCE_DIR}/health/records.json)
+add_copied_test(health_check health --open health ${records} --check --size 390x1200)
+add_copied_test(health_import health --open health ${records} --import-page --size 390x1000)
+add_copied_test(span_new health --open health --log-into span --size 390x844)
+add_copied_test(span_logged health --open health --log-into Trip,2025-12-01,2025-12-08 --yes-no dates --size 390x1000)
+add_copied_test(span_over_time health --open health --log-into Trip,2025-12-01,2025-12-08 --over-time --size 1210x900)
 add_copied_test(health_manage health --open health --edit --size 390x2400)
 add_copied_test(list projects)
 add_copied_test(list_phone projects --size 390x844)

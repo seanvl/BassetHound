@@ -4,6 +4,8 @@
 
 #include "yesnomodel.h"
 
+#include "spans.h"
+
 #include "convert.h"
 #include "layertext.h"
 #include "link.h"
@@ -71,6 +73,10 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
         } else {
             row.rule = settled(set.reading, set.records);
             row.days = yesDays(set.records, set.reading);
+        }
+        if (holdsSpans(set)) {
+            for (const auto &[day, value] : row.layer.values)
+                row.days[day] = value >= 0.5;
         }
         // A medication is a yes on days when it was taken, and there is no line to move.
         if (set.reading.kind == Kind::Medication) {

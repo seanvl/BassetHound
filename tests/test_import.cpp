@@ -93,6 +93,61 @@ private slots:
         QCOMPARE(app.page(), QStringLiteral("chart"));
     }
 
+    void healthIsChecked()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds asked) override { kinds = asked; }
+            Kinds kinds;
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        auto made = std::make_unique<MadeUp>();
+        MadeUp *health = made.get();
+        app.setHealth(std::move(made));
+        app.createProject(QStringLiteral("Mine"));
+        app.checkHealth();
+        QVERIFY(!app.healthLoading()); // nothing from there yet
+
+        HealthRecords records;
+        records.today = Day(20010);
+        for (int day = 20000; day < 20003; ++day)
+            records.moods.push_back({{day * 86'400'000LL + 1000, 0}, 0.5, false});
+        app.importHealth(true, false, false);
+        emit health->finished(records, {});
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+
+        app.checkHealth();
+        QVERIFY(health->kinds.mood && !health->kinds.sleep && !health->kinds.steps && !health->kinds.medications);
+        emit health->finished(records, {});
+        QCOMPARE(app.page(), QStringLiteral("check"));
+        QVERIFY(app.check()->nothingNew());
+
+        records.moods[1].value = -0.5;
+        records.moods.push_back({{20004 * 86'400'000LL, 0}, 0.1, false});
+        app.showChart();
+        app.checkHealth();
+        emit health->finished(records, {});
+        QCOMPARE(app.check()->text(), QStringLiteral("This will be added:\nMood: 1 entry"));
+        QCOMPARE(app.check()->unanswered(), 1);
+        const QVariantMap question = app.check()->questions()[0].toMap();
+        QCOMPARE(question[QStringLiteral("yes")].toString(), QStringLiteral("Use Unpleasant"));
+        app.check()->answer(0, true);
+        QCOMPARE(app.check()->unanswered(), 0);
+        app.finishCheck();
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
+        QCOMPARE(app.mainMeasure()->records[1].text, std::string("-0.5"));
+
+        // A refusal is explained, and changes nothing.
+        app.checkHealth();
+        emit health->finished({}, {});
+        QVERIFY(!app.problem().isEmpty());
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
+    }
+
     // Doses come in as one medication, and skipped ones say so.
     void healthDosesAreImported()
     {

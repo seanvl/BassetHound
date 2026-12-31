@@ -35,7 +35,8 @@ Page {
         onClicked: page.back()
     }
     Title {
-        text: page.showing === "new" ? qsTr("Something new") : page.showing === "tap" ? qsTr("One-tap items")
+        text: page.showing === "new" ? qsTr("Something new") : page.showing === "span" ? qsTr("A span of dates")
+            : page.showing === "tap" ? qsTr("One-tap items")
             : page.thing ? page.thing.name : qsTr("Log a new entry")
     }
     Row {
@@ -107,6 +108,11 @@ Page {
             text: qsTr("Start something new")
             onClicked: App.log.showing = "new"
         }
+        PushButton {
+            text: qsTr("Add a span of dates")
+            hint: qsTr("Such as a trip, a project or a cold")
+            onClicked: App.log.showing = "span"
+        }
     }
 
     Loader {
@@ -120,7 +126,23 @@ Page {
         }
     }
     Loader {
-        active: page.thing !== undefined
+        active: page.showing === "span"
+        visible: active
+        width: parent.width
+        sourceComponent: SpanInput { onDone: page.back() }
+    }
+    Loader {
+        active: page.thing !== undefined && page.thing.way === "span"
+        visible: active
+        width: parent.width
+        sourceComponent: SpanInput {
+            key: page.thing?.key ?? ""
+            openSince: page.thing?.openSince ?? ""
+            onDone: page.back()
+        }
+    }
+    Loader {
+        active: page.thing !== undefined && page.thing.way !== "span"
         visible: active
         width: parent.width
         sourceComponent: LogThing {

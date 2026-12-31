@@ -120,7 +120,13 @@ std::optional<double> Reading::number(std::string_view text) const
         digits.erase(std::remove(digits.begin(), digits.end(), mark), digits.end());
     if (decimalComma && usesPoint)
         std::replace(digits.begin(), digits.end(), ',', '.');
-    return readPlainNumber(digits);
+    const auto number = readPlainNumber(digits);
+    if (number || kind != Kind::Number || entry != Entry::Count)
+        return number;
+    Reading plain = *this;
+    plain.entry = Entry::Plain;
+    const auto dose = readDose(text, plain);
+    return dose ? std::optional(dose->skipped ? 0.0 : 1.0) : std::nullopt;
 }
 
 std::optional<double> Reading::mood(std::string_view text) const

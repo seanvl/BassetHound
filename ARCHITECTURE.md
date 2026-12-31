@@ -100,6 +100,23 @@ Data that was imported is logged on its own scale, and `here` in a record says t
 logged by hand. The source never gets such an entry, so the screen says so first, unless
 the user turned that reminder off. That choice and the one-tap items are in `library.json`.
 
+A span of dates, such as a trip, is one record: its time is the first day, and its text the
+last one or `still going`. `spans` turns those into a yes or no for every day. `countDoses()`
+in `entries` makes a medication something that is counted. The records keep the doses as
+they came, so it can be made a medication again.
+
+**Checking for new data**
+
+1. `checkmodel` runs the screen (`CheckPage.qml`), for what the project has from Apple Health.
+   `healthreader` always gives everything Health has, so nothing about the last check is saved.
+2. `refresh` compares that with the project. New records are added. What was changed or
+   deleted there, or logged here as well, is a question.
+3. The user's answers are not saved either. A value they turned down is in `replaced`, and one
+   they kept is marked as `here`, and that is how the next check knows.
+
+To try it without a device, start the app with `--health` and a file like
+`tests/health/records.json`.
+
 **A scale shown as yes or no**
 
 `asYesNo` in a reading is only a way to look at the data. `kind` stays what the records
@@ -173,8 +190,8 @@ in there as `data:` and its id. An older app keeps such an entry, but does not s
 of moods, and `yesRules` what counts as yes for daylight
 and weather. For a data set that rule is `yes` in its reading, next to `entry`, which
 says how it is logged. A scale shown as yes or no is saved with the kind `yes-no` and the
-scale as `detail`. `loggedHere` lists the entries made by hand in imported data. Older apps keep all of
-these without using them.
+scale as `detail`. `loggedHere` lists the entries made by hand in imported data. Older apps
+keep all of these without using them.
 
 ## Where to start for a change
 

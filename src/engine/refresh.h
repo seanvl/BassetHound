@@ -1,0 +1,60 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "importer.h"
+
+// Looks for what is new in a source that the project already has data from, such as a health
+// app. What is new is simply added. What could be a mistake is a question.
+namespace basset {
+
+struct Question
+{
+    enum What {
+        Changed, // the source has another value now
+        Gone, // the source does not have it anymore
+        Twice, // the user logged it here, and the source has one that looks the same
+    };
+    struct Item
+    {
+        Record ours;
+        Record theirs; // empty for Gone
+    };
+
+    What what = Changed;
+    std::size_t set = 0; // the position in the project
+    std::vector<Item> items;
+    // Yes takes the source's value, takes it out here too, or counts the two as one.
+    // Without an answer nothing is lost or added, and the question comes back next time.
+    std::optional<bool> answer = {};
+};
+
+// What can be added to a data set without asking.
+struct News
+{
+    std::size_t set = 0;
+    std::vector<Record> added;
+    // Figures for a day, such as steps, that the source has worked out anew.
+    std::vector<Question::Item> updated;
+};
+
+struct Refresh
+{
+    std::vector<News> news;
+    std::vector<Question> questions;
+    std::vector<std::string> others; // columns that the project has no data set for
+    std::map<std::size_t, std::vector<When>> aboutDay; // see DataSet::aboutDay
+
+    bool nothingNew() const { return news.empty() && questions.empty(); }
+};
+
+// `draft` holds everything the source has now, and not only the latest.
+Refresh lookForNews(const Project &project, const ImportDraft &draft, const std::string &source);
+
+// Puts the news in the project, and does what the answers say. A value that gives way moves
+// to `replaced`. The user's own choice is marked as `here`, so it is not a question again.
+void apply(const Refresh &refresh, Project &project);
+
+}

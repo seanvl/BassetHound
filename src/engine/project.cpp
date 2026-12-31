@@ -4,6 +4,8 @@
 
 #include "project.h"
 
+#include "spans.h"
+
 #include "groups.h"
 #include "json.h"
 #include "text.h"
@@ -20,7 +22,7 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 // These words are part of the saved file. Add to them, but never change them.
 constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", "category", "note",
                                                     "leave-out"};
-constexpr std::array<std::string_view, 5> EntryWords{"", "levels", "scale", "yes-no", "count"};
+constexpr std::array<std::string_view, 6> EntryWords{"", "levels", "scale", "yes-no", "count", "span"};
 // A medication is saved as a category with choices of its own, so that an app from before
 // medications shows its doses as words instead of refusing the project.
 constexpr std::string_view CategoryWord = "category";
@@ -433,7 +435,9 @@ std::optional<DayRange> Project::recordedDays() const
         if (set.records.empty())
             continue;
         const Day first = set.records.front().when.day;
-        const Day last = set.records.back().when.day;
+        Day last = set.records.back().when.day;
+        for (std::size_t i = 0; holdsSpans(set) && i < set.records.size(); ++i)
+            last = std::max(last, spanEnd(set.records[i], last).value_or(last));
         days = days ? DayRange{std::min(days->first, first), std::max(days->last, last)}
                     : DayRange{first, last};
     }

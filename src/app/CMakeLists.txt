@@ -13,6 +13,7 @@ qt_add_qml_module(bassethound
         qml/AskDialog.qml
         qml/Badge.qml
         qml/Card.qml
+        qml/CheckPage.qml
         qml/ChartPage.qml
         qml/Choice.qml
         qml/ChoosePage.qml
@@ -21,6 +22,7 @@ qt_add_qml_module(bassethound
         qml/DoseChoice.qml
         qml/PreviewColumn.qml
         qml/ColumnCard.qml
+        qml/CountDialog.qml
         qml/EditDialog.qml
         qml/EntriesPage.qml
         qml/EntryDialog.qml
@@ -48,6 +50,7 @@ qt_add_qml_module(bassethound
         qml/ProjectsPage.qml
         qml/PushButton.qml
         qml/Sheet.qml
+        qml/SpanInput.qml
         qml/Theme.qml
         qml/Tick.qml
         qml/TidyPage.qml
@@ -61,9 +64,11 @@ qt_add_qml_module(bassethound
         answertext.cpp answertext.h
         appmodel.cpp appmodel.h
         chartlayer.cpp chartlayer.h
+        checkmodel.cpp checkmodel.h
         columnsmodel.cpp columnsmodel.h
         convert.h
         groupsmodel.cpp groupsmodel.h
+        healthfile.cpp healthfile.h
         healthreader.h
         importfile.cpp importfile.h
         importtext.cpp importtext.h

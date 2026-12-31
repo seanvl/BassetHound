@@ -31,20 +31,24 @@ class LogModel : public QObject
     Q_PROPERTY(bool isNow READ isNow NOTIFY whenChanged)
 
     // What the screen shows: empty for the list, the key of a thing, "new" for something new,
-    // or "tap" for choosing what can be logged with one tap.
+    // "span" for something new that takes a while, or "tap" for choosing what can be logged with one tap.
     Q_PROPERTY(QString showing READ showing WRITE setShowing NOTIFY showingChanged)
     // Whether the thing was opened from its list of entries, to go back there.
     Q_PROPERTY(bool fromEntries READ fromEntries NOTIFY showingChanged)
 
     // One for each thing that can be logged: key, name, way, yes, no, options, unit, last,
-    // error, saved and ways. `way` is yesno, levels, scale, count, number, words or note.
+    // error, saved and ways. `way` is yesno, levels, scale, count, span, number, words or note.
+    // `openSince` is when a span began that is still going.
     // `source` is where it came from, and `warns` whether to say that a new entry stays in
     // this app. `oneTap` is whether it is among those, and `today` how often it was counted.
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
     // The entry that was just saved: text and canUndo.
     Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
-    // Where data came from, for turning the reminder on and off: name and reminds.
+    // Where data came from: name, holds, newest, isHealth, and whether it reminds that a new
+    // entry stays in this app.
     Q_PROPERTY(QVariantList sources READ sources NOTIFY changed)
+    // What is wrong with the dates of a span: first and last.
+    Q_PROPERTY(QVariantMap spanErrors READ spanErrors NOTIFY changed)
     // What is there already: name, when, old and new. `adds` says whether the new one can be
     // added to it, and `together` is what the day then comes to.
     Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY changed)
@@ -74,6 +78,7 @@ public:
     QVariantList things() const;
     QVariantMap saved() const;
     QVariantList sources() const;
+    QVariantMap spanErrors() const { return m_spanErrors; }
     QVariantMap conflict() const;
     QString newNameError() const { return m_newNameError; }
     QString newValueError() const { return m_newValueError; }
@@ -99,10 +104,15 @@ public:
     // Several of a number on one day are added up if `addUp` says so, or averaged.
     Q_INVOKABLE bool create(const QString &name, const QString &way, const QString &unit, const QString &value,
                             bool addUp = false);
+    // Saves a span of dates, for the thing with that key or, without a key, for something new
+    // with that name. Without a last day it is still going. If the thing has a span that is
+    // still going, this ends it, and `first` does not matter.
+    Q_INVOKABLE bool logSpan(const QString &key, const QString &name, const QString &first, const QString &last);
     // Whether numbers with that name and unit most likely add up.
     Q_INVOKABLE static bool addsUp(const QString &name, const QString &unit);
     // What yes and no would be called for something with that name.
     Q_INVOKABLE static QStringList answersFor(const QString &name);
+    bool isOneTap(const basset::DataSet &set) const;
     Q_INVOKABLE void setOneTap(const QString &key, bool oneTap);
     // Whether to say that an entry added to data from there stays in this app.
     Q_INVOKABLE void setReminds(const QString &source, bool reminds);
@@ -119,6 +129,11 @@ public:
     Q_INVOKABLE QVariantMap correct(int place, const QString &date, const QString &time, const QString &value);
     Q_INVOKABLE void remove(int place);
 
+    // A value, a date and a time of day the way the screens show them.
+    static QString shown(const basset::Reading &reading, const std::string &text);
+    static QString fullDate(const basset::When &when);
+    static QString clockTime(const basset::When &when);
+
     // Forgets what is on the screen.
     void clear();
     void refresh() { emit changed(); }
@@ -133,7 +148,6 @@ private:
     // Everything that can be logged, in the order of the screen. Only this has to know where
     // data sets are kept.
     std::vector<const basset::DataSet *> sets() const;
-    bool isOneTap(const basset::DataSet &set) const;
     const basset::DataSet *find(const QString &key) const;
     basset::When now() const;
     // Reads what was typed. Nothing if something is wrong, which the errors then say.
@@ -141,8 +155,14 @@ private:
                                          QString &timeError) const;
     // The text to keep for a value, or nothing and what is wrong with it.
     static std::optional<std::string> textFor(const basset::DataSet &set, const QString &value, QString &error);
-    static QString shown(const basset::Reading &reading, const std::string &text);
     QString shown(const basset::When &when) const;
+    // A span in words, such as "Dec 12, 2026 to Dec 19, 2026".
+    static QString shownSpan(const basset::Record &record);
+    QString nameError(const QString &name) const;
+    QVariantMap saveCorrected(int place, const std::optional<basset::When> &when, const std::optional<std::string> &text,
+                              const QString &dateError, const QString &timeError, const QString &valueError);
+    // Adds something new to the project, with its first entry.
+    bool start(basset::DataSet set, const basset::Record &record, const QString &text);
     enum class Put { Next, Instead, AddUp };
     bool put(const QString &key, const basset::Record &record, Put how);
 
@@ -173,6 +193,7 @@ private:
     QString m_error;
     std::optional<Saved> m_saved;
     std::optional<std::pair<QString, basset::Record>> m_conflict;
+    QVariantMap m_spanErrors;
     QString m_newNameError;
     QString m_newValueError;
     QString m_listed; // the key of a data set

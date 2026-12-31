@@ -7,6 +7,7 @@
 #include "convert.h"
 #include "layertext.h"
 #include "series.h"
+#include "spans.h"
 #include "yesno.h"
 #include "yesnotext.h"
 
@@ -93,7 +94,9 @@ void fillFrom(ChartLayer &layer, const DataSet &set, const Reading &reading, Day
         return;
     }
     DailyValues all;
-    if (reading.kind == Kind::Category) {
+    if (holdsSpans(set)) {
+        all = spanDays(set.records, from, to);
+    } else if (reading.kind == Kind::Category) {
         layer.form = ChartLayer::Form::Words;
         std::vector<std::string> words;
         all = dailyWords(set.records, words);
