@@ -19,6 +19,7 @@ add_library(basset_engine STATIC
     daylight.cpp daylight.h
     importer.cpp importer.h
     json.cpp json.h
+    library.cpp library.h
     link.cpp link.h
     project.cpp project.h
     series.cpp series.h

@@ -98,6 +98,7 @@ std::string Project::write() const
     json.set("format", FileFormat);
     json.set("id", id);
     json.set("name", name);
+    json.set("description", description);
     json.set("main", mainSet);
     json.set("created", created);
     json.set("dataSets", std::move(sets));
@@ -131,6 +132,7 @@ std::optional<Project> Project::read(std::string_view text)
             return std::nullopt;
         project.dataSets.push_back(std::move(*set));
     }
+    project.description = (*json)["description"].toText();
     const Json &city = (*json)["city"];
     if (city.type() == Json::Object)
         project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()}};

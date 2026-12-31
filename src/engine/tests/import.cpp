@@ -5,6 +5,7 @@
 #include "check.h"
 #include "importer.h"
 #include "json.h"
+#include "library.h"
 #include "text.h"
 
 #include <chrono>
@@ -296,6 +297,54 @@ static void samples()
     SAME(problems[0].title, "Line 14 has no date");
 }
 
+static void library()
+{
+    Library library;
+    library.folders = {{"a", "Health", "", true}, {"b", "Sleep", "a", false}, {"c", "Naps", "b", true}};
+    library.projects = {{"p", {"b", "2026-01-02T03:04:05Z", true}}, {"q", {"c", "", false}}};
+    library.sort = "name";
+
+    auto again = Library::read(library.write());
+    CHECK(again);
+    SAME(again->folders.size(), 3u);
+    SAME(again->find("b")->name, "Sleep");
+    SAME(again->find("b")->parent, "a");
+    CHECK(!again->find("b")->open);
+    SAME(again->projects["p"].folder, "b");
+    SAME(again->projects["p"].opened, "2026-01-02T03:04:05Z");
+    CHECK(again->projects["p"].favorite);
+    CHECK(!again->projects["q"].favorite);
+    SAME(again->sort, "name");
+
+    CHECK(again->isWithin("c", "a"));
+    CHECK(again->isWithin("a", "a"));
+    CHECK(!again->isWithin("a", "c"));
+    CHECK(!again->isWithin("", "a"));
+
+    // What was in a deleted folder moves up one level.
+    again->removeFolder("b");
+    SAME(again->folders.size(), 2u);
+    SAME(again->find("c")->parent, "a");
+    SAME(again->projects["p"].folder, "a");
+    SAME(again->projects["q"].folder, "c");
+    again->removeFolder("a");
+    SAME(again->projects["p"].folder, "");
+
+    // Nothing gets lost when the file is wrong: circles and missing folders.
+    library.folders = {{"a", "A", "b", true}, {"b", "B", "a", true}, {"c", "C", "gone", true}, {"d", "D", "d", true}};
+    library.projects = {{"p", {"gone", "", false}}};
+    again = Library::read(library.write());
+    CHECK(again);
+    int atTop = 0;
+    for (const Folder &folder : again->folders)
+        atTop += folder.parent.empty();
+    SAME(atTop, 3); // one of the circle, and the last two
+    SAME(again->projects["p"].folder, "");
+
+    CHECK(!Library::read("{\"format\": 2}"));
+    CHECK(!Library::read("{\"format\": 1"));
+}
+
 static void largeFile()
 {
     std::string bytes = "Date,Mood,Value\n";
@@ -324,6 +373,7 @@ int main()
     combining();
     json();
     projects();
+    library();
     badFiles();
     badRows();
     samples();

@@ -1,0 +1,110 @@
+{
+ "format": 1,
+ "sort": "opened",
+ "folders": [
+  {
+   "id": "health",
+   "name": "Health",
+   "in": "",
+   "open": true
+  },
+  {
+   "id": "sleep",
+   "name": "Sleep",
+   "in": "health",
+   "open": true
+  },
+  {
+   "id": "home",
+   "name": "House",
+   "in": "",
+   "open": true
+  },
+  {
+   "id": "money",
+   "name": "Money",
+   "in": "",
+   "open": true
+  },
+  {
+   "id": "old",
+   "name": "Older years",
+   "in": "money",
+   "open": true
+  }
+ ],
+ "projects": [
+  {
+   "id": "made-up-001",
+   "in": "health",
+   "opened": "2026-12-29T12:00:00Z",
+   "favorite": true
+  },
+  {
+   "id": "made-up-002",
+   "in": "health",
+   "opened": "2026-10-02T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-003",
+   "in": "sleep",
+   "opened": "2026-12-20T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-004",
+   "in": "sleep",
+   "opened": "2025-09-01T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-005",
+   "in": "home",
+   "opened": "2026-12-28T12:00:00Z",
+   "favorite": true
+  },
+  {
+   "id": "made-up-006",
+   "in": "home",
+   "opened": "2026-09-14T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-007",
+   "in": "money",
+   "opened": "2026-11-30T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-008",
+   "in": "money",
+   "opened": "2026-12-15T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-009",
+   "in": "old",
+   "opened": "2024-12-31T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-010",
+   "in": "old",
+   "opened": "2025-12-31T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-011",
+   "in": "",
+   "opened": "2026-12-30T12:00:00Z",
+   "favorite": false
+  },
+  {
+   "id": "made-up-012",
+   "in": "",
+   "opened": "",
+   "favorite": false
+  }
+ ]
+}
