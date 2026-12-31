@@ -21,6 +21,7 @@ qt_add_qml_module(bassethound
         qml/ImportPage.qml
         qml/Page.qml
         qml/LayerDialog.qml
+        qml/PreviewColumn.qml
         qml/ProblemDialog.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml

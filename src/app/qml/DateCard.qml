@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import QtQuick
+import QtQuick.Controls.Basic
 import BassetHound
 
 // Where the dates come from. Every record needs one, so this comes first and
@@ -50,25 +51,48 @@ Card {
 
     Words {
         visible: card.asksColumn
-        text: qsTr("This file has %1 columns with dates. Which one says when each record happened?")
+        text: qsTr("%1 columns in this file hold dates. Which one says when each record happened?")
             .arg(App.dateColumns.length)
         font.weight: Font.DemiBold
     }
-    Flow {
+    Words {
+        visible: card.asksColumn
+        quiet: true
+        font.pixelSize: 14
+        text: qsTr("These are the first rows of the file. Choose a column by its name.")
+    }
+    // The first rows, with the date columns in front. A wide file scrolls sideways.
+    Flickable {
         visible: card.asksColumn
         width: parent.width
-        spacing: 10
-        Repeater {
-            model: App.dateColumns
-            PushButton {
-                required property int index
-                required property var modelData
-                width: Math.min(implicitWidth, parent.width)
-                text: modelData.name
-                hint: modelData.example
-                fill: Theme.back
-                chosen: App.dateColumn === index
-                onClicked: App.dateColumn = index
+        height: table.height + 10
+        contentWidth: table.width
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        Row {
+            id: table
+            spacing: 8
+            // Counts, not lists, so that a choice doesn't rebuild the table and
+            // lose its place.
+            Repeater {
+                model: card.asksColumn ? App.dateColumns.length : 0
+                PreviewColumn {
+                    required property int index
+                    shown: App.dateColumns[index] ?? nothing
+                    canChoose: true
+                    chosen: App.dateColumn === index
+                    onClicked: App.dateColumn = index
+                }
+            }
+            Repeater {
+                model: card.asksColumn ? App.otherColumns.length : 0
+                PreviewColumn {
+                    required property int index
+                    shown: App.otherColumns[index] ?? nothing
+                }
             }
         }
     }

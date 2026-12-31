@@ -288,6 +288,13 @@ private slots:
         QCOMPARE(app.dateColumns().size(), 2);
         QCOMPARE(app.dateColumn(), -1);
         QCOMPARE(app.dateText(), QString());
+        // Each is shown by name with its first rows, next to the rest of those rows.
+        const QVariantMap fixed = app.dateColumns()[1].toMap();
+        QCOMPARE(fixed[QStringLiteral("name")].toString(), QStringLiteral("Fixed"));
+        QCOMPARE(fixed[QStringLiteral("values")].toStringList(), QStringList({QStringLiteral("2026-02-01"), QString()}));
+        QCOMPARE(fixed[QStringLiteral("blank")].toInt(), 1);
+        QCOMPARE(app.otherColumns().size(), 1);
+        QCOMPARE(app.otherColumns()[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("Cost"));
         QCOMPARE(app.columns()->rowCount(), 1); // neither date column is data yet
         QVERIFY(!app.finishTidy());
         QVERIFY(!app.tidyError().isEmpty());

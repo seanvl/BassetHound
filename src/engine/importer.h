@@ -39,6 +39,8 @@ public:
 
     const std::vector<std::string> &columnNames() const { return m_names; }
     std::size_t rowCount() const { return m_table.rows.size(); }
+    // One value as it was written.
+    std::string_view cell(std::size_t row, std::size_t column) const { return m_table.rows[row].cell(column); }
 
     // The columns that could say when each record happened, in the file's order.
     const std::vector<std::size_t> &dateColumns() const { return m_dateColumns; }

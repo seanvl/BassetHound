@@ -603,22 +603,39 @@ QString AppModel::tidyText() const
         .arg(QLocale().toString(qulonglong(m_draft->rowCount())), m_fileName);
 }
 
+QVariantMap AppModel::preview(size_t column) const
+{
+    constexpr size_t MostRows = 4;
+    QStringList values;
+    for (size_t row = 0; row < std::min(MostRows, m_draft->rowCount()); ++row)
+        values.append(toQt(shortened(simplified(m_draft->cell(row, column)), 40)));
+    return {{QStringLiteral("name"), toQt(m_draft->columnNames()[column])},
+            {QStringLiteral("values"), values},
+            {QStringLiteral("blank"), int(m_draft->rowCount()) - m_draft->facts[column].filled}};
+}
+
 QVariantList AppModel::dateColumns() const
 {
     QVariantList choices;
-    if (!m_draft)
-        return choices;
-    for (const size_t column : m_draft->dateColumns()) {
-        const ColumnFacts &facts = m_draft->facts[column];
-        const size_t blank = m_draft->rowCount() - size_t(facts.filled);
-        const QString example = facts.samples.empty() ? QString() : toQt(shortened(simplified(facts.samples[0]), 30));
-        choices.append(QVariantMap{
-            {QStringLiteral("name"), toQt(m_draft->columnNames()[column])},
-            {QStringLiteral("example"),
-             blank ? tr("%1, blank in %2").arg(example, QLocale().toString(qulonglong(blank)))
-                   : tr("Such as %1").arg(example)}});
+    if (m_draft) {
+        for (const size_t column : m_draft->dateColumns())
+            choices.append(preview(column));
     }
     return choices;
+}
+
+QVariantList AppModel::otherColumns() const
+{
+    constexpr int MostShown = 8; // enough to recognize the rows by
+    QVariantList others;
+    if (!m_draft)
+        return others;
+    const auto &dates = m_draft->dateColumns();
+    for (size_t i = 0; i < m_draft->columnNames().size() && others.size() < MostShown; ++i) {
+        if (std::find(dates.begin(), dates.end(), i) == dates.end())
+            others.append(preview(i));
+    }
+    return others;
 }
 
 int AppModel::dateColumn() const
