@@ -1,0 +1,381 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "check.h"
+#include "store.h"
+
+#include <sqlite3.h>
+
+#include <algorithm>
+#include <chrono>
+#include <csignal>
+#include <fstream>
+#include <iterator>
+#include <thread>
+
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+using namespace basset;
+namespace fs = std::filesystem;
+
+static fs::path folder;
+
+static std::unique_ptr<Store> opened(const fs::path &file)
+{
+    Store::Problem problem;
+    auto store = Store::open(file, problem);
+    CHECK(problem == Store::Problem::None);
+    CHECK(store);
+    if (!store)
+        std::exit(report());
+    return store;
+}
+
+static Store::Problem problemOf(const fs::path &file)
+{
+    Store::Problem problem;
+    CHECK(!Store::open(file, problem));
+    return problem;
+}
+
+static std::string bytesOf(const fs::path &file)
+{
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+static void sql(const fs::path &file, const char *text)
+{
+    sqlite3 *db = nullptr;
+    sqlite3_open(file.c_str(), &db);
+    SAME(sqlite3_exec(db, text, nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(db);
+}
+
+static StoredRecord record(int day, const std::string &value)
+{
+    StoredRecord record;
+    record.when = {Day(day), 8 * 3600 * 1000};
+    record.value = value;
+    return record;
+}
+
+static std::vector<StoredRecord> many(int count, const std::string &value)
+{
+    std::vector<StoredRecord> records;
+    for (int i = 0; i < count; ++i)
+        records.push_back(record(20000 + i, value));
+    return records;
+}
+
+static void keepsEverything()
+{
+    const fs::path file = folder / "all.db";
+    {
+        auto store = opened(file);
+        Json facts = Json::object();
+        facts.set("unit", "hours");
+        CHECK(store->save(StoredData{"sleep", "Sleep", "Made-up watch", {}, facts}));
+        const auto import = store->addImport("Made-up watch", "2026-12-31T08:00:00Z");
+        CHECK(import > 0);
+        StoredRecord span{0, {Day(20001), 1000}, When{Day(20002), 5}, -330, "a \"quoted\"\nnöte", "open", "ID-1", import, 7, {}};
+        span.more = Json::object();
+        span.more.set("later", 1.5);
+        CHECK(store->add("sleep", {span, StoredRecord{0, {Day(20000)}, {}, {}, "7,5", {}, {}, 0, {}, Json::object()}}));
+        CHECK(!store->add("sleep", {span})); // the source's ID is there already
+        CHECK(!store->add("nothing", {record(1, "x")})); // no such data
+    }
+    const auto store = opened(file);
+    const auto all = store->records("sleep");
+    CHECK(all && all->size() == 2);
+    SAME(all->at(0).value, "7,5");
+    CHECK(all->at(0).when.isWholeDay() && !all->at(0).until && !all->at(0).zone && !all->at(0).row);
+    const StoredRecord &span = all->at(1);
+    CHECK(span.when == (When{Day(20001), 1000}) && span.until == (When{Day(20002), 5}));
+    SAME(span.zone.value_or(0), -330);
+    SAME(span.value, "a \"quoted\"\nnöte");
+    SAME(span.status, "open");
+    SAME(span.sourceId, "ID-1");
+    SAME(span.row.value_or(0), 7);
+    SAME(span.more["later"].toNumber(), 1.5);
+    SAME(store->allData()->at(0).facts["unit"].toText(), "hours");
+}
+
+static void projectsShareData()
+{
+    auto store = opened(folder / "share.db");
+    for (const char *id : {"mood", "steps", "defects"})
+        CHECK(store->save(StoredData{id, id, {}, {}, Json::object()}));
+    CHECK(store->save(StoredProject{"a", "First", Json::object()}));
+    CHECK(store->save(StoredProject{"b", "Second", Json::object()}));
+    Json daily = Json::object();
+    daily.set("combine", "average");
+    CHECK(store->setUses("a", {{"steps"}, {"mood", daily}}));
+    CHECK(store->setUses("b", {{"mood"}}));
+
+    // The same records, with settings of their own.
+    CHECK(store->add("mood", {record(20000, "Pleasant")}));
+    SAME(store->uses("a")->at(1).settings["combine"].toText(), "average");
+    CHECK(store->uses("b")->at(0).settings["combine"].type() == Json::Null);
+    SAME(store->usedBy("mood")->size(), 2u);
+
+    // Taking it out of one project changes nothing else.
+    CHECK(store->setUses("a", {{"steps"}}));
+    SAME(store->uses("b")->size(), 1u);
+    SAME(store->records("mood")->size(), 1u);
+
+    // Only in one project.
+    CHECK(!store->save(StoredData{"mood", "mood", {}, "a", Json::object()})); // b uses it
+    CHECK(store->save(StoredData{"defects", "defects", {}, "a", Json::object()}));
+    SAME(store->dataFor("a")->size(), 3u);
+    SAME(store->dataFor("b")->size(), 2u);
+    CHECK(!store->setUses("b", {{"steps"}, {"defects"}}));
+    SAME(store->uses("b")->at(0).data, "mood"); // nothing of the failed change was made
+    CHECK(store->setUses("a", {{"defects"}}));
+
+    // Deleting a project keeps its data, and the project can come back as it was.
+    CHECK(store->removeProject("a"));
+    SAME(store->projects()->size(), 1u);
+    SAME(store->allData()->size(), 3u);
+    SAME(store->dataFor("b")->size(), 2u); // and still doesn't show it to others
+    CHECK(store->restoreProject("a"));
+    SAME(store->uses("a")->at(0).data, "defects");
+    CHECK(store->eraseProject("a"));
+    SAME(store->allData()->size(), 3u);
+    CHECK(!store->eraseProject("a"));
+}
+
+static void correctionsKeepWhatWasThere()
+{
+    auto store = opened(folder / "earlier.db");
+    CHECK(store->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
+    CHECK(store->add("mood", {record(20000, "Neutral")}));
+    StoredRecord changed = store->records("mood")->at(0);
+    changed.value = "Pleasant";
+    CHECK(store->correct(changed));
+    SAME(store->records("mood")->at(0).value, "Pleasant");
+    CHECK(store->remove(changed.id));
+    CHECK(store->records("mood")->empty());
+    const auto earlier = *store->earlier("mood");
+    SAME(earlier.size(), 2u);
+    CHECK(!earlier[0].deleted && earlier[1].deleted);
+    CHECK(store->restore(earlier[1].id));
+    SAME(store->records("mood")->at(0).value, "Pleasant");
+    CHECK(store->restore(earlier[0].id));
+    SAME(store->records("mood")->at(0).value, "Neutral");
+    SAME(store->records("mood")->at(0).id, changed.id);
+    SAME(store->earlier("mood")->size(), 3u); // Pleasant is kept too
+    CHECK(!store->remove(999));
+    CHECK(!store->restore(999));
+}
+
+static void erasingIsForGood()
+{
+    const fs::path file = folder / "erase.db";
+    const fs::path copy = folder / "erase-copy.db";
+    const fs::path older = folder / "erase-older.db";
+    auto store = opened(file);
+    CHECK(store->copyTo(older)); // from before the data was there
+    CHECK(store->save(StoredData{"secret", "SECRET-NAME", "SECRET-SOURCE", {}, Json::object()}));
+    CHECK(store->save(StoredData{"other", "Other", {}, {}, Json::object()}));
+    CHECK(store->save(StoredProject{"a", "First", Json::object()}));
+    CHECK(store->setUses("a", {{"secret"}, {"other"}}));
+    auto records = many(500, "SECRET-VALUE");
+    const auto import = store->addImport("SECRET-FILE", "now");
+    for (auto &one : records)
+        one.import = import;
+    CHECK(store->add("secret", records));
+    CHECK(store->add("other", many(5, "KEPT")));
+    CHECK(store->remove(store->records("secret")->at(0).id));
+    CHECK(store->copyTo(copy));
+    CHECK(bytesOf(copy).find("SECRET") != std::string::npos);
+
+    const fs::path broken = folder / "erase-broken.db";
+    std::ofstream(broken) << std::string(5000, 'x');
+    const auto failed = store->eraseEverywhere("secret", {copy, older, broken, folder / "not-there.db"});
+    CHECK(failed && failed->size() == 1 && failed->front() == broken);
+    CHECK(!fs::exists(folder / "not-there.db"));
+    for (const fs::path &one : {file, copy, older})
+        CHECK(bytesOf(one).find("SECRET") == std::string::npos);
+    SAME(store->records("other")->size(), 5u);
+    SAME(store->uses("a")->size(), 1u);
+    CHECK(!store->erase("secret"));
+}
+
+static void leavesFilesWithProblemsAlone()
+{
+    const fs::path good = folder / "good.db";
+    {
+        auto store = opened(good);
+        CHECK(store->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
+        CHECK(store->add("mood", many(3000, "Neutral")));
+    }
+    const auto unchanged = [](const fs::path &file, Store::Problem expected) {
+        const std::string before = bytesOf(file);
+        CHECK(problemOf(file) == expected);
+        CHECK(bytesOf(file) == before);
+    };
+    const fs::path newer = folder / "newer.db";
+    fs::copy_file(good, newer);
+    sql(newer, "PRAGMA user_version=2");
+    unchanged(newer, Store::Problem::Newer);
+
+    const fs::path another = folder / "another.db";
+    sql(another, "CREATE TABLE something(x)");
+    unchanged(another, Store::Problem::NotOurs);
+
+    const fs::path text = folder / "text.db";
+    std::ofstream(text) << std::string(5000, 'x');
+    unchanged(text, Store::Problem::Damaged);
+
+    const fs::path cut = folder / "cut.db";
+    fs::copy_file(good, cut);
+    fs::resize_file(cut, fs::file_size(cut) / 2);
+    unchanged(cut, Store::Problem::Damaged);
+
+    const fs::path scratched = folder / "scratched.db";
+    fs::copy_file(good, scratched);
+    {
+        std::fstream file(scratched, std::ios::in | std::ios::out | std::ios::binary);
+        file.seekp(std::streamoff(fs::file_size(good) / 2 / 4096 * 4096));
+        file << std::string(4096, '\x7f');
+    }
+    unchanged(scratched, Store::Problem::Damaged);
+
+    CHECK(problemOf(folder / "no-such-folder" / "x.db") == Store::Problem::CantOpen);
+    // A copy that can't be made leaves the good one.
+    CHECK(!opened(good)->copyTo(folder / "no-such-folder" / "x.db"));
+}
+
+// A newer app may add a column without raising the format.
+static void keepsWhatANewerAppAdded()
+{
+    const fs::path file = folder / "added.db";
+    {
+        auto store = opened(file);
+        CHECK(store->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
+        CHECK(store->add("mood", {record(20000, "Neutral")}));
+    }
+    sql(file, "ALTER TABLE records ADD COLUMN place TEXT; UPDATE records SET place='made-up town';"
+              "ALTER TABLE data ADD COLUMN color TEXT; UPDATE data SET color='green'");
+    {
+        auto store = opened(file);
+        StoredRecord changed = store->records("mood")->at(0);
+        changed.value = "Pleasant";
+        CHECK(store->correct(changed));
+        CHECK(store->save(StoredData{"mood", "My mood", {}, {}, Json::object()}));
+    }
+    sqlite3 *db = nullptr;
+    sqlite3_open(file.c_str(), &db);
+    int rows = 0;
+    sqlite3_exec(db, "SELECT 1 FROM records, data WHERE place='made-up town' AND color='green' AND value='Pleasant'",
+                 [](void *count, int, char **, char **) { return ++*static_cast<int *>(count), 0; }, &rows, nullptr);
+    sqlite3_close(db);
+    SAME(rows, 1);
+}
+
+// The app is killed while it saves, again and again, at another moment each time.
+static void survivesBeingStopped()
+{
+    const fs::path file = folder / "stopped.db";
+    CHECK(opened(file)->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
+    constexpr int Batch = 200;
+    std::size_t before = 0;
+    int stoppedHalfway = 0;
+    for (int round = 0; round < 40; ++round) {
+        int saved[2];
+        if (pipe(saved) != 0)
+            std::exit(1);
+        const pid_t child = fork();
+        if (child == 0) {
+            Store::Problem problem;
+            const auto store = Store::open(file, problem);
+            while (store && store->add("mood", many(Batch, "Neutral"))) {
+                if (write(saved[1], "x", 1) != 1) // the app says "saved"
+                    break;
+            }
+            _exit(1);
+        }
+        close(saved[1]);
+        std::this_thread::sleep_for(std::chrono::microseconds(3000 + round * 700));
+        kill(child, SIGKILL);
+        waitpid(child, nullptr, 0);
+        std::size_t said = 0;
+        for (char one; read(saved[0], &one, 1) == 1;)
+            ++said;
+        close(saved[0]);
+        stoppedHalfway += fs::exists(file.string() + "-journal");
+        const auto records = opened(file)->records("mood");
+        CHECK(records);
+        const std::size_t now = records->size() / Batch;
+        SAME(records->size() % Batch, 0u); // never a part of a change
+        CHECK(now >= before + said); // everything it said was saved is there
+        CHECK(now <= before + said + 1);
+        before = now;
+    }
+    CHECK(before > 0);
+    std::cout << "stopped in the middle of a save " << stoppedHalfway << " times of 40\n";
+    CHECK(stoppedHalfway > 0);
+}
+
+// No more than this can be written, as on a full disk.
+static void survivesAFullDisk()
+{
+    const fs::path file = folder / "full.db";
+    {
+        auto store = opened(file);
+        CHECK(store->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
+        CHECK(store->add("mood", many(100, "Neutral")));
+    }
+    const pid_t child = fork();
+    if (child == 0) {
+        auto store = opened(file);
+        std::signal(SIGXFSZ, SIG_IGN);
+        const rlim_t limit = rlim_t(fs::file_size(file) + 8192);
+        const rlimit full{limit, limit};
+        setrlimit(RLIMIT_FSIZE, &full);
+        CHECK(!store->add("mood", many(20000, "Neutral")));
+        CHECK(!store->lastError().empty());
+        SAME(store->records("mood")->size(), 100u);
+        CHECK(!store->copyTo(folder / "full-copy.db") || opened(folder / "full-copy.db"));
+        CHECK(store->remove(store->records("mood")->at(0).id)); // it still works
+        _exit(failures ? 1 : 0);
+    }
+    int status = 1;
+    waitpid(child, &status, 0);
+    SAME(status, 0);
+    SAME(opened(file)->records("mood")->size(), 99u);
+}
+
+static void changesAllOrNothing()
+{
+    auto store = opened(folder / "one.db");
+    CHECK(store->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
+    CHECK(!store->change([&] {
+        CHECK(store->add("mood", many(10, "Neutral")));
+        store->add("nothing", many(1, "Neutral")); // fails, and nobody looks at the answer
+        return true;
+    }));
+    CHECK(store->records("mood")->empty());
+    CHECK(store->add("mood", many(1, "Neutral")));
+}
+
+int main()
+{
+    folder = fs::temp_directory_path() / ("basset-store-" + std::to_string(getpid()));
+    fs::create_directories(folder);
+    keepsEverything();
+    projectsShareData();
+    correctionsKeepWhatWasThere();
+    erasingIsForGood();
+    leavesFilesWithProblemsAlone();
+    keepsWhatANewerAppAdded();
+    changesAllOrNothing();
+    survivesBeingStopped();
+    survivesAFullDisk();
+    fs::remove_all(folder);
+    return report();
+}

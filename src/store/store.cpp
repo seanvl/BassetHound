@@ -1,0 +1,566 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "store.h"
+
+#include <sqlite3.h>
+
+#include <set>
+#include <system_error>
+
+namespace basset {
+namespace {
+// Says that the file is one of ours: "Bass" in ASCII.
+constexpr int ApplicationId = 0x42617373;
+// Raise it when an older app could misread the database. An added column or table is no
+// reason, because an older app leaves those alone.
+constexpr int Format = 1;
+
+constexpr const char *Tables = R"(
+CREATE TABLE data(
+    id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
+    only_in TEXT NOT NULL, facts TEXT NOT NULL);
+CREATE TABLE imports(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, time TEXT NOT NULL, more TEXT NOT NULL);
+CREATE TABLE records(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL REFERENCES data(id),
+    day INTEGER NOT NULL, time INTEGER NOT NULL, end_day INTEGER, end_time INTEGER, zone INTEGER,
+    value TEXT NOT NULL, status TEXT NOT NULL, source_id TEXT, import INTEGER REFERENCES imports(id),
+    row INTEGER, more TEXT NOT NULL);
+CREATE INDEX records_by_time ON records(data, day, time, id);
+CREATE UNIQUE INDEX records_by_source ON records(data, source_id) WHERE source_id IS NOT NULL;
+CREATE INDEX records_by_import ON records(import);
+CREATE TABLE earlier(
+    change INTEGER PRIMARY KEY AUTOINCREMENT, deleted INTEGER NOT NULL, id INTEGER NOT NULL,
+    data TEXT NOT NULL REFERENCES data(id),
+    day INTEGER NOT NULL, time INTEGER NOT NULL, end_day INTEGER, end_time INTEGER, zone INTEGER,
+    value TEXT NOT NULL, status TEXT NOT NULL, source_id TEXT, import INTEGER REFERENCES imports(id),
+    row INTEGER, more TEXT NOT NULL);
+CREATE INDEX earlier_by_data ON earlier(data, change);
+CREATE INDEX earlier_by_import ON earlier(import);
+CREATE TABLE projects(
+    id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+    settings TEXT NOT NULL);
+CREATE TABLE uses(
+    project TEXT NOT NULL REFERENCES projects(id), data TEXT NOT NULL REFERENCES data(id),
+    place INTEGER NOT NULL, settings TEXT NOT NULL, PRIMARY KEY(project, data));
+CREATE INDEX uses_by_data ON uses(data);
+)";
+
+#define RECORD_COLUMNS "id, day, time, end_day, end_time, zone, value, status, source_id, import, row, more"
+}
+
+// One SQL command. Values are always bound, never written into its text.
+class Store::Statement
+{
+public:
+    Statement(const Store &store, const char *sql)
+        : m_store(store)
+    {
+        m_good = sqlite3_prepare_v2(store.m_db, sql, -1, &m_statement, nullptr) == SQLITE_OK;
+        if (!m_good)
+            store.fail(sqlite3_errmsg(store.m_db));
+    }
+    ~Statement() { sqlite3_finalize(m_statement); }
+    Statement(const Statement &) = delete;
+    Statement &operator=(const Statement &) = delete;
+
+    Statement &with(const std::string &text)
+    {
+        return checked(sqlite3_bind_text64(m_statement, ++m_bound, text.data(), text.size(),
+                                           SQLITE_TRANSIENT, SQLITE_UTF8));
+    }
+    Statement &with(std::int64_t number) { return checked(sqlite3_bind_int64(m_statement, ++m_bound, number)); }
+    Statement &with(const std::optional<int> &number)
+    {
+        return number ? with(std::int64_t(*number)) : checked(sqlite3_bind_null(m_statement, ++m_bound));
+    }
+    // An empty text or a 0 becomes "nothing".
+    Statement &withOptional(const std::string &text)
+    {
+        return text.empty() ? checked(sqlite3_bind_null(m_statement, ++m_bound)) : with(text);
+    }
+    Statement &withOptional(std::int64_t number)
+    {
+        return number ? with(number) : checked(sqlite3_bind_null(m_statement, ++m_bound));
+    }
+
+    // Goes to the next row. False at the end, and also when something is wrong.
+    bool next()
+    {
+        if (!m_good)
+            return false;
+        const int result = sqlite3_step(m_statement);
+        if (result != SQLITE_ROW && result != SQLITE_DONE)
+            checked(result);
+        return result == SQLITE_ROW;
+    }
+    // Whether everything went well so far.
+    bool good() const { return m_good; }
+    bool run()
+    {
+        next();
+        return m_good;
+    }
+
+    std::string text(int column) const
+    {
+        const auto *bytes = reinterpret_cast<const char *>(sqlite3_column_text(m_statement, column));
+        return bytes ? std::string(bytes, std::size_t(sqlite3_column_bytes(m_statement, column))) : std::string();
+    }
+    std::int64_t number(int column) const { return sqlite3_column_int64(m_statement, column); }
+    std::optional<int> optional(int column) const
+    {
+        if (sqlite3_column_type(m_statement, column) == SQLITE_NULL)
+            return std::nullopt;
+        return sqlite3_column_int(m_statement, column);
+    }
+    Json json(int column)
+    {
+        auto json = Json::read(text(column));
+        if (!json)
+            m_good = m_store.fail("damaged settings");
+        return json ? std::move(*json) : Json::object();
+    }
+    // The columns of RECORD_COLUMNS, from this one on.
+    StoredRecord record(int from)
+    {
+        StoredRecord record;
+        record.id = number(from);
+        record.when = {Day(int(number(from + 1))), int(number(from + 2))};
+        if (const auto day = optional(from + 3))
+            record.until = When{Day(*day), optional(from + 4).value_or(When::WholeDay)};
+        record.zone = optional(from + 5);
+        record.value = text(from + 6);
+        record.status = text(from + 7);
+        record.sourceId = text(from + 8);
+        record.import = number(from + 9);
+        record.row = optional(from + 10);
+        record.more = json(from + 11);
+        return record;
+    }
+    Statement &with(const StoredRecord &record)
+    {
+        withOptional(record.id).with(std::int64_t(record.when.day.number())).with(std::int64_t(record.when.milliseconds));
+        with(record.until ? std::optional<int>(record.until->day.number()) : std::nullopt);
+        with(record.until ? std::optional<int>(record.until->milliseconds) : std::nullopt);
+        return with(record.zone).with(record.value).with(record.status).withOptional(record.sourceId)
+            .withOptional(record.import).with(record.row).with(record.more.write());
+    }
+
+private:
+    Statement &checked(int result)
+    {
+        if (m_good && result != SQLITE_OK)
+            m_good = m_store.fail(sqlite3_errmsg(m_store.m_db));
+        return *this;
+    }
+
+    const Store &m_store;
+    sqlite3_stmt *m_statement = nullptr;
+    int m_bound = 0;
+    bool m_good = false;
+};
+
+std::unique_ptr<Store> Store::open(const std::filesystem::path &file, Problem &problem)
+{
+    problem = Problem::CantOpen;
+    sqlite3 *db = nullptr;
+    const int opened = sqlite3_open_v2(file.u8string().c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+    std::unique_ptr<Store> store(new Store(db));
+    if (opened != SQLITE_OK)
+        return nullptr;
+    sqlite3_extended_result_codes(db, 1);
+    sqlite3_busy_timeout(db, 2000);
+
+    // Nothing below writes before the file is known to be ours and whole. If the app was
+    // stopped halfway through a change, the first look undoes that change.
+    const auto number = [&](const char *sql) -> std::optional<std::int64_t> {
+        Statement statement(*store, sql);
+        return statement.next() ? std::optional(statement.number(0)) : std::nullopt;
+    };
+    const auto isDamage = [&] {
+        const int code = sqlite3_errcode(db) & 0xff;
+        return code == SQLITE_NOTADB || code == SQLITE_CORRUPT;
+    };
+    const auto tables = number("SELECT count(*) FROM sqlite_master");
+    if (!tables) {
+        if (isDamage())
+            problem = Problem::Damaged;
+        return nullptr;
+    }
+    const auto id = number("PRAGMA application_id");
+    const auto format = number("PRAGMA user_version");
+    if (!id || !format)
+        return nullptr;
+    const bool isNew = *tables == 0 && *id == 0 && *format == 0;
+    if (!isNew) {
+        if (*id != ApplicationId) {
+            problem = Problem::NotOurs;
+            return nullptr;
+        }
+        if (*format > Format) {
+            problem = Problem::Newer;
+            return nullptr;
+        }
+        Statement check(*store, "PRAGMA quick_check(1)");
+        if (!check.next() || check.text(0) != "ok") {
+            problem = Problem::Damaged;
+            return nullptr;
+        }
+    }
+
+    // Wait until each change is really on the disk, and write over what is deleted.
+    if (!store->run("PRAGMA synchronous=FULL; PRAGMA fullfsync=ON; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON"))
+        return nullptr;
+    if (isNew && !store->change([&] {
+            const std::string marks = "PRAGMA application_id=" + std::to_string(ApplicationId)
+                + "; PRAGMA user_version=" + std::to_string(Format);
+            return store->run(Tables) && store->run(marks.c_str());
+        }))
+        return nullptr;
+    problem = Problem::None;
+    return store;
+}
+
+Store::~Store()
+{
+    sqlite3_close(m_db);
+}
+
+bool Store::fail(const std::string &what) const
+{
+    m_error = what;
+    return false;
+}
+
+bool Store::run(const char *sql) const
+{
+    return sqlite3_exec(m_db, sql, nullptr, nullptr, nullptr) == SQLITE_OK || fail(sqlite3_errmsg(m_db));
+}
+
+bool Store::change(const std::function<bool()> &steps)
+{
+    if (m_depth == 0) {
+        m_failed = false;
+        if (!run("BEGIN IMMEDIATE"))
+            return false;
+    }
+    ++m_depth;
+    if (!steps())
+        m_failed = true;
+    if (--m_depth > 0)
+        return !m_failed;
+    if (!m_failed && run("COMMIT"))
+        return true;
+    // A full disk can have undone it already.
+    if (!sqlite3_get_autocommit(m_db)) {
+        const std::string reason = m_error;
+        run("ROLLBACK");
+        m_error = reason;
+    }
+    return false;
+}
+
+bool Store::save(const StoredData &data)
+{
+    return change([&] {
+        if (data.id.empty())
+            return fail("data without an id");
+        if (!data.onlyIn.empty()) {
+            // It can't be kept in one project while another one uses it.
+            Statement others(*this, "SELECT 1 FROM uses WHERE data=? AND project<>?");
+            if (others.with(data.id).with(data.onlyIn).next())
+                return fail("another project uses this data");
+            if (!others.good())
+                return false;
+        }
+        return Statement(*this, "INSERT INTO data(id, name, source, only_in, facts) VALUES(?,?,?,?,?) "
+                                "ON CONFLICT(id) DO UPDATE SET name=excluded.name, source=excluded.source, "
+                                "only_in=excluded.only_in, facts=excluded.facts")
+            .with(data.id).with(data.name).with(data.source).with(data.onlyIn).with(data.facts.write()).run();
+    });
+}
+
+std::optional<std::vector<StoredData>> Store::dataWhere(const char *condition, const std::string &value) const
+{
+    Statement found(*this, (std::string("SELECT id, name, source, only_in, facts FROM data WHERE ") + condition
+                            + " ORDER BY name COLLATE NOCASE, id").c_str());
+    found.with(value);
+    std::vector<StoredData> all;
+    while (found.next())
+        all.push_back({found.text(0), found.text(1), found.text(2), found.text(3), found.json(4)});
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+std::optional<std::vector<StoredData>> Store::allData() const
+{
+    return dataWhere("?=''", {});
+}
+
+std::optional<std::vector<StoredData>> Store::dataFor(const std::string &project) const
+{
+    return dataWhere("only_in='' OR only_in=?", project);
+}
+
+std::optional<std::vector<StoredProject>> Store::usedBy(const std::string &data) const
+{
+    Statement found(*this, "SELECT p.id, p.name, p.settings FROM projects p JOIN uses u ON u.project=p.id "
+                           "WHERE u.data=? ORDER BY p.name COLLATE NOCASE, p.id");
+    found.with(data);
+    std::vector<StoredProject> all;
+    while (found.next())
+        all.push_back({found.text(0), found.text(1), found.json(2)});
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+bool Store::erase(const std::string &data)
+{
+    return change([&] {
+        for (const char *sql : {"DELETE FROM uses WHERE data=?", "DELETE FROM earlier WHERE data=?",
+                                "DELETE FROM records WHERE data=?", "DELETE FROM data WHERE id=?"}) {
+            if (!Statement(*this, sql).with(data).run())
+                return false;
+        }
+        if (sqlite3_changes(m_db) == 0)
+            return fail("no such data");
+        // The name of a file can say a lot too.
+        return run("DELETE FROM imports WHERE id NOT IN (SELECT import FROM records WHERE import IS NOT NULL) "
+                   "AND id NOT IN (SELECT import FROM earlier WHERE import IS NOT NULL)");
+    });
+}
+
+std::int64_t Store::addImport(const std::string &source, const std::string &time, const Json &more)
+{
+    std::int64_t id = 0;
+    const bool added = change([&] {
+        if (!Statement(*this, "INSERT INTO imports(source, time, more) VALUES(?,?,?)")
+                 .with(source).with(time).with(more.write()).run())
+            return false;
+        id = sqlite3_last_insert_rowid(m_db);
+        return true;
+    });
+    return added ? id : 0;
+}
+
+bool Store::put(const std::string &data, const StoredRecord &record)
+{
+    return Statement(*this, "INSERT INTO records(" RECORD_COLUMNS ", data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .with(record).with(data).run();
+}
+
+bool Store::add(const std::string &data, const std::vector<StoredRecord> &records)
+{
+    return change([&] {
+        for (StoredRecord record : records) {
+            record.id = 0; // the store gives it one
+            if (!put(data, record))
+                return false;
+        }
+        return true;
+    });
+}
+
+std::optional<std::vector<StoredRecord>> Store::records(const std::string &data) const
+{
+    Statement found(*this, "SELECT " RECORD_COLUMNS " FROM records WHERE data=? ORDER BY day, time, id");
+    found.with(data);
+    std::vector<StoredRecord> all;
+    while (found.next())
+        all.push_back(found.record(0));
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+bool Store::keepEarlier(std::int64_t record, bool deleted)
+{
+    if (!Statement(*this, "INSERT INTO earlier(deleted, data, " RECORD_COLUMNS ") "
+                          "SELECT ?, data, " RECORD_COLUMNS " FROM records WHERE id=?")
+             .with(std::int64_t(deleted)).with(record).run())
+        return false;
+    return sqlite3_changes(m_db) == 1 || fail("no such record");
+}
+
+bool Store::correct(const StoredRecord &record)
+{
+    return change([&] {
+        // An update leaves columns of a newer app alone.
+        return keepEarlier(record.id, false)
+            && Statement(*this, "UPDATE records SET (" RECORD_COLUMNS ")=(?,?,?,?,?,?,?,?,?,?,?,?) WHERE id=?")
+                   .with(record).with(record.id).run();
+    });
+}
+
+bool Store::remove(std::int64_t record)
+{
+    return change([&] {
+        return keepEarlier(record, true) && Statement(*this, "DELETE FROM records WHERE id=?").with(record).run();
+    });
+}
+
+std::optional<std::vector<EarlierRecord>> Store::earlier(const std::string &data) const
+{
+    Statement found(*this, "SELECT change, deleted, " RECORD_COLUMNS " FROM earlier WHERE data=? ORDER BY change");
+    found.with(data);
+    std::vector<EarlierRecord> all;
+    while (found.next())
+        all.push_back({found.number(0), found.record(2), found.number(1) != 0});
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+bool Store::restore(std::int64_t earlier)
+{
+    return change([&] {
+        StoredRecord record;
+        std::string data;
+        bool isThere = false;
+        {
+            Statement found(*this, "SELECT data, EXISTS(SELECT 1 FROM records r WHERE r.id=e.id), " RECORD_COLUMNS
+                                   " FROM earlier e WHERE change=?");
+            if (!found.with(earlier).next())
+                return found.good() ? fail("no such change") : false;
+            data = found.text(0);
+            isThere = found.number(1) != 0;
+            record = found.record(2);
+            if (!found.good())
+                return false;
+        }
+        return isThere ? correct(record) : put(data, record);
+    });
+}
+
+bool Store::save(const StoredProject &project)
+{
+    return change([&] {
+        if (project.id.empty())
+            return fail("a project without an id");
+        return Statement(*this, "INSERT INTO projects(id, name, settings) VALUES(?,?,?) "
+                                "ON CONFLICT(id) DO UPDATE SET name=excluded.name, settings=excluded.settings")
+            .with(project.id).with(project.name).with(project.settings.write()).run();
+    });
+}
+
+std::optional<std::vector<StoredProject>> Store::projects(bool deleted) const
+{
+    Statement found(*this, "SELECT id, name, settings FROM projects WHERE deleted=? ORDER BY name COLLATE NOCASE, id");
+    found.with(std::int64_t(deleted));
+    std::vector<StoredProject> all;
+    while (found.next())
+        all.push_back({found.text(0), found.text(1), found.json(2)});
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+bool Store::removeProject(const std::string &project)
+{
+    return change([&] {
+        return Statement(*this, "UPDATE projects SET deleted=1 WHERE id=?").with(project).run()
+            && (sqlite3_changes(m_db) == 1 || fail("no such project"));
+    });
+}
+
+bool Store::restoreProject(const std::string &project)
+{
+    return change([&] {
+        return Statement(*this, "UPDATE projects SET deleted=0 WHERE id=?").with(project).run()
+            && (sqlite3_changes(m_db) == 1 || fail("no such project"));
+    });
+}
+
+bool Store::eraseProject(const std::string &project)
+{
+    return change([&] {
+        return Statement(*this, "DELETE FROM uses WHERE project=?").with(project).run()
+            && Statement(*this, "DELETE FROM projects WHERE id=?").with(project).run()
+            && (sqlite3_changes(m_db) == 1 || fail("no such project"));
+    });
+}
+
+bool Store::setUses(const std::string &project, const std::vector<Use> &uses)
+{
+    return change([&] {
+        std::set<std::string> wanted;
+        std::int64_t place = 0;
+        for (const Use &use : uses) {
+            wanted.insert(use.data);
+            Statement kept(*this, "SELECT 1 FROM data WHERE id=? AND only_in<>'' AND only_in<>?");
+            if (kept.with(use.data).with(project).next())
+                return fail("this data is kept in another project");
+            if (!kept.good()
+                || !Statement(*this, "INSERT INTO uses(project, data, place, settings) VALUES(?,?,?,?) "
+                                     "ON CONFLICT(project, data) DO UPDATE SET place=excluded.place, "
+                                     "settings=excluded.settings")
+                        .with(project).with(use.data).with(place++).with(use.settings.write()).run())
+                return false;
+        }
+        const auto before = this->uses(project);
+        if (!before)
+            return false;
+        for (const Use &use : *before) {
+            if (!wanted.count(use.data)
+                && !Statement(*this, "DELETE FROM uses WHERE project=? AND data=?").with(project).with(use.data).run())
+                return false;
+        }
+        return true;
+    });
+}
+
+std::optional<std::vector<Use>> Store::uses(const std::string &project) const
+{
+    Statement found(*this, "SELECT data, settings FROM uses WHERE project=? ORDER BY place, data");
+    found.with(project);
+    std::vector<Use> all;
+    while (found.next())
+        all.push_back({found.text(0), found.json(1)});
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+bool Store::copyTo(const std::filesystem::path &file)
+{
+    std::filesystem::path unfinished = file;
+    unfinished += ".unfinished";
+    std::error_code ignored;
+    std::filesystem::remove(unfinished, ignored);
+    sqlite3 *copy = nullptr;
+    int result = sqlite3_open(unfinished.u8string().c_str(), &copy);
+    if (result == SQLITE_OK) {
+        if (sqlite3_backup *backup = sqlite3_backup_init(copy, "main", m_db, "main")) {
+            sqlite3_backup_step(backup, -1);
+            result = sqlite3_backup_finish(backup);
+        } else {
+            result = sqlite3_errcode(copy);
+        }
+    }
+    sqlite3_close(copy);
+    Problem problem = Problem::None;
+    // Opening it checks that it is whole.
+    const bool good = result == SQLITE_OK && Store::open(unfinished, problem);
+    std::error_code error;
+    if (good)
+        std::filesystem::rename(unfinished, file, error);
+    if (good && !error)
+        return true;
+    std::filesystem::remove(unfinished, ignored);
+    return fail(error ? error.message() : sqlite3_errstr(result == SQLITE_OK ? SQLITE_CORRUPT : result));
+}
+
+std::optional<std::vector<std::filesystem::path>> Store::eraseEverywhere(
+    const std::string &data, const std::vector<std::filesystem::path> &copies)
+{
+    if (!erase(data))
+        return std::nullopt;
+    std::vector<std::filesystem::path> failed;
+    for (const std::filesystem::path &file : copies) {
+        std::error_code error;
+        if (!std::filesystem::exists(file, error) && !error)
+            continue;
+        Problem problem = Problem::None;
+        const auto copy = Store::open(file, problem);
+        const auto held = copy ? copy->dataWhere("id=?", data) : std::nullopt;
+        // A copy from before the data was there has nothing to erase.
+        if (!held || (!held->empty() && !copy->erase(data)))
+            failed.push_back(file);
+    }
+    return failed;
+}
+
+}
