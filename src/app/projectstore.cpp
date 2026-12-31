@@ -175,7 +175,7 @@ QStringList ProjectStore::copies() const
 {
     const QDir folder(m_folder.filePath(QStringLiteral("copies")));
     QStringList paths;
-    for (const QString &name : folder.entryList({CopyName.arg(QStringLiteral("????-??-??"))}, QDir::Files,
+    for (const QString &name : folder.entryList({CopyName.arg(QStringLiteral("*-*-*"))}, QDir::Files,
                                                 QDir::Name | QDir::Reversed))
         paths.append(folder.filePath(name));
     return paths;
