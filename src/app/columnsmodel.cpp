@@ -16,8 +16,16 @@ static QString shown(double value)
     return QLocale().toString(value, 'g', 10);
 }
 
-static QString why(const ColumnFacts &facts)
+static QString why(const ColumnFacts &facts, const Reading &reading)
 {
+    // The numbers behind a mood say little to a person, unless they picked them on a scale.
+    const bool isExact = facts.numbers == facts.filled && !facts.wholeNumbers && reading.low == -1 && reading.high == 1;
+    if (reading.isAboutMood() && isExact) {
+        const auto level = [](double mood) { return toQt(moodLevelName(moodLevel(mood))); };
+        const QString range = ColumnsModel::tr("Moods from %1 to %2.").arg(level(facts.lowest), level(facts.highest));
+        return reading.kind == Kind::Mood ? range
+            : range + u' ' + ColumnsModel::tr("Anything above Neutral counts as happy. The exact moods are kept.");
+    }
     if (facts.filled == 0)
         return ColumnsModel::tr("Nothing in this column.");
     QStringList samples;
@@ -49,7 +57,7 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
     return {{NameRole, "name"}, {UnitRole, "unit"}, {KindRole, "kind"}, {CombineRole, "combine"},
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
             {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
-            {MatchRole, "match"}, {JoinRole, "join"}};
+            {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"}};
 }
 
 QVariant ColumnsModel::data(const QModelIndex &index, int role) const
@@ -71,7 +79,7 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
     case HighRole:
         return QString::number(column.reading.high);
     case WhyRole:
-        return why(column.facts);
+        return why(column.facts, column.reading);
     case KindsRole: {
         // Only what the values could be, so that a choice can't break the import.
         QVariantList kinds;
@@ -91,6 +99,10 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.match;
     case JoinRole:
         return int(column.join);
+    case AboutRole:
+        return column.about;
+    case IsMoodRole:
+        return column.reading.isAboutMood();
     }
     return {};
 }

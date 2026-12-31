@@ -7,6 +7,7 @@ add_library(app_models STATIC
     ${app}/appmodel.cpp ${app}/appmodel.h
     ${app}/chartlayer.cpp ${app}/chartlayer.h
     ${app}/columnsmodel.cpp ${app}/columnsmodel.h
+    ${app}/healthreader_none.cpp ${app}/healthreader.h
     ${app}/importfile.cpp ${app}/importfile.h
     ${app}/importtext.cpp ${app}/importtext.h
     ${app}/layerlist.cpp ${app}/layerlist.h

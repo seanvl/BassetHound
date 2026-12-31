@@ -35,7 +35,7 @@ const std::vector<std::string_view> ProjectNames{"format", "id", "name", "descri
                                                  "yesRules"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
-                                                 "replaced", "entry", "detail", "yes"};
+                                                 "replaced", "aboutDay", "entry", "detail", "yes"};
 const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
 const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
@@ -129,6 +129,12 @@ Json toJson(const DataSet &set)
     json.set("records", toJson(set.records));
     if (!set.replaced.empty())
         json.set("replaced", toJson(set.replaced));
+    if (!set.aboutDay.empty()) {
+        Json times = Json::list();
+        for (const When &when : set.aboutDay)
+            times.add(when.toString());
+        json.set("aboutDay", std::move(times));
+    }
     json.addMissing(set.others);
     return json;
 }
@@ -166,6 +172,12 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     if (!readRecords(json["records"], set.records) || !readRecords(json["replaced"], set.replaced))
         return std::nullopt;
     set.others = json.except(DataSetNames);
+    for (const Json &time : json["aboutDay"].items()) {
+        const auto when = readWhen(time.toText(), DateOrder::MonthFirst);
+        if (when.result != WhenReading::Read)
+            return std::nullopt;
+        set.aboutDay.push_back(when.when);
+    }
     if (const int entry = indexOf(EntryWords, json["entry"].toText()); entry >= 0)
         set.reading.entry = static_cast<Entry>(entry);
     else

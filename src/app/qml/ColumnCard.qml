@@ -23,6 +23,8 @@ Card {
     required property string key
     required property var match // the data set in the project that this goes with, if any
     required property int join
+    required property string about // what the health app gave, if it came from there
+    required property bool aboutMood
 
     signal deleteAsked()
     signal entriesAsked()
@@ -82,12 +84,32 @@ Card {
         }
     }
     Words {
-        visible: !card.isJoined
+        visible: !card.isJoined && card.about !== ""
+        quiet: true
+        text: card.isLeftOut ? qsTr("Left out.") + " " + card.about : card.about
+    }
+    Choice {
+        visible: card.about !== "" && card.aboutMood && !card.isLeftOut && !card.isJoined
+        width: card.half
+        label: qsTr("Show it as")
+        options: [qsTr("Happy or not"), qsTr("Seven levels")]
+        current: card.isMood ? 1 : 0
+        onChosen: index => App.tidy.columns.setKind(card.index, index === 1 ? 0 : 2)
+    }
+    Words {
+        visible: card.about !== "" && card.aboutMood && !card.isLeftOut && !card.isJoined
+        quiet: true
+        text: (card.isMood ? qsTr("From Very Unpleasant to Very Pleasant.")
+                           : qsTr("Anything above Neutral counts as happy."))
+            + " " + qsTr("The exact moods are kept, and you can change this later.")
+    }
+    Words {
+        visible: !card.isJoined && card.about === ""
         quiet: true
         text: card.isLeftOut ? qsTr("Left out.") + " " + card.why : card.why + (card.isMood ? " " + qsTr("Shown as seven named levels.") : "")
     }
     Flow {
-        visible: !card.isLeftOut && !card.isJoined
+        visible: !card.isLeftOut && !card.isJoined && card.about === ""
         width: parent.width
         spacing: 12
         Choice {

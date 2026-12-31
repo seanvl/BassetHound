@@ -21,6 +21,9 @@ struct DataSet
     // Values that an import replaced, oldest replacement first. They are not shown,
     // but nothing the user had is ever thrown away.
     std::vector<Record> replaced;
+    // When the records were made that a health app has as the mood of a whole day, not of a
+    // moment. All of them count the same.
+    std::vector<When> aboutDay = {};
     Json others = {}; // what a newer app saved about it
 };
 

@@ -216,6 +216,13 @@ QString LogModel::shown(const Reading &reading, const std::string &text)
         if (const auto answer = readYesNo(text))
             return *answer ? YesNoText::yesAnswer(reading) : YesNoText::noAnswer(reading);
     }
+    // A health app keeps moods as numbers from -1 to 1, which say little to a person.
+    if (const auto mood = reading.isAboutMood() && reading.low == -1 && reading.high == 1 ? reading.number(text)
+                                                                                         : std::nullopt) {
+        if (reading.kind == Kind::Mood)
+            return toQt(moodLevelName(moodLevel(*mood)));
+        return reading.value(text) == 1 ? YesNoText::yesAnswer(reading) : YesNoText::noAnswer(reading);
+    }
     return reading.kind == Kind::Number && !reading.unit.empty() ? toQt(text) + u' ' + toQt(reading.unit) : toQt(text);
 }
 

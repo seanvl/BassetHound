@@ -5,6 +5,7 @@
 #pragma once
 
 #include "columnsmodel.h"
+#include "health.h"
 #include "importer.h"
 #include "projectstore.h"
 
@@ -26,6 +27,8 @@ class TidyModel : public QObject
 
     Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
     Q_PROPERTY(bool importing READ isImporting NOTIFY changed)
+    // What is being imported came from the health app, not from a file.
+    Q_PROPERTY(bool fromHealth READ fromHealth NOTIFY changed)
     // Everything in the file is in the project already.
     Q_PROPERTY(bool nothingNew READ nothingNew NOTIFY changed)
     Q_PROPERTY(QString text READ text NOTIFY changed)
@@ -46,6 +49,7 @@ public:
 
     ColumnsModel *columns() { return &m_columns; }
     bool isImporting() const { return bool(m_draft); }
+    bool fromHealth() const { return m_draft && m_fromHealth; }
     QString fileName() const { return m_fileName; }
     bool nothingNew() const;
     QString text() const;
@@ -68,6 +72,8 @@ public:
 
     // Reads a file to import. Returns false if something in it is wrong.
     bool read(const QUrl &file);
+    // The same for what the health app gave, or for why it gave nothing.
+    bool read(const basset::HealthRecords &records, const QString &error);
     // Shows how the project's own data is read.
     void showSaved();
     // Shows the app's guesses for the file, without anything that the user changed.
@@ -86,6 +92,8 @@ signals:
     void rejected(const QVariantMap &problem);
 
 private:
+    // Takes a draft that has been read, unless something in it is wrong.
+    bool take(const QString &name, basset::ImportDraft draft, const basset::FileError &error);
     QStringList takenNames() const;
     void setError(const QString &error);
     // Compares the draft with what the project has.
@@ -93,6 +101,8 @@ private:
     void putMatches(QList<ColumnsModel::Column> &columns) const;
     // The name of a column of the draft and what its first rows hold.
     QVariantMap preview(size_t column) const;
+    // What the health app gave for a column of the draft, in plain words.
+    QString aboutHealth(size_t column) const;
     // Whether a column of the draft gets a panel of its own.
     bool isData(size_t column) const;
     void reject(const QString &fileName, const QString &title, const QString &fix);
@@ -104,6 +114,7 @@ private:
     std::unique_ptr<basset::ImportDraft> m_draft;
     std::vector<std::optional<basset::Match>> m_matches; // for each column of the draft
     QString m_fileName; // of the draft
+    bool m_fromHealth = false; // the draft
     QString m_error;
     QString m_mainKey;
 };

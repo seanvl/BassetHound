@@ -89,6 +89,12 @@ jobs:
           target: ios
           cache: true
       - run: make ios QT_IOS="$QT_ROOT_DIR" QT="$QT_HOST_PATH"
+      # Without this line, the app would be closed as soon as it asks for Apple Health.
+      # The question itself can't be checked here: the simulator never shows it.
+      - name: Check that the app says why it reads Apple Health
+        run: |
+          app=$(find build/ios -name bassethound.app -path '*iphoneos*' | head -1)
+          plutil -extract NSHealthShareUsageDescription raw "$app/Info.plist"
 
   # Qt's simulator libraries are Intel only, so this runs on an Intel Mac.
   ios-simulator:

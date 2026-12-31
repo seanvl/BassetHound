@@ -22,6 +22,113 @@ private slots:
         QLocale::setDefault(QLocale::c());
     }
 
+    void healthIsImported()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds asked) override { kinds = asked; }
+            Kinds kinds;
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        QVERIFY(!app.hasHealth());
+        auto made = std::make_unique<MadeUp>();
+        MadeUp *health = made.get();
+        app.setHealth(std::move(made));
+        QVERIFY(app.hasHealth());
+        app.createProject(QStringLiteral("Mine"));
+
+        HealthRecords records;
+        records.today = Day(20003);
+        for (int day = 20000; day < 20003; ++day) {
+            records.moods.push_back({{day * 86'400'000LL + 1000, 0}, 0.5, true});
+            records.steps.push_back({Day(day), 1000.0 + day});
+        }
+        app.importHealth(true, false, true);
+        QVERIFY(health->kinds.mood && !health->kinds.sleep && health->kinds.steps);
+        QVERIFY(app.healthLoading());
+        emit health->finished(records, {});
+        QVERIFY(!app.healthLoading());
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        // In words that say what it is, and happy or not at first.
+        const auto about = [&app](int row) {
+            return app.tidy()->columns()->index(row).data(ColumnsModel::AboutRole).toString();
+        };
+        QCOMPARE(about(0), QStringLiteral("3 entries from Oct 4, 2024 to Oct 6, 2024. The chart shows one mood for each day: "
+                                          "the average of your daily and momentary moods."));
+        QCOMPARE(about(1), QStringLiteral("Total steps each day: 21000 to 21002, from Oct 4, 2024 to Oct 6, 2024."));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+        QVERIFY(app.mainMeasure()->reading.kind == Kind::YesNo);
+        QVERIFY(app.mainMeasure()->reading.isAboutMood());
+        QCOMPARE(app.mainMeasure()->records[0].text, std::string("0.5"));
+        QCOMPARE(app.mainMeasure()->source, std::string("Apple Health"));
+
+        // Reading it again adds only what is new.
+        records.today = Day(20004);
+        records.moods.push_back({{20003 * 86'400'000LL, 0}, -0.25, true});
+        app.showImport();
+        app.importHealth(true, false, true);
+        emit health->finished(records, {});
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        QCOMPARE(app.projects()[0].toMap()[QStringLiteral("holds")].toString(), QStringLiteral("Mood, Steps"));
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
+
+        // Nothing to read and a refusal are explained, and change nothing.
+        app.showImport();
+        for (const QString &error : {QString(), QStringLiteral("Locked")}) {
+            app.closeProblem();
+            app.importHealth(true, true, true);
+            emit health->finished({}, error);
+            QVERIFY(!app.problem().isEmpty());
+            QCOMPARE(app.page(), QStringLiteral("import"));
+        }
+        // An answer that comes after the user left is not shown.
+        app.importHealth(true, true, true);
+        app.showChart();
+        emit health->finished(records, {});
+        QCOMPARE(app.page(), QStringLiteral("chart"));
+    }
+
+    void healthMoodsBecomeOne()
+    {
+        // As the first test version saved them.
+        const QByteArray old = R"({"format":1,"id":"p","name":"Mine","main":"d","layers":["data:m"],"dataSets":[
+            {"id":"d","name":"Daily mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
+             "source":"Apple Health","column":"Daily mood","records":[["2026-03-03T20:00:00.000","0.5"]]},
+            {"id":"m","name":"Momentary mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
+             "source":"Apple Health","column":"Momentary mood","records":[["2026-03-03T10:00:00.000","-1"],["2026-03-04T10:00:00.000","0.1"]]}]})";
+        QTemporaryDir folder;
+        QDir(folder.path()).mkpath(QStringLiteral("projects"));
+        const QString path = folder.filePath(QStringLiteral("projects/p.json"));
+        const auto save = [](const QString &name, const QByteArray &text) {
+            QFile file(name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const auto textOf = [](const QString &name) {
+            QFile file(name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        save(path, old);
+        const QString copy = folder.filePath(QStringLiteral("copies/p-before-one-mood.json"));
+        for (int start = 0; start < 2; ++start) {
+            AppModel app(folder.path());
+            app.openProject(QStringLiteral("p"));
+            QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+            QCOMPARE(app.mainMeasure()->records.size(), size_t(3));
+            QCOMPARE(app.projects()[0].toMap()[QStringLiteral("holds")].toString(), QStringLiteral("Mood"));
+            QCOMPARE(app.mainMeasure()->aboutDay.size(), size_t(1));
+            QCOMPARE(textOf(copy), old);
+            if (start == 1) {
+                app.deleteProject(QStringLiteral("p"));
+                QVERIFY(!QFile::exists(copy));
+            }
+        }
+    }
+
     void sameDataIsNotAddedTwice()
     {
         QTemporaryDir folder;

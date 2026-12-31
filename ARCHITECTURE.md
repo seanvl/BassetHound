@@ -49,6 +49,18 @@ about screens or where files are kept, so it builds and is tested by itself with
 7. If the import brought something that is not on the chart yet, the app asks what to
    show (`ChoosePage.qml`). The data is already saved then, so leaving loses nothing.
 
+**Reading Apple Health**
+
+1. `healthreader` asks the user for permission and reads the records. There is one
+   version for iPhone and iPad, in `src/app/ios`, and one for systems without a health
+   app.
+2. `health` puts them in a draft, like a file with a column for mood, sleep and steps.
+   It works out which day a night belongs to, and leaves out today, which isn't over.
+   Moods about a day and about a moment are one column. `DataSet::aboutDay` says which
+   were about a day, but all of them count the same.
+3. The rest is the same as for a file, from step 4. So reading Health again adds only
+   what is new.
+
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
@@ -118,6 +130,7 @@ these without using them.
 | Which dates and times are understood | `src/engine/dates.cpp` |
 | How the app guesses what a column is | `src/engine/column.cpp` |
 | What makes a file or row wrong, and what the app says about it | `src/engine/importer.cpp` |
+| What is read from Apple Health | `src/app/ios/healthreader.mm`, and `src/engine/health.cpp` for how it is tidied up |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
 | When a link counts as a link | `src/engine/link.cpp` |
 | What is saved in a project | `src/engine/project.cpp` |

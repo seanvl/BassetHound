@@ -2,6 +2,7 @@
 #
 #   QT=/path/to/Qt/6.11.3/gcc_64   use a Qt that is not the system one
 #   QT_IOS=/path/to/Qt/6.11.3/ios  Qt for iPhone and iPad (needed by "make ios")
+#   TEAM=AB12CD34EF                your Apple team for "make iphone", if Xcode has several
 #   CONFIG=Debug                   build with debug information
 #   FRESH=1                        with "make run", start without any earlier data
 #   JOBS=2                         how many files to compile at once
@@ -9,9 +10,22 @@
 CONFIG ?= Release
 QT     ?=
 QT_IOS ?=
+TEAM   ?=
+# The Mac's shell leaves the ~ in QT=~/Qt as it is, so it becomes the home folder here.
+override QT     := $(patsubst ~/%,$(HOME)/%,$(QT))
+override QT_IOS := $(patsubst ~/%,$(HOME)/%,$(QT_IOS))
 FRESH  ?=
 UNAME  := $(shell uname -s)
 HOST   := $(if $(filter Darwin,$(UNAME)),mac,linux)
+
+# A Mac often points to Apple's small command line tools, which can't build for a phone.
+ifeq ($(HOST),mac)
+ifeq ($(DEVELOPER_DIR)$(findstring CommandLineTools,$(shell xcode-select -p)),CommandLineTools)
+ifneq ($(wildcard /Applications/Xcode.app),)
+export DEVELOPER_DIR := /Applications/Xcode.app/Contents/Developer
+endif
+endif
+endif
 
 # Compiling a file takes up to about 350 MB, so without a limit a build can fill
 # the memory. This allows one file for each processor, and for each GB of memory
@@ -32,6 +46,7 @@ NINJA := $(shell command -v ninja)
 GENERATOR = $(if $(NINJA),$(if $(wildcard build/$@/CMakeCache.txt),,-G Ninja))
 
 CONFIGURE = cmake -S . -DCMAKE_BUILD_TYPE=$(CONFIG) $(if $(QT),-DCMAKE_PREFIX_PATH="$(QT)")
+IOS_PROJECT = "$(QT_IOS)/bin/qt-cmake" -S . -G Xcode $(if $(QT),-DQT_HOST_PATH="$(QT)")
 IOS_BUILD = cmake --build build/ios --config $(CONFIG) --parallel --
 
 APP_linux = build/linux/src/app/bassethound
@@ -41,7 +56,7 @@ APP_mac   = build/mac/src/app/bassethound.app/Contents/MacOS/bassethound
 # for testing, so the projects in the usual place are never touched.
 FRESH_DATA = build/fresh-data
 
-.PHONY: all linux mac ios ios-sim ios-project run test engine-test clean help
+.PHONY: all linux mac ios ios-sim ios-project ios-tools iphone run test engine-test clean help
 
 all: $(HOST)
 
@@ -54,6 +69,7 @@ help:
 	@echo "make linux      build the Linux app"
 	@echo "make mac        build the Mac app (on a Mac)"
 	@echo "make ios        build for iPhone and iPad, unsigned (on a Mac)"
+	@echo "make iphone     open the app in Xcode, to put it on your own iPhone or iPad"
 	@echo "make ios-sim    build for the iPhone simulator (on a Mac)"
 	@echo "make JOBS=1     compile one file at a time, if memory runs low"
 	@echo "make clean      delete everything that was built"
@@ -85,10 +101,19 @@ engine-test:
 	ctest --test-dir build/engine -C $(CONFIG) --output-on-failure
 
 # Qt writes the Xcode project into build/ios, so nobody keeps it by hand.
-ios-project:
+ios-project: ios-tools
+	$(IOS_PROJECT) -B build/ios
+
+# The app under an ID of its own, for testing on your own phone. Xcode signs it.
+iphone: ios-tools
+	$(IOS_PROJECT) -B build/iphone -DCMAKE_CONFIGURATION_TYPES=Release \
+		-DBASSETHOUND_ID=io.github.seanvl.bassethound.test \
+		$(if $(TEAM),-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$(TEAM)")
+	open build/iphone/BassetHound.xcodeproj
+
+ios-tools:
 	@test "$(HOST)" = mac || { echo "Building for iPhone and iPad needs a Mac with Xcode."; exit 1; }
 	@test -x "$(QT_IOS)/bin/qt-cmake" || { echo "Set QT_IOS to Qt's ios folder, such as: make ios QT_IOS=~/Qt/6.11.3/ios"; exit 1; }
-	"$(QT_IOS)/bin/qt-cmake" -S . -B build/ios -G Xcode $(if $(QT),-DQT_HOST_PATH="$(QT)")
 
 ios: ios-project
 	$(IOS_BUILD) -sdk iphoneos CODE_SIGNING_ALLOWED=NO

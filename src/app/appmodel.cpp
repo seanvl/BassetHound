@@ -55,6 +55,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
                       "version of the app may have made them. They are in %1.", nullptr, unreadable)
                        .arg(QDir::toNativeSeparators(folder));
     connect(&m_lookup, &WeatherLookup::finished, this, &AppModel::takeWeather);
+    setHealth(HealthReader::create());
     const QString problem = m_list.load();
     if (!problem.isEmpty())
         m_notice += (m_notice.isEmpty() ? QString() : QStringLiteral("\n")) + problem;
@@ -578,6 +579,33 @@ void AppModel::showEntries(const QString &id)
 void AppModel::importFile(const QUrl &file)
 {
     if (m_tidy.read(file))
+        setPage(QStringLiteral("tidy"));
+}
+
+void AppModel::setHealth(std::unique_ptr<HealthReader> reader)
+{
+    m_health = std::move(reader);
+    if (m_health)
+        connect(m_health.get(), &HealthReader::finished, this, &AppModel::takeHealth);
+}
+
+void AppModel::importHealth(bool mood, bool sleep, bool steps)
+{
+    if (!m_health || healthLoading() || !current())
+        return;
+    m_healthProject = m_current;
+    emit healthChanged();
+    m_health->start({mood, sleep, steps});
+}
+
+void AppModel::takeHealth(const HealthRecords &records, const QString &error)
+{
+    const QString project = std::exchange(m_healthProject, {});
+    emit healthChanged();
+    // The user may have gone somewhere else in the meantime.
+    if (project != m_current || m_page != QStringLiteral("import"))
+        return;
+    if (m_tidy.read(records, error))
         setPage(QStringLiteral("tidy"));
 }
 

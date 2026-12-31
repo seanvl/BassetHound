@@ -54,6 +54,7 @@ qt_add_qml_module(bassethound
         chartlayer.cpp chartlayer.h
         columnsmodel.cpp columnsmodel.h
         convert.h
+        healthreader.h
         importfile.cpp importfile.h
         importtext.cpp importtext.h
         layerlist.cpp layerlist.h
@@ -87,17 +88,41 @@ target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(bassethound PRIVATE BASSETHOUND_VERSION="${PROJECT_VERSION}")
 target_link_libraries(bassethound PRIVATE basset_engine Qt6::Gui Qt6::Network Qt6::Quick)
 
+# The health app of the device, where there is one the app can read.
+if(IOS)
+    enable_language(OBJCXX)
+    target_sources(bassethound PRIVATE ios/healthreader.mm)
+    set_source_files_properties(ios/healthreader.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(bassethound PRIVATE "-framework HealthKit")
+else()
+    target_sources(bassethound PRIVATE healthreader_none.cpp)
+endif()
+
 # Settings each platform needs. Apple-only settings belong inside this block.
 if(APPLE)
+    # An app you install on your own iPhone has an ID of its own, so that Apple keeps
+    # this one free for the App Store.
+    set(BASSETHOUND_ID io.github.seanvl.bassethound CACHE STRING "The app's ID on Apple devices")
     set_target_properties(bassethound PROPERTIES
         MACOSX_BUNDLE ON
         MACOSX_BUNDLE_BUNDLE_NAME "Basset Hound"
-        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.seanvl.bassethound
+        MACOSX_BUNDLE_GUI_IDENTIFIER ${BASSETHOUND_ID}
         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
         MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER io.github.seanvl.bassethound
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${BASSETHOUND_ID}
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2" # iPhone and iPad
     )
+    if(IOS)
+        # Xcode adds the INFOPLIST_KEY lines to the Info.plist that Qt writes.
+        set_target_properties(bassethound PROPERTIES
+            XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+            XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
+            XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription
+                "Basset Hound shows your mood, sleep and steps on a chart, next to your other records. They stay on this device."
+        )
+    endif()
 elseif(WIN32)
     set_target_properties(bassethound PROPERTIES WIN32_EXECUTABLE ON)
 endif()

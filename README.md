@@ -6,9 +6,10 @@ Basset Hound will bring together records that have a date or time, tidy them up,
 and show them on one chart so you can see what goes with what. It is free and
 open source.
 
-**Status:** early. You can create a project, import a CSV file, check how the app
-reads it, and see it on a chart. You can also log things by hand, with a yes or no
-unless you want more detail, and see everything as yes or no. You can add the daylight and weather in
+**Status:** early. You can create a project, import a CSV file, or on an iPhone or iPad
+your mood, sleep and steps from Apple Health, check how the app reads it, and see it on
+a chart. You can also log things by hand, with a yes or no unless you want more detail,
+and see everything as yes or no. You can add the daylight and weather in
 your city and read whether they go together. Projects can go in
 folders, and the list can be searched, sorted and filtered.
 
@@ -18,6 +19,9 @@ Projects stay on your device. If you agree to look up weather, the app sends NAS
 your city's position, rounded to a tenth of a degree, and the first and last date
 it needs. It sends nothing else about you or your records, and nothing at all
 while no weather is on the chart.
+
+The app reads Apple Health only when you ask it to, and only what you allow. It never
+writes to it, and what it reads stays on your device.
 
 ## Build it
 

@@ -11,6 +11,7 @@ Page {
     TopBar { stage: 1 }
     Title {
         text: App.tidy.nothingNew ? qsTr("You already have this data")
+            : App.tidy.fromHealth ? qsTr("Your Apple Health data")
             : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Edit data")
         topPadding: 12
     }
@@ -26,7 +27,7 @@ Page {
         onClicked: App.finishTidy()
     }
 
-    DateCard { visible: App.tidy.importing }
+    DateCard { visible: App.tidy.importing && !App.tidy.fromHealth }
 
     Card {
         visible: App.tidy.mainChoices.length > 1 && !App.tidy.nothingNew
