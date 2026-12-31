@@ -10,7 +10,8 @@ Page {
 
     TopBar { stage: 1 }
     Title {
-        text: App.importing ? qsTr("Did the app guess right?") : qsTr("Your data")
+        text: App.nothingNew ? qsTr("You already have this data")
+            : App.importing ? qsTr("Did the app guess right?") : qsTr("Your data")
         topPadding: 12
     }
     Words {
@@ -18,11 +19,17 @@ Page {
         font.pixelSize: 18
         text: App.tidyText
     }
+    PushButton {
+        look: "main"
+        visible: App.nothingNew
+        text: qsTr("Back to the chart")
+        onClicked: App.finishTidy()
+    }
 
     DateCard { visible: App.importing }
 
     Card {
-        visible: App.mainChoices.length > 1
+        visible: App.mainChoices.length > 1 && !App.nothingNew
         Words {
             text: qsTr("What should the chart open on?")
             font { pixelSize: 21; weight: Font.ExtraBold }
@@ -54,6 +61,7 @@ Page {
     }
     ErrorText { text: App.tidyError }
     Flow {
+        visible: !App.nothingNew
         width: parent.width
         spacing: 12
         PushButton {

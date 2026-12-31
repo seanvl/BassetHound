@@ -548,6 +548,17 @@ void AppModel::importFile(const QUrl &url)
         return reject(name, toQt(error.title), toQt(error.fix));
     m_fileName = name;
     m_draft = std::move(draft);
+    findMatches();
+    // What the user chose for the same data before is a better guess than a new one.
+    for (size_t i = 0; i < m_matches.size(); ++i) {
+        if (!m_matches[i] || !m_matches[i]->overlap.fits)
+            continue;
+        Reading reading = current()->dataSets[m_matches[i]->set].reading;
+        if (reading.kind == Kind::LeaveOut)
+            continue;
+        reading.name = m_draft->readings[i].name;
+        m_draft->readings[i] = reading;
+    }
     auto problems = m_draft->check();
     // Problems with the dates can wait until it is clear which column holds them.
     if (!m_draft->dateColumnIsKnown()) {
@@ -573,6 +584,83 @@ QStringList AppModel::takenNames() const
     return names;
 }
 
+void AppModel::findMatches()
+{
+    m_matches.clear();
+    // Until the dates are clear, there is nothing to compare.
+    if (current() && m_draft->dateColumnIsKnown() && m_draft->dateOrder())
+        m_matches = basset::findMatches(*m_draft, current()->dataSets);
+}
+
+void AppModel::putMatches(QList<ColumnsModel::Column> &columns) const
+{
+    const QLocale locale;
+    const auto number = [&locale](int count) { return locale.toString(count); };
+    const auto option = [](Join join, const QString &text) {
+        return QVariantMap{{QStringLiteral("join"), int(join)}, {QStringLiteral("text"), text}};
+    };
+    for (int i = 0; i < columns.size(); ++i) {
+        ColumnsModel::Column &column = columns[i];
+        column.match.clear();
+        column.join = Join::Separate;
+        if (size_t(i) >= m_matches.size() || !m_matches[size_t(i)])
+            continue;
+        const Match &match = *m_matches[size_t(i)];
+        const Overlap &overlap = match.overlap;
+        const QString name = toQt(current()->dataSets[match.set].reading.name);
+        QString title;
+        QStringList text;
+        QVariantList options;
+        if (overlap.nothingNew()) {
+            title = tr("Already in this project");
+            text.append(overlap.same == 0 ? tr("This column is blank, and so is %1.").arg(name)
+                        : overlap.same == 1 ? tr("Its one record is in %1.").arg(name)
+                                            : tr("All %1 records are in %2.").arg(number(overlap.same), name));
+            options = {option(Join::KeepOld, tr("Don't add it again")),
+                       option(Join::Separate, tr("Add a second copy"))};
+        } else if (!overlap.fits) {
+            title = tr("Not added to %1").arg(name);
+            text.append(tr("Some of these values don't fit how %1 is read, so this becomes a data set of "
+                           "its own.").arg(name));
+        } else {
+            title = overlap.changed ? tr("Some values differ from %1").arg(name)
+                                    : tr("Is this more of %1?").arg(name);
+            if (overlap.changed) {
+                QString when = locale.toString(toQt(overlap.when.day), QStringLiteral("MMM d, yyyy"));
+                if (!overlap.when.isWholeDay())
+                    when = tr("%1 at %2").arg(when, locale.toString(QTime::fromMSecsSinceStartOfDay(overlap.when.milliseconds),
+                                                                    QLocale::ShortFormat));
+                const auto value = [](const std::string &from) { return toQt(shortened(simplified(from), 60)); };
+                text.append(tr("On %1, the project has %2 and this file has %3.")
+                                .arg(when, value(overlap.oldText), value(overlap.newText)));
+                text.append(overlap.changed == 1 ? tr("That is the only difference.")
+                                                 : tr("%1 records differ like this.").arg(number(overlap.changed)));
+            }
+            if (overlap.added) {
+                text.append(overlap.added == 1 ? tr("The file has 1 new record.")
+                                               : tr("The file has %1 new records.").arg(number(overlap.added)));
+            }
+            if (overlap.same && !overlap.changed)
+                text.append(tr("The rest is already there."));
+            if (overlap.changed) {
+                options = {option(Join::KeepOld, tr("Keep the project's values")),
+                           option(Join::UseNew, tr("Use the file's values"))};
+                if (overlap.added)
+                    text.append(tr("They are added too, unless you keep it separate."));
+            } else {
+                options = {option(Join::KeepOld, tr("Add what is new to %1").arg(name))};
+            }
+            options.append(option(Join::Separate, tr("Keep it separate")));
+        }
+        column.join = match.join;
+        column.match = {{QStringLiteral("name"), name},
+                        {QStringLiteral("title"), title},
+                        {QStringLiteral("text"), text.join(u' ')},
+                        {QStringLiteral("options"), options},
+                        {QStringLiteral("nothingNew"), overlap.nothingNew()}};
+    }
+}
+
 void AppModel::showDraft()
 {
     // A name the project already has gets a number, so the guess can be saved.
@@ -590,6 +678,7 @@ void AppModel::showDraft()
         used.append(name);
         columns.append(column);
     }
+    putMatches(columns);
     m_mainKey.clear();
     m_columns.setColumns(columns);
 }
@@ -658,11 +747,26 @@ void AppModel::cancelTidy()
     setPage(!wasImporting && hasData() ? QStringLiteral("chart") : QStringLiteral("import"));
 }
 
+bool AppModel::nothingNew() const
+{
+    int matched = 0;
+    for (const auto &column : m_columns.columns()) {
+        if (!column.shown || (!column.isJoined() && column.reading.kind == Kind::LeaveOut))
+            continue;
+        if (!column.isJoined() || !column.match[QStringLiteral("nothingNew")].toBool())
+            return false;
+        ++matched;
+    }
+    return m_draft && matched > 0;
+}
+
 QString AppModel::tidyText() const
 {
     if (!m_draft)
         return tr("This is how the app reads your data. Your records are never changed, only how "
                   "they are read and shown.");
+    if (nothingNew())
+        return tr("Everything in %1 is in this project, so there is nothing to add.").arg(m_fileName);
     return tr("The app looked at the %1 records in %2 and made a guess for each column. Correct "
               "anything it got wrong, or just carry on.")
         .arg(QLocale().toString(qulonglong(m_draft->rowCount())), m_fileName);
@@ -716,10 +820,12 @@ void AppModel::setDateColumn(int choice)
     if (!m_draft || choice < 0 || size_t(choice) >= m_draft->dateColumns().size() || choice == dateColumn())
         return;
     m_draft->setDateColumn(m_draft->dateColumns()[size_t(choice)]);
+    findMatches();
     // What the user already chose for the other columns stays.
     auto columns = m_columns.columns();
     for (int i = 0; i < columns.size(); ++i)
         columns[i].shown = isData(size_t(i));
+    putMatches(columns);
     m_columns.setColumns(columns);
 }
 
@@ -765,7 +871,10 @@ void AppModel::setDateOrder(int order)
     if (!m_draft || order < 0 || order > 1)
         return;
     m_draft->setDateOrder(DateOrder(order));
-    setTidyError({});
+    findMatches();
+    auto columns = m_columns.columns();
+    putMatches(columns);
+    m_columns.setColumns(columns);
 }
 
 QVariantList AppModel::mainChoices() const
@@ -781,7 +890,7 @@ QVariantList AppModel::mainChoices() const
             add(toQt(set.id), set.reading);
     }
     for (const auto &column : m_columns.columns()) {
-        if (column.shown)
+        if (column.shown && !column.isJoined())
             add(column.key, column.reading);
     }
     return choices;
@@ -825,9 +934,16 @@ bool AppModel::finishTidy()
         return false;
     }
     if (std::none_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
-            return column.shown && column.reading.kind != Kind::LeaveOut;
+            return column.shown && (column.isJoined() || column.reading.kind != Kind::LeaveOut);
         })) {
         setTidyError(tr("Everything is left out. Choose something else for at least one column."));
+        return false;
+    }
+    if (std::any_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
+            return column.shown && column.isJoined() && column.join == Join::Ask;
+        })) {
+        setTidyError(tr("Some values in the file differ from the ones in the project. Choose which to "
+                        "keep, above."));
         return false;
     }
     if (!m_columns.validate(takenNames())) {
@@ -838,12 +954,29 @@ bool AppModel::finishTidy()
     Project project = *current();
     const QString main = mainKey();
     if (m_draft) {
-        for (int i = 0; i < columns.size(); ++i)
-            m_draft->readings[size_t(i)] = columns[i].reading;
+        const auto isAdded = [&columns](size_t i) {
+            return columns[int(i)].shown && columns[int(i)].isJoined();
+        };
+        for (size_t i = 0; i < m_draft->readings.size(); ++i) {
+            m_draft->readings[i] = columns[int(i)].reading;
+            if (!isAdded(i))
+                continue;
+            if (m_matches[i]->overlap.nothingNew())
+                m_draft->readings[i].kind = Kind::LeaveOut;
+            else
+                m_draft->readings[i] = project.dataSets[m_matches[i]->set].reading;
+        }
         const auto problems = m_draft->check();
         if (!problems.empty()) {
             reject(*m_draft, problems);
             return false;
+        }
+        for (size_t i = 0; i < m_draft->readings.size(); ++i) {
+            if (!isAdded(i))
+                continue;
+            DataSet &set = project.dataSets[m_matches[i]->set];
+            addTo(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading, columns[int(i)].join);
+            m_draft->readings[i].kind = Kind::LeaveOut; // so it is not a new data set too
         }
         const std::vector<DataSet> added = finished(*m_draft, m_fileName);
         project.dataSets.insert(project.dataSets.end(), added.begin(), added.end());
