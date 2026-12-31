@@ -62,7 +62,7 @@ Answer compared(const Kinds &kinds)
     const auto present = int(std::count_if(groups.begin(), groups.end(), [](const Group &group) { return group.days > 0; }));
     if (present < 2)
         return {};
-    return answer(pairs, correlationRatio(pairs, groups), present);
+    return answer(pairs, groups);
 }
 
 bool isLink(const Answer &answer)
@@ -213,6 +213,11 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
         if (skipLink)
             links.append(tr("A hard day can also be the reason a dose was skipped."));
         more = links.join(u' ');
+    } else if (strongest(Verdict::MayBeChance)) {
+        verdict = tr("Could be chance");
+        sentence = tr("%1 did differ with %2, but that could be chance.").arg(measure.name, layer.name);
+        more = tr("One of them changed slowly here, and a slow change often falls together with something that has nothing "
+                  "to do with it. A longer time range can make it clearer.");
     } else if (strongest(Verdict::NoClearLink)) {
         verdict = tr("No clear link");
         sentence = tr("No clear link between %1 and %2.").arg(layer.name, reading.isAboutMood() ? tr("your mood") : name);

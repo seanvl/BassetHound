@@ -99,7 +99,7 @@ YesDays yesDays(const std::vector<Record> &records, const Reading &reading)
         for (const auto &[day, value] : daily(records, reading))
             days[day] = isYes(value);
         // From when it was logged as yes or no. Such a day may also have numbers.
-        std::map<Day, std::vector<double>> answered;
+        std::map<Day, std::vector<std::pair<When, bool>>> answered;
         for (const Record &record : records) {
             if (readYesNoWord(record.text))
                 answered[record.when.day];
@@ -110,12 +110,12 @@ YesDays yesDays(const std::vector<Record> &records, const Reading &reading)
                 if (it == answered.end())
                     continue;
                 if (const auto word = readYesNoWord(record.text))
-                    it->second.push_back(*word ? 1 : 0);
+                    it->second.emplace_back(record.when, *word);
                 else if (const auto value = reading.value(record.text))
-                    it->second.push_back(isYes(*value) ? 1 : 0);
+                    it->second.emplace_back(record.when, isYes(*value));
             }
             for (const auto &[day, answers] : answered)
-                days[day] = combined(answers, reading.combine) >= 0.5;
+                days[day] = combinedAnswer(answers, reading.combine);
         }
     }
     return days;

@@ -82,6 +82,21 @@ static size_t mostIn(const std::vector<Group> &groups)
     return most;
 }
 
+// How several values on one day became one, for the end of a sentence.
+static QString howCombined(const Reading &reading)
+{
+    static const QString numbers[] = {AnswerText::tr("their average"), AnswerText::tr("their total"),
+                                      AnswerText::tr("the first one"), AnswerText::tr("the last one"),
+                                      AnswerText::tr("the highest"), AnswerText::tr("the lowest")};
+    const Combine how = combineOf(reading);
+    if (reading.kind != Kind::YesNo || how == Combine::First)
+        return numbers[int(how)];
+    if (how == Combine::Last)
+        return AnswerText::tr("the last one, or a yes if there was one and no times are known");
+    return how == Combine::Highest ? AnswerText::tr("a yes if there was one")
+        : how == Combine::Lowest   ? AnswerText::tr("a yes only if all of them were") : numbers[int(how)];
+}
+
 QVariantMap AnswerText::of(const Project &project, const DataSet &set, const ChartLayer &shown, const Series &series,
                            bool asGroups)
 {
@@ -94,8 +109,8 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
     const Matched matched = match(daily(set.records, reading), shown.values, from, to);
     const auto categories = inWordsOnly ? byCategory(matched.pairs, size_t(shown.words.size())) : std::vector<Group>();
     const auto present = int(std::count_if(categories.begin(), categories.end(), [](const Group &group) { return group.days > 0; }));
-    const Answer result = inWordsOnly ? answer(matched.pairs, correlationRatio(matched.pairs, categories), present)
-                                      : answer(matched.pairs, pearson(matched.pairs));
+    const Answer result = inWordsOnly ? answer(matched.pairs, categories)
+                                      : answer(matched.pairs);
     const LayerWords layerWords = lookedUp ? wordsFor(*lookedUp)
         : wordsFor(data->reading, inWordsOnly && present ? shown.words[qsizetype(mostIn(categories))].toStdString() : std::string());
     const AnswerWords words = inWords(result, reading, layerWords);
@@ -168,8 +183,6 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
         }
     }
 
-    static const QString combined[] = {tr("their average"), tr("their total"), tr("the first one"),
-                                       tr("the last one"), tr("the highest"), tr("the lowest")};
     const auto date = [&locale](Day day) {
         return locale.toString(toQt(day), QStringLiteral("MMM d, yyyy"));
     };
@@ -194,12 +207,12 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
                             : tr("Also left out: %1 with a record but nothing for %2.").arg(inDays(waiting), shown.name));
     }
     how.append(tr("When %1 was recorded several times in a day, the app used %2.")
-                   .arg(name, combined[int(set.reading.combine)]));
+                   .arg(name, howCombined(set.reading)));
     if (inWordsOnly)
         how.append(tr("When %1 was recorded several times in a day, the app used the last one.").arg(shown.name));
     else if (data)
         how.append(tr("When %1 was recorded several times in a day, the app used %2.")
-                       .arg(shown.name, combined[int(data->reading.combine)]));
+                       .arg(shown.name, howCombined(data->reading)));
     if (isMood)
         how.append(tr("The exact values were compared, not the seven names."));
     if (asGroups)

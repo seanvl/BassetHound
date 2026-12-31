@@ -41,6 +41,12 @@ public:
         QVariantMap match = {};
         // For what may be a medication: text, doses, and unmarked, the days without a record.
         QVariantMap doses = {};
+        // When importing: how many times of the file have more than one value.
+        int several = 0;
+        // The first value that is there twice at one time, in words, and whether the project
+        // does not have all of its repeats yet.
+        QString repeat = {};
+        bool repeatIsNew = true;
         basset::Join join = basset::Join::Separate;
         bool isJoined() const
         {
@@ -48,7 +54,7 @@ public:
         }
     };
 
-    enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, LowRole, HighRole,
+    enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, CombinesRole, SeveralRole, LowRole, HighRole,
                 WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole,
                 DosesRole, ByDoseRole, UnmarkedRole };
 

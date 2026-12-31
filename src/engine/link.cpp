@@ -74,6 +74,101 @@ std::optional<double> correlation(const std::vector<double> &x, const std::vecto
     return std::clamp(result, -1.0, 1.0);
 }
 
+// How much each value is like the one `step` places before it: 1 is exactly, 0 not at all.
+// The values have an average of 0.
+double likeness(const std::vector<double> &values, std::size_t step)
+{
+    double together = 0;
+    double all = 0;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        all += values[i] * values[i];
+        if (i >= step)
+            together += values[i] * values[i - step];
+    }
+    return all > 0 ? together / all : 0;
+}
+
+// What is left of `y` once the straight line through `x` is taken out.
+std::vector<double> without(const std::vector<double> &x, const std::vector<double> &y)
+{
+    const double count = static_cast<double>(x.size());
+    const double meanX = std::accumulate(x.begin(), x.end(), 0.0) / count;
+    const double meanY = std::accumulate(y.begin(), y.end(), 0.0) / count;
+    double xy = 0;
+    double xx = 0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        xy += (x[i] - meanX) * (y[i] - meanY);
+        xx += (x[i] - meanX) * (x[i] - meanX);
+    }
+    const double slope = xx > 0 ? xy / xx : 0;
+    std::vector<double> rest(y.size());
+    for (std::size_t i = 0; i < y.size(); ++i)
+        rest[i] = y[i] - meanY - slope * (x[i] - meanX);
+    return rest;
+}
+
+// How many independent days the days are worth. When today is much like yesterday, 90
+// days can say as little as 10 would. What counts is what `x` does not explain, so that a
+// real effect of something slow, such as daylight, is not held against it. This is
+// Bartlett's formula, with what is left taken as an AR(1) series.
+double independentDays(const std::vector<double> &x, const std::vector<double> &y)
+{
+    const double count = static_cast<double>(x.size());
+    const double measured = likeness(without(x, y), 1);
+    if (measured <= 2 / std::sqrt(count)) // no more than chance gives
+        return count;
+    const double carried = std::min(0.99, measured + (1 + 4 * measured) / count); // short series show too little
+    const std::vector<double> centered = without(std::vector<double>(x.size(), 0.0), x);
+    double sum = 0;
+    double left = carried;
+    for (std::size_t step = 1; step <= x.size() / 3 && left > 1e-4; ++step, left *= carried) {
+        const double like = likeness(centered, step);
+        if (like <= 0)
+            break;
+        sum += like * left * (1 - static_cast<double>(step) / count);
+    }
+    return std::max(3.0, count / (1 + 2 * sum));
+}
+
+// Whether two series go together more than chance explains, given how slowly they change.
+bool isMoreThanChance(const std::vector<double> &x, const std::vector<double> &y, double factor)
+{
+    const auto figure = correlation(x, y);
+    const double days = std::min(independentDays(x, y), independentDays(y, x));
+    return figure && std::abs(*figure) > factor / std::sqrt(days);
+}
+
+Answer answered(const std::vector<Pair> &pairs, std::optional<double> figure, const std::vector<double> &x,
+                const std::vector<double> &y, int groups)
+{
+    Answer result;
+    result.correlation = figure;
+    result.days = static_cast<int>(pairs.size());
+    result.moreNeeded = std::max(0, FewestForAnswer - result.days);
+    if (result.moreNeeded > 0 || !figure)
+        return result;
+    const double size = std::abs(*figure);
+    const double factor = chanceFactor(groups);
+    if (size <= std::max(WeakestLink, factor / std::sqrt(result.days))) {
+        result.verdict = Verdict::NoClearLink;
+        return result;
+    }
+    bool isSure = isMoreThanChance(x, y, factor);
+    // Two things that both rise or fall all along always go together.
+    std::vector<double> time;
+    for (const Pair &pair : pairs)
+        time.push_back(pair.day.number());
+    const double clear = 2 / std::sqrt(result.days);
+    if (isSure && std::abs(correlation(time, x).value_or(0)) > clear && std::abs(correlation(time, y).value_or(0)) > clear) {
+        const auto restX = without(time, x);
+        const auto restY = without(time, y);
+        isSure = correlation(restX, restY).value_or(0) * correlation(x, y).value_or(0) > 0
+            && isMoreThanChance(restX, restY, factor);
+    }
+    result.verdict = !isSure ? Verdict::MayBeChance : size > StrongFrom ? Verdict::StrongLink : Verdict::Link;
+    return result;
+}
+
 void split(const std::vector<Pair> &pairs, std::vector<double> &x, std::vector<double> &y)
 {
     for (const Pair &pair : pairs) {
@@ -118,22 +213,6 @@ std::optional<double> spearman(const std::vector<Pair> &pairs)
     std::vector<double> y;
     split(pairs, x, y);
     return correlation(ranks(x), ranks(y));
-}
-
-Answer answer(const std::vector<Pair> &pairs, std::optional<double> correlation, int groups)
-{
-    Answer result;
-    result.correlation = correlation;
-    result.days = static_cast<int>(pairs.size());
-    result.moreNeeded = std::max(0, FewestForAnswer - result.days);
-    if (result.moreNeeded > 0 || !correlation)
-        return result;
-    const double size = std::abs(*correlation);
-    const double needed = std::max(WeakestLink, chanceFactor(groups) / std::sqrt(result.days));
-    result.verdict = size <= needed ? Verdict::NoClearLink
-        : size > StrongFrom         ? Verdict::StrongLink
-                                    : Verdict::Link;
-    return result;
 }
 
 std::vector<Group> thirds(const std::vector<Pair> &pairs)
@@ -184,6 +263,26 @@ std::optional<double> correlationRatio(const std::vector<Pair> &pairs, const std
         all += (value - mean) * (value - mean);
     const double result = std::sqrt(between / all);
     return std::isfinite(result) ? std::optional(std::clamp(result, 0.0, 1.0)) : std::nullopt;
+}
+
+Answer answer(const std::vector<Pair> &pairs)
+{
+    std::vector<double> x;
+    std::vector<double> y;
+    split(pairs, x, y);
+    return answered(pairs, correlation(x, y), x, y, 2);
+}
+
+Answer answer(const std::vector<Pair> &pairs, const std::vector<Group> &groups)
+{
+    std::vector<double> x;
+    std::vector<double> y; // what each category is on average
+    for (const Pair &pair : pairs) {
+        x.push_back(pair.first);
+        y.push_back(groups[static_cast<std::size_t>(pair.second)].average);
+    }
+    const auto present = std::count_if(groups.begin(), groups.end(), [](const Group &group) { return group.days > 0; });
+    return answered(pairs, correlationRatio(pairs, groups), x, y, static_cast<int>(present));
 }
 
 }

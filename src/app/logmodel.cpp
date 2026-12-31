@@ -96,6 +96,34 @@ QStringList optionsOf(const DataSet &set)
     return options;
 }
 
+// Whether a new entry can be added to what the day has.
+bool canAddUp(const Reading &reading)
+{
+    return reading.kind == Kind::Number && reading.entry != Entry::Scale
+        && (combineOf(reading) == Combine::Total || (reading.combine == Combine::Average && addsUp(reading).value_or(false)));
+}
+
+// The entries that a new one could be meant to replace: those at the same time, and for
+// amounts also a total for the whole day, or all of the day when the new one is for that.
+std::vector<size_t> inTheWay(const DataSet &set, const When &when)
+{
+    if (!canAddUp(set.reading))
+        return entriesAt(set, when);
+    std::vector<size_t> places;
+    for (size_t i = 0; i < set.records.size(); ++i) {
+        const When &other = set.records[i].when;
+        if (other.day == when.day && (when.isWholeDay() || other.isWholeDay() || other == when))
+            places.push_back(i);
+    }
+    return places;
+}
+
+QString withUnit(const Reading &reading, double value)
+{
+    const QString number = QLocale().toString(value, 'g', 10);
+    return reading.unit.empty() ? number : number + u' ' + toQt(reading.unit);
+}
+
 QVariantList waysOf(const DataSet &set)
 {
     const auto now = detailOf(set.reading);
@@ -338,13 +366,14 @@ bool LogModel::log(const QString &key, const QString &value)
     }
     const Record record{m_when.value_or(now()), *text};
     if (set->reading.kind != Kind::Note) {
-        const auto places = entriesAt(*set, record.when);
+        const auto places = inTheWay(*set, record.when);
         const auto isSame = [&](size_t place) {
             const std::string &old = set->records[place].text;
             return old == record.text || (set->reading.value(old) && set->reading.value(old) == set->reading.value(record.text));
         };
-        if (std::any_of(places.begin(), places.end(), isSame)) {
-            m_saved = Saved{key, tr("You already logged %1 for %2.").arg(shown(set->reading, *text), shown(record.when)), record, {}};
+        // The same amount again can be a second coffee, so that is a question.
+        if (!canAddUp(set->reading) && std::any_of(places.begin(), places.end(), isSame)) {
+            m_saved = Saved{key, tr("You already logged %1 for %2.").arg(shown(set->reading, *text), shown(record.when)), record};
             emit changed();
             return true;
         }
@@ -354,23 +383,38 @@ bool LogModel::log(const QString &key, const QString &value)
             return false;
         }
     }
-    return put(key, record, false);
+    return put(key, record, Put::Next);
 }
 
-bool LogModel::put(const QString &key, const Record &record, bool replace)
+bool LogModel::put(const QString &key, const Record &record, Put how)
 {
     Project project = *m_project();
     for (DataSet &set : project.dataSets) {
         if (toQt(set.id) != key)
             continue;
         Saved saved{key, tr("Saved: %1, %2.").arg(shown(set.reading, shortened(simplified(record.text), 60)), shown(record.when)),
-                    record, {}, false, true};
-        const auto places = replace ? entriesAt(set, record.when) : std::vector<size_t>();
-        if (places.empty()) {
-            addEntry(set, record);
-        } else {
-            saved.before = set.records[places.back()];
-            correctEntry(set, places.back(), record);
+                    record};
+        saved.canUndo = true;
+        auto places = how == Put::Instead ? inTheWay(set, record.when) : std::vector<size_t>();
+        if (!canAddUp(set.reading) && places.size() > 1)
+            places.erase(places.begin(), places.end() - 1);
+        for (; !places.empty(); places.pop_back()) {
+            saved.before.push_back(set.records[places.back()]);
+            deleteEntry(set, places.back());
+        }
+        if (how == Put::AddUp && combineOf(set.reading) != Combine::Total) {
+            saved.combine = set.reading.combine;
+            set.reading.combine = Combine::Total;
+        }
+        addEntry(set, record);
+        // What the day comes to, so that it is no surprise on the chart.
+        const auto sameDay = std::count_if(set.records.begin(), set.records.end(),
+                                           [&](const Record &other) { return other.when.day == record.when.day; });
+        const Combine combine = combineOf(set.reading);
+        if (set.reading.kind == Kind::Number && sameDay > 1 && (combine == Combine::Total || combine == Combine::Average)) {
+            const double value = daily(set.records, set.reading).at(record.when.day);
+            saved.text += u' ' + (combine == Combine::Total ? tr("That day adds up to %1.") : tr("The average of that day is %1."))
+                                     .arg(withUnit(set.reading, value));
         }
         const bool done = m_save(project);
         if (done)
@@ -387,9 +431,31 @@ QVariantMap LogModel::conflict() const
     const DataSet *set = m_conflict ? find(m_conflict->first) : nullptr;
     if (!set)
         return {};
-    const auto places = entriesAt(*set, m_conflict->second.when);
+    const auto places = inTheWay(*set, m_conflict->second.when);
     if (places.empty())
         return {};
+    if (canAddUp(set->reading)) {
+        Reading adding = set->reading;
+        adding.combine = Combine::Total;
+        std::vector<Record> records;
+        for (const size_t place : places)
+            records.push_back(set->records[place]);
+        const Day day = m_conflict->second.when.day;
+        const auto sum = [&](const std::vector<Record> &of) {
+            const DailyValues days = daily(of, adding);
+            return days.empty() ? 0.0 : days.at(day);
+        };
+        std::vector<Record> all;
+        std::copy_if(set->records.begin(), set->records.end(), std::back_inserter(all),
+                     [&](const Record &record) { return record.when.day == day; });
+        all.push_back(m_conflict->second);
+        return {{QStringLiteral("name"), toQt(set->reading.name)},
+                {QStringLiteral("when"), shown(places.size() == 1 ? records[0].when : When{day, When::WholeDay})},
+                {QStringLiteral("old"), withUnit(adding, sum(records))},
+                {QStringLiteral("new"), shown(set->reading, m_conflict->second.text)},
+                {QStringLiteral("adds"), true},
+                {QStringLiteral("together"), withUnit(adding, sum(all))}};
+    }
     return {{QStringLiteral("name"), toQt(set->reading.name)},
             {QStringLiteral("when"), shown(m_conflict->second.when)},
             {QStringLiteral("old"), shown(set->reading, set->records[places.back()].text)},
@@ -403,9 +469,18 @@ void LogModel::settle(bool useNew)
     const auto [key, record] = *m_conflict;
     m_conflict.reset();
     if (useNew)
-        put(key, record, true);
+        put(key, record, Put::Instead);
     else
         emit changed();
+}
+
+void LogModel::addToDay()
+{
+    if (!m_conflict)
+        return;
+    const auto [key, record] = *m_conflict;
+    m_conflict.reset();
+    put(key, record, Put::AddUp);
 }
 
 void LogModel::undo()
@@ -422,12 +497,14 @@ void LogModel::undo()
     if (last == it->records.rend())
         return;
     it->records.erase(std::next(last).base());
-    if (m_saved->before) {
-        const auto old = std::find_if(it->replaced.rbegin(), it->replaced.rend(), is(*m_saved->before));
+    for (const Record &before : m_saved->before) {
+        const auto old = std::find_if(it->replaced.rbegin(), it->replaced.rend(), is(before));
         if (old != it->replaced.rend())
             it->replaced.erase(std::next(old).base());
-        addEntry(*it, *m_saved->before);
+        addEntry(*it, before);
     }
+    if (m_saved->combine)
+        it->reading.combine = *m_saved->combine;
     if (m_saved->isNew && it->records.empty() && it->replaced.empty()) {
         if (project.mainSet == it->id)
             project.mainSet.clear();
@@ -448,7 +525,16 @@ QStringList LogModel::answersFor(const QString &name)
     return {YesNoText::yesAnswer(reading), YesNoText::noAnswer(reading)};
 }
 
-bool LogModel::create(const QString &name, const QString &way, const QString &unit, const QString &value)
+bool LogModel::addsUp(const QString &name, const QString &unit)
+{
+    Reading reading;
+    reading.name = name.toStdString();
+    reading.unit = unit.toStdString();
+    return basset::addsUp(reading).value_or(true); // most of what is logged by hand is an amount
+}
+
+bool LogModel::create(const QString &name, const QString &way, const QString &unit, const QString &value,
+                      bool addUp)
 {
     m_newNameError.clear();
     m_newValueError.clear();
@@ -482,8 +568,7 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
         set.reading.kind = Kind::Note;
     } else {
         set.reading.unit = unit.simplified().toStdString();
-        if (containsAny(lower(set.reading.name), {"steps"}))
-            set.reading.combine = Combine::Total;
+        set.reading.combine = addUp ? Combine::Total : Combine::Average;
     }
     const auto text = textFor(set.reading, value, m_newValueError);
     if (text && (!m_dateError.isEmpty() || !m_timeError.isEmpty()))
@@ -500,7 +585,7 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
     if (isMain)
         project.mainSet = set.id; // what was started first stays the main measure
     const Saved saved{toQt(set.id), tr("Saved: %1, %2.").arg(shown(set.reading, shortened(simplified(record.text), 60)), shown(record.when)),
-                      record, {}, true, true};
+                      record, {}, {}, true, true};
     project.dataSets.push_back(std::move(set));
     // On the chart at once, as long as it also fits on a phone's.
     constexpr size_t FewLayers = 3;
@@ -607,7 +692,7 @@ QVariantMap LogModel::correct(int place, const QString &date, const QString &tim
     QString valueError;
     const auto when = sameWhen ? std::optional(old.when) : readWhen(date, time, dateError, timeError);
     const auto text = sameValue ? std::optional(old.text) : textFor(set->reading, value, valueError);
-    if (when && !sameWhen && set->reading.kind != Kind::Note) {
+    if (when && !sameWhen && set->reading.kind != Kind::Note && !canAddUp(set->reading)) {
         const auto there = entriesAt(*set, *when);
         if (std::any_of(there.begin(), there.end(), [&](size_t other) { return other != size_t(place); }))
             timeError = tr("There is another entry at that time. Correct or delete that one instead.");

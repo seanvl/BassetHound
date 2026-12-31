@@ -30,6 +30,28 @@ Page {
     DateCard { visible: App.tidy.importing && !App.tidy.fromHealth }
 
     Card {
+        visible: App.tidy.repeats !== ""
+        Words {
+            text: qsTr("One or two?")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words { text: App.tidy.repeats }
+        Flow {
+            width: parent.width
+            spacing: 10
+            Repeater {
+                model: [[1, qsTr("They are separate")], [0, qsTr("The same one twice")]]
+                PushButton {
+                    required property var modelData
+                    width: Math.min(implicitWidth, parent.width)
+                    text: modelData[1]
+                    chosen: App.tidy.repeatsCount === modelData[0]
+                    onClicked: App.tidy.repeatsCount = modelData[0]
+                }
+            }
+        }
+    }
+    Card {
         id: goals
         visible: App.tidy.goals.length > 0 && !App.tidy.nothingNew
         Words {

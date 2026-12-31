@@ -10,6 +10,8 @@ Card {
     id: card
 
     property string way: "yesno"
+    property var addUp: null // what the user chose, or null for the app's guess
+    readonly property bool addsUp: addUp ?? App.log.addsUp(name.text, unit.text)
     readonly property var answers: App.log.answersFor(name.text)
 
     function reset() {
@@ -17,6 +19,7 @@ Card {
         unit.text = ""
         input.put("")
         way = "yesno"
+        addUp = null
     }
 
     Words {
@@ -61,6 +64,24 @@ Card {
         label: qsTr("Unit (optional)")
         placeholder: qsTr("Such as hours or kg")
     }
+    Words {
+        visible: card.way === "number"
+        text: qsTr("When there are several on one day")
+    }
+    Flow {
+        visible: card.way === "number"
+        width: parent.width
+        spacing: 8
+        Repeater {
+            model: [[true, qsTr("Add them up")], [false, qsTr("Take the average")]]
+            PushButton {
+                required property var modelData
+                text: modelData[1]
+                chosen: card.addsUp === modelData[0]
+                onClicked: card.addUp = modelData[0]
+            }
+        }
+    }
     EntryInput {
         id: input
         width: parent.width
@@ -71,7 +92,7 @@ Card {
         options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(String)
         error: App.log.newValueError
         onGiven: value => {
-            if (App.log.create(name.text, card.way, unit.text, value))
+            if (App.log.create(name.text, card.way, unit.text, value, card.addsUp))
                 card.reset()
         }
     }

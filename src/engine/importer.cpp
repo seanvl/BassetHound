@@ -5,7 +5,6 @@
 #include "importer.h"
 
 #include "medication.h"
-
 #include "text.h"
 
 #include <algorithm>
@@ -75,6 +74,13 @@ void dropEmptyEnd(CsvTable &table)
             row.cells.pop_back();
     }
 }
+}
+
+// The same text for equal values, such as 7 and 7.0.
+static std::string comparable(const std::string &text, const Reading &reading)
+{
+    const auto value = reading.value(text);
+    return value ? plain(*value, 17) : text;
 }
 
 ImportDraft ImportDraft::read(std::string_view bytes, FileError &error, ZoneOffset zone)
@@ -321,6 +327,9 @@ std::vector<Problem> ImportDraft::check() const
                 add("has a value in " + m_names[i] + " that is not on the mood scale",
                     "Use a number from " + plain(column.low) + " to " + plain(column.high)
                         + " or a name such as Slightly Pleasant" + blank, true);
+            } else if (column.kind == Kind::Number
+                       || (column.kind == Kind::YesNo && !column.detail && m_dates[r].when.isWholeDay())) {
+                // A day can have several of these, and the reading says how they become one.
             } else if (const auto [first, isNew] = seen[i].emplace(m_dates[r].when, &row);
                        !isNew && column.value(first->second->cells[i]) != value) {
                 add("gives a second value in " + m_names[i] + " for the same time as line "
@@ -332,7 +341,18 @@ std::vector<Problem> ImportDraft::check() const
     return problems;
 }
 
-std::vector<Record> ImportDraft::records(std::size_t column, Kind kind) const
+bool ImportDraft::keepsRepeats(const Reading &reading) const
+{
+    const bool addUp = reading.kind == Kind::Number && combineOf(reading) == Combine::Total;
+    return addUp ? repeatsCount.value_or(true) : !holdsOneValue(reading.kind);
+}
+
+std::vector<Record> ImportDraft::records(std::size_t column, const Reading &reading) const
+{
+    return records(column, keepsRepeats(reading));
+}
+
+std::vector<Record> ImportDraft::records(std::size_t column, bool withRepeats) const
 {
     std::vector<Record> records;
     for (std::size_t r = 0; r < m_table.rows.size(); ++r) {
@@ -342,13 +362,44 @@ std::vector<Record> ImportDraft::records(std::size_t column, Kind kind) const
     }
     std::stable_sort(records.begin(), records.end(),
                      [](const Record &a, const Record &b) { return a.when < b.when; });
-    // The same value twice at the same time counts once.
-    if (holdsOneValue(kind)) {
-        const auto end = std::unique(records.begin(), records.end(),
-                                     [](const Record &a, const Record &b) { return a.when == b.when; });
-        records.erase(end, records.end());
+    if (!withRepeats) {
+        std::set<std::string> seen; // at the time of the last record that was kept
+        const Record *last = nullptr;
+        std::vector<Record> kept;
+        kept.reserve(records.size());
+        for (Record &record : records) {
+            if (!last || last->when < record.when)
+                seen.clear();
+            if (!seen.insert(comparable(record.text, readings[column])).second)
+                continue;
+            kept.push_back(std::move(record));
+            last = &kept.back();
+        }
+        return kept;
     }
     return records;
+}
+
+int ImportDraft::timesWithSeveral(std::size_t column) const
+{
+    int times = 0;
+    const std::vector<Record> all = records(column, true);
+    for (std::size_t i = 1; i < all.size(); ++i)
+        times += all[i].when == all[i - 1].when && (i < 2 || !(all[i].when == all[i - 2].when));
+    return times;
+}
+
+std::optional<Record> ImportDraft::firstRepeat(std::size_t column) const
+{
+    std::set<std::string> seen;
+    const std::vector<Record> all = records(column, true);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (i > 0 && all[i - 1].when < all[i].when)
+            seen.clear();
+        if (!seen.insert(comparable(all[i].text, readings[column])).second)
+            return all[i];
+    }
+    return std::nullopt;
 }
 
 std::vector<DataSet> ImportDraft::dataSets() const
@@ -360,7 +411,7 @@ std::vector<DataSet> ImportDraft::dataSets() const
         DataSet set;
         set.reading = readings[i];
         set.column = m_names[i];
-        set.records = records(i, set.reading.kind);
+        set.records = records(i, set.reading);
         if (const auto it = aboutDay.find(i); it != aboutDay.end())
             set.aboutDay = it->second;
         sets.push_back(std::move(set));

@@ -38,6 +38,10 @@ class TidyModel : public QObject
     Q_PROPERTY(QString dateText READ dateText NOTIFY changed)
     Q_PROPERTY(QStringList dateOrders READ dateOrders NOTIFY changed)
     Q_PROPERTY(int dateOrder READ dateOrder WRITE setDateOrder NOTIFY changed)
+    // The question about the same amount twice at one time, or empty if it doesn't matter.
+    Q_PROPERTY(QString repeats READ repeats NOTIFY changed)
+    // The answer: 1 if both count, 0 if it is the same one, and -1 while the user has not said.
+    Q_PROPERTY(int repeatsCount READ repeatsCount WRITE setRepeatsCount NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList mainChoices READ mainChoices NOTIFY changed)
     // What the user can say they want to find out: key and text. It decides what the chart
@@ -70,6 +74,9 @@ public:
     QStringList dateOrders() const;
     int dateOrder() const;
     void setDateOrder(int order);
+    QString repeats() const;
+    int repeatsCount() const;
+    void setRepeatsCount(int count);
     QString error() const { return m_error; }
     QVariantList mainChoices() const;
     QString mainKey() const;

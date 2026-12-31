@@ -35,7 +35,9 @@ Matched match(const DailyValues &first, const DailyValues &second, Day from, Day
 std::optional<double> pearson(const std::vector<Pair> &pairs);
 std::optional<double> spearman(const std::vector<Pair> &pairs); // compares rank order
 
-enum class Verdict { NotEnoughData, NoClearLink, Link, StrongLink };
+// MayBeChance is for two sets that did move together, but so slowly that two unrelated
+// ones often would as well.
+enum class Verdict { NotEnoughData, NoClearLink, MayBeChance, Link, StrongLink };
 
 struct Answer
 {
@@ -47,9 +49,10 @@ struct Answer
 
 // Fewer than 30 matched days is never enough for an answer (rule of thumb from
 // the requirements). A link has to be at least 0.2, and larger than chance alone
-// would often give for that many days. With more than two groups, chance alone gives
-// more, so `groups` says how many were compared by correlationRatio().
-Answer answer(const std::vector<Pair> &pairs, std::optional<double> correlation, int groups = 2);
+// would often give for that many days. Days that are much like the day before count for
+// less, and where both sets rose or fell all along, the link has to show without that too.
+// This one compares numbers, with pearson().
+Answer answer(const std::vector<Pair> &pairs);
 
 // The average of the first set on the days when the second was in its lowest,
 // middle and highest third. Equal values always land in the same group.
@@ -69,5 +72,8 @@ std::vector<Group> byCategory(const std::vector<Pair> &pairs, std::size_t catego
 // when nothing else makes it change. With two categories it is the size of Pearson's
 // figure. Nothing in the same cases, or when there is only one category.
 std::optional<double> correlationRatio(const std::vector<Pair> &pairs, const std::vector<Group> &groups);
+// The same answer for categories, with correlationRatio(). Chance alone gives more when
+// there are more of them, so then more is needed.
+Answer answer(const std::vector<Pair> &pairs, const std::vector<Group> &groups);
 
 }

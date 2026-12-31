@@ -221,12 +221,12 @@ std::vector<std::optional<Match>> findMatches(const ImportDraft &draft, const st
         reading.unit.clear();
         takeUnitFromName(reading);
         // Some kinds hold one value for each time, and others can hold several.
-        const std::vector<Record> values = draft.records(i, Kind::Number);
-        const std::vector<Record> events = draft.records(i, Kind::Note);
+        const std::vector<Record> values = draft.records(i, false);
+        const std::vector<Record> events = draft.records(i, true);
         for (std::size_t s = 0; s < sets.size(); ++s) {
             const DataSet &set = sets[s];
             const bool named = sameName(set, draft.columnNames()[i], reading);
-            Overlap overlap = compare(set, holdsOneValue(set.reading.kind) ? values : events, reading, !named);
+            Overlap overlap = compare(set, draft.keepsRepeats(set.reading) ? events : values, reading, !named);
             if (!named && (overlap.changed || overlap.turns < EnoughTurns || (overlap.added && !overlap.fits)))
                 continue;
             const Join join = suggestion(overlap);

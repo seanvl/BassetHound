@@ -211,7 +211,7 @@ QVariantMap YesNoModel::answer() const
     int moreNeeded = 0;
     for (size_t i = 1; i < m_rows.size(); ++i) {
         const Matched matched = match(first, asNumbers(m_rows[i].days), m_from, m_to);
-        found.push_back({&m_rows[i], halves(matched.pairs, 0.5), basset::answer(matched.pairs, pearson(matched.pairs))});
+        found.push_back({&m_rows[i], halves(matched.pairs, 0.5), basset::answer(matched.pairs)});
         const int needed = found.back().answer.moreNeeded;
         moreNeeded = i == 1 ? needed : std::min(moreNeeded, needed);
     }
@@ -242,6 +242,17 @@ QVariantMap YesNoModel::answer() const
                    tr("That was so on %1 of those %2 days, and on %3 of the other %4. It does not prove that one "
                       "caused the other.")
                        .arg(percent(with.average)).arg(with.days).arg(percent(without.average)).arg(without.days),
+                   unlinked.isEmpty() ? QString() : tr("No clear link: %1.").arg(unlinked.join(QStringLiteral(", "))));
+    }
+    for (const Found &one : found) {
+        if (one.answer.verdict != Verdict::MayBeChance)
+            continue;
+        const YesNoText other = textOf(*one.row);
+        return say(tr("Could be chance"),
+                   tr("%1 went with %2, but that could be chance.")
+                       .arg(main.exact(true), YesNoText::inSentence(other.exact(*one.answer.correlation > 0))),
+                   tr("At least one of them changed slowly here, and two things that have nothing to do with each other "
+                      "often seem to move together then. A longer time range can make it clearer."),
                    unlinked.isEmpty() ? QString() : tr("No clear link: %1.").arg(unlinked.join(QStringLiteral(", "))));
     }
     if (!unlinked.isEmpty())

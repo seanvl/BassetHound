@@ -32,7 +32,8 @@ class LogModel : public QObject
     // One for each thing that can be logged: key, name, way, yes, no, options, unit, last,
     // error, saved and ways. `way` is yesno, levels, scale, number, words or note.
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
-    // An entry that is there already at that time, with another value.
+    // What is there already: name, when, old and new. `adds` says whether the new one can be
+    // added to it, and `together` is what the day then comes to.
     Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY changed)
     Q_PROPERTY(QString newNameError READ newNameError NOTIFY changed)
     Q_PROPERTY(QString newValueError READ newValueError NOTIFY changed)
@@ -68,10 +69,16 @@ public:
     // there is a conflict for the user to settle.
     Q_INVOKABLE bool log(const QString &key, const QString &value);
     Q_INVOKABLE void settle(bool useNew);
+    // Saves it next to what is there, so that the day adds up.
+    Q_INVOKABLE void addToDay();
     // Takes back the entry that was just saved.
     Q_INVOKABLE void undo();
     // Starts something new with its first entry. `way` is yesno, scale, number or note.
-    Q_INVOKABLE bool create(const QString &name, const QString &way, const QString &unit, const QString &value);
+    // Several of a number on one day are added up if `addUp` says so, or averaged.
+    Q_INVOKABLE bool create(const QString &name, const QString &way, const QString &unit, const QString &value,
+                            bool addUp = false);
+    // Whether numbers with that name and unit most likely add up.
+    Q_INVOKABLE static bool addsUp(const QString &name, const QString &unit);
     // What yes and no would be called for something with that name.
     Q_INVOKABLE static QStringList answersFor(const QString &name);
     // Changes how a thing is logged, to yesno, levels or scale.
@@ -105,14 +112,16 @@ private:
     static std::optional<std::string> textFor(const basset::Reading &reading, const QString &value, QString &error);
     static QString shown(const basset::Reading &reading, const std::string &text);
     QString shown(const basset::When &when) const;
-    bool put(const QString &key, const basset::Record &record, bool replace);
+    enum class Put { Next, Instead, AddUp };
+    bool put(const QString &key, const basset::Record &record, Put how);
 
     struct Saved
     {
         QString key;
         QString text;
         basset::Record record;
-        std::optional<basset::Record> before; // what it replaced
+        std::vector<basset::Record> before = {}; // what it replaced
+        std::optional<basset::Combine> combine = {}; // how the day was combined, if that changed
         bool isNew = false; // whether the data set was made for it
         bool canUndo = false;
     };

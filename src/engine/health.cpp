@@ -196,6 +196,8 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
         }
         if (columns[i] == Sleep)
             reading.unit = "hours";
+        if (columns[i] == StepCount)
+            reading.combine = Combine::Total; // so that steps logged by hand can be added
         draft.readings[i + 1] = reading;
     }
     std::size_t place = columns.size() + 1;

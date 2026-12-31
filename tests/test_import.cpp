@@ -413,6 +413,53 @@ private slots:
         QVERIFY(!app.problem().isEmpty());
         QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
     }
+
+    // The app asks once whether the same amount twice is one or two, and only when it matters.
+    void sameAmountTwice()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        const QByteArray file = "Date,Amount\n2026-01-01,5\n2026-01-01,12\n2026-01-02,5\n2026-01-02,5\n";
+        app.importFile(write(file));
+        TidyModel &tidy = *app.tidy();
+        QVERIFY(tidy.repeats().contains(QStringLiteral("5 on Jan 2, 2026")));
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!tidy.error().isEmpty());
+        tidy.columns()->setCombine(0, int(Combine::Average));
+        QVERIFY(tidy.repeats().isEmpty());
+        tidy.columns()->setCombine(0, int(Combine::Total));
+        tidy.setRepeatsCount(1);
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.measureSeries(0).values[0].value(), 17.0);
+        QCOMPARE(app.measureSeries(0).values[1].value(), 10.0);
+
+        app.importFile(write(file)); // again
+        QVERIFY(tidy.nothingNew() && tidy.repeats().isEmpty());
+        app.cancelTidy();
+        app.importFile(write(file + "2026-01-01,5\n")); // a purchase that came in later
+        QVERIFY(!tidy.nothingNew() && !tidy.repeats().isEmpty());
+        tidy.setRepeatsCount(1);
+        QVERIFY(app.finishTidy());
+        QCOMPARE(app.measureSeries(0).values[0].value(), 22.0);
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(5));
+    }
+
+    // Two yes answers or two moods are never added up.
+    void onlySensibleWays()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Walk,Noise\n2026-01-01,5,yes,40\n2026-01-02,6,no,50\n2026-01-03,7,yes,45\n"));
+        const auto ways = [&](const char *name) {
+            ColumnsModel *columns = app.tidy()->columns();
+            return columns->index(rowNamed(columns, QLatin1String(name))).data(ColumnsModel::CombinesRole).toList();
+        };
+        QVERIFY(!ways("Mood").contains(int(Combine::Total)));
+        QVERIFY(!ways("Walk").contains(int(Combine::Total)) && !ways("Walk").contains(int(Combine::Average)));
+        QVERIFY(ways("Noise").contains(int(Combine::Total)));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestImport)

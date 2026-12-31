@@ -54,7 +54,8 @@ int ColumnsModel::rowCount(const QModelIndex &parent) const
 
 QHash<int, QByteArray> ColumnsModel::roleNames() const
 {
-    return {{NameRole, "name"}, {UnitRole, "unit"}, {KindRole, "kind"}, {CombineRole, "combine"},
+    return {{NameRole, "name"}, {UnitRole, "unit"}, {KindRole, "kind"},
+            {CombineRole, "combine"}, {CombinesRole, "combines"}, {SeveralRole, "several"},
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
             {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
             {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"},
@@ -74,7 +75,15 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
     case KindRole:
         return int(column.reading.kind);
     case CombineRole:
-        return int(column.reading.combine);
+        return int(combineOf(column.reading));
+    case CombinesRole: {
+        QVariantList choices;
+        for (const Combine choice : combineChoices(column.reading))
+            choices.append(int(choice));
+        return choices;
+    }
+    case SeveralRole:
+        return column.several;
     case LowRole:
         return QString::number(column.reading.low);
     case HighRole:

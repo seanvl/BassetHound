@@ -14,6 +14,8 @@ Card {
     required property string unit
     required property int kind
     required property int combine
+    required property int several // times in the file with more than one value
+    required property var combines // the ways that make sense for it
     required property string low
     required property string high
     required property string why
@@ -35,6 +37,9 @@ Card {
     // These are in the order that the app keeps them in.
     readonly property var kindNames: [qsTr("Mood"), qsTr("Number"), qsTr("Yes or no"),
         qsTr("Category"), qsTr("Note"), "", qsTr("Medication")]
+    readonly property var combineNames: kind === 2 && !combines.includes(0)
+        ? ["", "", qsTr("The first answer"), qsTr("The last answer"), qsTr("Yes if any was yes"), qsTr("Yes only if all were")]
+        : [qsTr("Their average"), qsTr("Their total"), qsTr("The first"), qsTr("The last"), qsTr("The highest"), qsTr("The lowest")]
     readonly property bool isMood: kind === 0
     readonly property bool isNumber: kind === 1
     readonly property bool isLeftOut: kind === 5
@@ -160,11 +165,17 @@ Card {
             visible: card.isMood || card.isNumber || card.kind === 2
             width: card.half
             label: qsTr("Several on one day become")
-            options: [qsTr("Their average"), qsTr("Their total"), qsTr("The first"), qsTr("The last"),
-                qsTr("The highest"), qsTr("The lowest")]
-            current: card.combine
-            onChosen: index => App.tidy.columns.setCombine(card.index, index)
+            options: card.combines.map(way => card.combineNames[way])
+            current: card.combines.indexOf(card.combine)
+            onChosen: index => App.tidy.columns.setCombine(card.index, card.combines[index])
         }
+    }
+    Words {
+        visible: card.several > 0 && card.isNumber && !card.isJoined && card.about === ""
+        text: (card.several === 1 ? qsTr("One date or time in this file has more than one value.")
+                                  : qsTr("%1 dates or times in this file have more than one value.").arg(card.several))
+            + " " + (card.combine === 1 ? qsTr("They are added up.")
+                                        : qsTr("If they are amounts that add up, choose their total."))
     }
     Words {
         visible: card.isMedication && !card.isJoined && text !== ""
