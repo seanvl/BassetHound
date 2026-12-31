@@ -38,6 +38,8 @@ class AppModel : public QObject
 
     Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
     Q_PROPERTY(bool importing READ isImporting NOTIFY tidyChanged)
+    // Everything in the file is in the project already.
+    Q_PROPERTY(bool nothingNew READ nothingNew NOTIFY tidyChanged)
     Q_PROPERTY(QString tidyText READ tidyText NOTIFY tidyChanged)
     Q_PROPERTY(QVariantList dateColumns READ dateColumns NOTIFY tidyChanged)
     Q_PROPERTY(QVariantList otherColumns READ otherColumns NOTIFY tidyChanged)
@@ -75,6 +77,7 @@ public:
     bool hasData() const;
     ColumnsModel *columns() { return &m_columns; }
     bool isImporting() const { return bool(m_draft); }
+    bool nothingNew() const;
     QString tidyText() const;
     // The columns that hold usable dates, as name, first values and how many are blank.
     QVariantList dateColumns() const;
@@ -126,6 +129,7 @@ public:
     Q_INVOKABLE QString editProject(const QString &id, const QString &name, const QString &description);
     Q_INVOKABLE void openProject(const QString &id);
     Q_INVOKABLE void deleteProject(const QString &id);
+    Q_INVOKABLE void setFavorite(const QString &id, bool favorite);
     // What is in the folder moves up. No project is deleted.
     Q_INVOKABLE void deleteFolder(const QString &id);
     Q_INVOKABLE void openSample();
@@ -180,12 +184,16 @@ private:
     void setNotice(const QString &notice);
     void setTidyError(const QString &error);
     void showDraft();
+    // Compares the draft with what the project has.
+    void findMatches();
+    void putMatches(QList<ColumnsModel::Column> &columns) const;
     // The name of a column of the draft and what its first rows hold.
     QVariantMap preview(size_t column) const;
     // Whether a column of the draft gets a panel of its own.
     bool isData(size_t column) const;
     void reject(const QString &fileName, const QString &title, const QString &fix);
     void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
+    void reportNotSaved(const QString &error); // nothing to report if it is empty
     // Swaps in a changed project if it can be saved.
     bool keep(const basset::Project &project);
 
@@ -203,6 +211,7 @@ private:
     QString m_notice;
     ColumnsModel m_columns;
     std::unique_ptr<basset::ImportDraft> m_draft;
+    std::vector<std::optional<basset::Match>> m_matches; // for each column of the draft
     QString m_fileName; // of the draft
     QString m_tidyError;
     QString m_mainKey;

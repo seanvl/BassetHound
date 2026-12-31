@@ -42,12 +42,15 @@ int main(int argc, char *argv[])
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
         QStringLiteral("With --import, accept what the app guessed and show the chart."));
+    const QCommandLineOption then(QStringLiteral("then"),
+        QStringLiteral("With --import and --accept, import another file into the same project."),
+        QStringLiteral("file"));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, edit});
+                       import, accept, then, edit});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -71,6 +74,8 @@ int main(int argc, char *argv[])
         model.importFile(QUrl::fromLocalFile(file.absoluteFilePath()));
         if (parser.isSet(accept))
             model.finishTidy();
+        if (parser.isSet(then))
+            model.importFile(QUrl::fromLocalFile(QFileInfo(parser.value(then)).absoluteFilePath()));
     }
     if (parser.isSet(search))
         model.list()->setSearch(parser.value(search));

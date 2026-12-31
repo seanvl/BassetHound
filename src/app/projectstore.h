@@ -23,10 +23,11 @@ public:
     QString save(const basset::Project &project) const;
     QString remove(const QString &id) const;
 
-    // How the projects are arranged. If the file can't be read, `problem` says so,
-    // and a copy of it is kept.
-    basset::Library loadLibrary(QString *problem) const;
-    QString saveLibrary(const basset::Library &library) const;
+    // How the projects are arranged. If the file can't be read, `problem` says so.
+    basset::Library loadLibrary(QString *problem);
+    // Returns an error to show, or nothing. A file that this app can't read is
+    // copied first, and nothing is saved if that fails.
+    QString saveLibrary(const basset::Library &library);
 
     // Adds a rejected import to the log: where and why, never the values.
     void logRejected(const QString &fileName, const QStringList &reasons) const;
@@ -35,4 +36,5 @@ private:
     QString pathOf(const QString &id) const;
     QString libraryPath() const;
     QDir m_folder;
+    bool m_libraryUnread = false; // there is a file, and what is in it is not loaded
 };

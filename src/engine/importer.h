@@ -10,6 +10,13 @@
 
 namespace basset {
 
+// Whether a data set of this kind has at most one value at a time. Two events with
+// the same name at the same time are two events.
+inline bool holdsOneValue(Kind kind)
+{
+    return kind == Kind::Mood || kind == Kind::Number || kind == Kind::YesNo;
+}
+
 // Something wrong with the file as a whole.
 struct FileError
 {
@@ -69,6 +76,9 @@ public:
 
     // Every problem in the file, in order.
     std::vector<Problem> check() const;
+    // What a column holds, in order of time. A kind that holds one value for each
+    // time leaves out repeats.
+    std::vector<Record> records(std::size_t column, Kind kind) const;
     // The data sets to save, without ids or a source. Only use this when check()
     // finds nothing.
     std::vector<DataSet> dataSets() const;

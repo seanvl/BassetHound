@@ -21,6 +21,8 @@ Card {
     required property string nameError
     required property string scaleError
     required property string key
+    required property var match // the data set in the project that this goes with, if any
+    required property int join
 
     signal deleteAsked()
 
@@ -30,6 +32,8 @@ Card {
     readonly property bool isMood: kind === 0
     readonly property bool isNumber: kind === 1
     readonly property bool isLeftOut: kind === 5
+    // It goes into that data set, which already has a name and a kind.
+    readonly property bool isJoined: join !== 1 && !isLeftOut
     readonly property real half: width < 560 ? width - 40 : (width - 52) / 2
 
     Item {
@@ -39,12 +43,13 @@ Card {
             id: title
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - leave.width - 12
-            text: card.name === "" ? qsTr("(no name)") : card.name
+            text: card.isJoined ? card.match.name : card.name === "" ? qsTr("(no name)") : card.name
             font { pixelSize: 21; weight: Font.ExtraBold }
             opacity: card.isLeftOut ? 0.5 : 1
         }
         PushButton {
             id: leave
+            visible: !card.isJoined || !card.match.nothingNew // where it would change nothing
             anchors.right: parent.right
             text: card.isLeftOut ? qsTr("Bring it back") : qsTr("Leave it out")
             Accessible.name: (card.isLeftOut ? qsTr("Bring back %1") : qsTr("Leave out %1")).arg(card.name)
@@ -52,11 +57,36 @@ Card {
         }
     }
     Words {
+        visible: card.match.title !== undefined && !card.isLeftOut
+        text: card.match.title ?? ""
+        font.weight: Font.Bold
+    }
+    Words {
+        visible: card.match.title !== undefined && !card.isLeftOut
+        text: card.match.text ?? ""
+    }
+    Flow {
+        visible: (card.match.options ?? []).length > 0 && !card.isLeftOut
+        width: parent.width
+        spacing: 10
+        Repeater {
+            model: card.match.options ?? []
+            PushButton {
+                required property var modelData
+                width: Math.min(implicitWidth, parent.width)
+                text: modelData.text
+                chosen: card.join === modelData.join
+                onClicked: App.columns.setJoin(card.index, modelData.join)
+            }
+        }
+    }
+    Words {
+        visible: !card.isJoined
         quiet: true
         text: card.isLeftOut ? qsTr("Left out.") + " " + card.why : card.why + (card.isMood ? " " + qsTr("Shown as seven named levels.") : "")
     }
     Flow {
-        visible: !card.isLeftOut
+        visible: !card.isLeftOut && !card.isJoined
         width: parent.width
         spacing: 12
         Choice {
@@ -110,7 +140,7 @@ Card {
         }
     }
     ErrorText {
-        text: card.isMood ? card.scaleError : ""
+        text: card.isMood && !card.isJoined ? card.scaleError : ""
     }
     PushButton {
         visible: !App.importing // until then, leaving it out does the same

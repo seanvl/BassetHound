@@ -24,7 +24,8 @@ constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "firs
 const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
                                                  "created", "dataSets", "city", "layers", "mayAskNasa", "weather"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
-                                                 "decimalComma", "source", "records"};
+                                                 "decimalComma", "source", "column", "records",
+                                                 "replaced"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
 const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
                                                  "version", "figures"};
@@ -36,15 +37,20 @@ int indexOf(const std::array<std::string_view, Size> &words, const std::string &
     return it == words.end() ? -1 : static_cast<int>(it - words.begin());
 }
 
-Json toJson(const DataSet &set)
+Json toJson(const std::vector<Record> &from)
 {
     Json records = Json::list();
-    for (const Record &record : set.records) {
+    for (const Record &record : from) {
         Json pair = Json::list();
         pair.add(record.when.toString());
         pair.add(record.text);
         records.add(std::move(pair));
     }
+    return records;
+}
+
+Json toJson(const DataSet &set)
+{
     Json json = Json::object();
     json.set("id", set.id);
     json.set("name", set.reading.name);
@@ -55,9 +61,26 @@ Json toJson(const DataSet &set)
     json.set("high", set.reading.high);
     json.set("decimalComma", set.reading.decimalComma);
     json.set("source", set.source);
-    json.set("records", std::move(records));
+    if (!set.column.empty())
+        json.set("column", set.column);
+    json.set("records", toJson(set.records));
+    if (!set.replaced.empty())
+        json.set("replaced", toJson(set.replaced));
     json.addMissing(set.others);
     return json;
+}
+
+// False if any of them is damaged.
+bool readRecords(const Json &json, std::vector<Record> &records)
+{
+    for (const Json &pair : json.items()) {
+        const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
+        // There is no place to keep more than a time and a value.
+        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text || pair.items().size() != 2)
+            return false;
+        records.push_back({when.when, pair.at(1).toText()});
+    }
+    return true;
 }
 
 std::optional<DataSet> dataSetFrom(const Json &json)
@@ -76,13 +99,9 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     set.reading.high = json["high"].toNumber(1);
     set.reading.decimalComma = json["decimalComma"].toBool();
     set.source = json["source"].toText();
-    for (const Json &pair : json["records"].items()) {
-        const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
-        // There is no place to keep more than a time and a value.
-        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text || pair.items().size() != 2)
-            return std::nullopt;
-        set.records.push_back({when.when, pair.at(1).toText()});
-    }
+    set.column = json["column"].toText();
+    if (!readRecords(json["records"], set.records) || !readRecords(json["replaced"], set.replaced))
+        return std::nullopt;
     set.others = json.except(DataSetNames);
     return set;
 }

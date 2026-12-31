@@ -71,7 +71,7 @@ static bool nameBefore(const QString &a, const QString &b)
     return QString::localeAwareCompare(a.toCaseFolded(), b.toCaseFolded()) < 0;
 }
 
-ProjectList::ProjectList(const ProjectStore &store, const QList<Project> &projects, QObject *parent)
+ProjectList::ProjectList(ProjectStore &store, const QList<Project> &projects, QObject *parent)
     : QAbstractListModel(parent)
     , m_store(store)
     , m_projects(projects)
@@ -418,11 +418,11 @@ QString ProjectList::moveProject(const QString &id, const QString &to)
     return keep(library);
 }
 
-void ProjectList::setFavorite(const QString &project, bool favorite)
+QString ProjectList::setFavorite(const QString &project, bool favorite)
 {
-    m_library.projects[project.toStdString()].favorite = favorite;
-    m_store.saveLibrary(m_library); // only a convenience, so a failure is not reported
-    refresh();
+    Library library = m_library;
+    library.projects[project.toStdString()].favorite = favorite;
+    return keep(library);
 }
 
 QVariantList ProjectList::places(const QString &id) const
@@ -457,16 +457,16 @@ void ProjectList::opened(const QString &project)
     refresh();
 }
 
-void ProjectList::place(const QString &project, const QString &folder)
+QString ProjectList::place(const QString &project, const QString &folder)
 {
     const std::string target = folder.toStdString();
-    if (!m_library.find(target))
-        return;
-    m_library.projects[project.toStdString()].folder = target;
-    for (Folder *at = m_library.find(target); at; at = m_library.find(at->parent))
+    Library library = m_library;
+    if (!library.find(target))
+        return {};
+    library.projects[project.toStdString()].folder = target;
+    for (Folder *at = library.find(target); at; at = library.find(at->parent))
         at->open = true;
-    m_store.saveLibrary(m_library);
-    refresh();
+    return keep(library);
 }
 
 void ProjectList::forget(const QString &project)

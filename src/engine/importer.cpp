@@ -325,6 +325,25 @@ std::vector<Problem> ImportDraft::check() const
     return problems;
 }
 
+std::vector<Record> ImportDraft::records(std::size_t column, Kind kind) const
+{
+    std::vector<Record> records;
+    for (std::size_t r = 0; r < m_table.rows.size(); ++r) {
+        const std::string_view cell = m_table.rows[r].cell(column);
+        if (!cell.empty())
+            records.push_back({m_dates[r].when, std::string(cell)});
+    }
+    std::stable_sort(records.begin(), records.end(),
+                     [](const Record &a, const Record &b) { return a.when < b.when; });
+    // The same value twice at the same time counts once.
+    if (holdsOneValue(kind)) {
+        const auto end = std::unique(records.begin(), records.end(),
+                                     [](const Record &a, const Record &b) { return a.when == b.when; });
+        records.erase(end, records.end());
+    }
+    return records;
+}
+
 std::vector<DataSet> ImportDraft::dataSets() const
 {
     std::vector<DataSet> sets;
@@ -333,20 +352,8 @@ std::vector<DataSet> ImportDraft::dataSets() const
             continue;
         DataSet set;
         set.reading = readings[i];
-        for (std::size_t r = 0; r < m_table.rows.size(); ++r) {
-            const std::string_view cell = m_table.rows[r].cell(i);
-            if (!cell.empty())
-                set.records.push_back({m_dates[r].when, std::string(cell)});
-        }
-        std::stable_sort(set.records.begin(), set.records.end(),
-                         [](const Record &a, const Record &b) { return a.when < b.when; });
-        // The same value twice at the same time counts once. Two events with the
-        // same name at the same time are two events.
-        if (set.reading.canBeCharted() || set.reading.kind == Kind::YesNo) {
-            const auto end = std::unique(set.records.begin(), set.records.end(),
-                                         [](const Record &a, const Record &b) { return a.when == b.when; });
-            set.records.erase(end, set.records.end());
-        }
+        set.column = m_names[i];
+        set.records = records(i, set.reading.kind);
         sets.push_back(std::move(set));
     }
     return sets;

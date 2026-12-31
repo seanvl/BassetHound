@@ -53,6 +53,7 @@ made-up weather in `tests`.
 | `mood-and-sleep.csv` | A year of mood, sleep, coffee and notes |
 | `mood-with-mistakes.csv` | How the app refuses a file with mistakes in it |
 | `house-log.csv` | Columns that the app has to guess at |
+| `house-log-later.csv` | The same log a month later, to import into the same project |
 | `two-dates.csv` | Two date columns, so the app asks which one to use |
 | `unclear-dates.csv` | Dates that can be read two ways |
 
@@ -118,7 +119,8 @@ pictures of the app, listed under "Artifacts" on the run's page.
   keeps it fast and quick to test: `make engine-test` builds and tests it by
   itself. Use Qt there too where it makes the code better. `src/app` holds the chart and what the screens do, and `src/app/qml` holds the screens.
 - A project file keeps every value as it was written in the imported file. How a
-  value is read can change later, but the value itself never does.
+  value is read can change later, but the value itself never does. A value that an
+  import replaces moves to the data set's `replaced` list.
 - Folders, favorites and the date a project was last opened are in `library.json`,
   apart from the projects. If that file is lost, every project is still listed.
 - Import errors say what is wrong, where, and how to fix it. The import log must
