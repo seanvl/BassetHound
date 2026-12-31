@@ -10,7 +10,7 @@ You need Qt 6.4 or newer, CMake 3.21 or newer, and a C++ compiler.
 Ubuntu 24.04, Kubuntu 24.04 and other systems based on them:
 
 ```
-sudo apt install build-essential cmake libgl1-mesa-dev \
+sudo apt install build-essential cmake ninja-build libgl1-mesa-dev \
   qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
   qml6-module-qtquick qml6-module-qtquick-window \
   qml6-module-qtquick-controls qml6-module-qtquick-templates \
@@ -23,8 +23,8 @@ On other systems, install the development packages for Qt Base and Qt
 Declarative. The automatic builds only check Ubuntu 24.04. These should work:
 
 ```
-sudo dnf install gcc-c++ make cmake qt6-qtbase-devel qt6-qtdeclarative-devel   # Fedora
-sudo pacman -S base-devel cmake qt6-base qt6-declarative                       # Arch
+sudo dnf install gcc-c++ make cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel   # Fedora
+sudo pacman -S base-devel cmake ninja qt6-base qt6-declarative                       # Arch
 ```
 
 Then:
@@ -39,6 +39,13 @@ make test   # build and run the tests
 
 The app ends up at `build/linux/src/app/bassethound`. `make clean` deletes
 everything that was built.
+
+Ninja is optional, but without it `make` compiles the screens again every time,
+even when nothing has changed. If you built the app before you installed Ninja, run
+`make clean` once to start using it.
+
+The build compiles as many files at once as your processors and free memory allow.
+If memory still runs low, `make run JOBS=1` compiles one at a time.
 
 To use a Qt that is not the system one, add its folder:
 `make QT=~/Qt/6.11.3/gcc_64`.
