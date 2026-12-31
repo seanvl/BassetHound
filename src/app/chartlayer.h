@@ -45,12 +45,13 @@ public:
     // For a medication. Its values are 1 on a day when the dose was taken, and 0 when one
     // was skipped.
     basset::Course course;
-    std::optional<bool> byDose; // nothing while the user still has to choose
+    bool byDose = false; // each dose apart, and not only taken or not
 
-    // Whether there are several doses, so that there is something to choose.
+    // Whether there are several doses, so that they can be shown apart.
     bool hasSeveralDoses() const { return course.doses.size() > 1; }
-    bool isTogether() const { return !hasSeveralDoses() || !byDose.value_or(false); }
-    bool mustChoose() const { return hasSeveralDoses() && !byDose; }
+    bool isTogether() const { return !hasSeveralDoses() || !byDose; }
+    // What the chart shades: how long each dose was taken, or all of them together.
+    std::vector<basset::DoseSpan> bands() const;
 
     bool isWeather() const { return basset::isWeather(item); }
     // A value in words, such as "8.5 h", "yes" or "Slightly Pleasant".

@@ -719,8 +719,8 @@ void MeasureChart::paintDosesBehind(QPainter *painter) const
     const auto isDoses = [](const Strip &strip) { return strip.layer.form == ChartLayer::Form::Doses; };
     // Only one medication, because two would mix their colors.
     if (const auto strip = std::find_if(m_strips.begin(), m_strips.end(), isDoses);
-        strip != m_strips.end() && !strip->layer.mustChoose()) {
-        for (const DoseSpan &span : strip->layer.course.spans) {
+        strip != m_strips.end()) {
+        for (const DoseSpan &span : strip->layer.bands()) {
             if (const auto place = placeOf(span)) {
                 QColor color = m_layerColor;
                 color.setAlphaF(shadeOf(strip->layer, span) * 0.35);
@@ -754,33 +754,18 @@ void MeasureChart::paintDoses(QPainter *painter, const Strip &strip, const QRect
             painter->drawText(QRectF(left + 6, top, wide - 8, high), Qt::AlignLeft | Qt::AlignVCenter, text);
         }
     };
-    if (layer.mustChoose()) {
-        painter->setBrush(Qt::NoBrush);
-        painter->setPen(QPen(m_muted, 1, Qt::DashLine));
-        painter->drawRoundedRect(QRectF(area.left(), top, area.width(), high), 4, 4);
-        writeIn(tr("Several doses"), area.left(), area.width());
-    } else {
-        // When all doses are shown as one, a change of dose is no break in the band.
-        std::vector<DoseSpan> spans;
-        for (const DoseSpan &span : course.spans) {
-            if (layer.isTogether() && !spans.empty() && span.first.number() <= spans.back().last.number() + 1)
-                spans.back().last = span.last;
-            else
-                spans.push_back(span);
-        }
-        for (const DoseSpan &span : spans) {
-            const auto place = placeOf(span);
-            if (!place)
-                continue;
-            const double wide = place->second - place->first;
-            QColor color = m_layerColor;
-            color.setAlphaF(shadeOf(layer, span));
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(color);
-            painter->drawRoundedRect(QRectF(place->first, top, std::max(1.0, wide - (wide > 6 ? 2 : 0)), high), 4, 4);
-            if (!layer.isTogether() || !layer.hasSeveralDoses())
-                writeIn(toQt(inWords(span.amounts)), place->first, wide);
-        }
+    for (const DoseSpan &span : layer.bands()) {
+        const auto place = placeOf(span);
+        if (!place)
+            continue;
+        const double wide = place->second - place->first;
+        QColor color = m_layerColor;
+        color.setAlphaF(shadeOf(layer, span));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(color);
+        painter->drawRoundedRect(QRectF(place->first, top, std::max(1.0, wide - (wide > 6 ? 2 : 0)), high), 4, 4);
+        if (!layer.isTogether() || !layer.hasSeveralDoses())
+            writeIn(toQt(inWords(span.amounts)), place->first, wide);
     }
 
     const double y = area.bottom() - 4;

@@ -67,6 +67,8 @@ QString YesNoText::rule() const
 {
     if (m_isSpan)
         return tr("Dates you logged");
+    if (!m_layer.course.days.empty())
+        return tr("Until the next dose is due");
     if (m_layer.form == ChartLayer::Form::YesNo)
         return tr("Logged as yes or no");
     if (m_way == Way::Mood) {

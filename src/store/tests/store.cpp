@@ -22,6 +22,21 @@ using namespace basset;
 namespace fs = std::filesystem;
 
 static fs::path folder;
+static std::string self; // the path of this program
+
+// Runs this program again to do `job` with a file, and what it prints goes to `output`. A copy
+// made with fork() alone may not use the libraries of a Mac, and crashed there at times.
+static pid_t started(const char *job, const fs::path &file, int output = -1)
+{
+    const pid_t child = fork();
+    if (child == 0) {
+        if (output >= 0)
+            dup2(output, STDOUT_FILENO);
+        execl(self.c_str(), self.c_str(), job, file.c_str(), static_cast<char *>(nullptr));
+        _exit(127);
+    }
+    return child;
+}
 
 static std::unique_ptr<Store> opened(const fs::path &file)
 {
@@ -287,34 +302,38 @@ static void keepsWhatANewerAppAdded()
     SAME(rows, 1);
 }
 
+constexpr int Batch = 200;
+
+static int saveUntilStopped(const fs::path &file)
+{
+    Store::Problem problem;
+    const auto store = Store::open(file, problem);
+    // First it says that it is there, and then each time that it saved.
+    while (store && write(STDOUT_FILENO, "x", 1) == 1 && store->add("mood", many(Batch, "Neutral"))) { }
+    return 1;
+}
+
 // The app is killed while it saves, again and again, at another moment each time.
 static void survivesBeingStopped()
 {
     const fs::path file = folder / "stopped.db";
     CHECK(opened(file)->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
-    constexpr int Batch = 200;
     std::size_t before = 0;
     int stoppedHalfway = 0;
     for (int round = 0; round < 40; ++round) {
         int saved[2];
         if (pipe(saved) != 0)
             std::exit(1);
-        const pid_t child = fork();
-        if (child == 0) {
-            Store::Problem problem;
-            const auto store = Store::open(file, problem);
-            while (store && store->add("mood", many(Batch, "Neutral"))) {
-                if (write(saved[1], "x", 1) != 1) // the app says "saved"
-                    break;
-            }
-            _exit(1);
-        }
+        const pid_t child = started("save", file, saved[1]);
         close(saved[1]);
+        char one;
+        const bool isThere = read(saved[0], &one, 1) == 1;
+        CHECK(isThere);
         std::this_thread::sleep_for(std::chrono::microseconds(3000 + round * 700));
         kill(child, SIGKILL);
         waitpid(child, nullptr, 0);
         std::size_t said = 0;
-        for (char one; read(saved[0], &one, 1) == 1;)
+        while (read(saved[0], &one, 1) == 1)
             ++said;
         close(saved[0]);
         stoppedHalfway += fs::exists(file.string() + "-journal");
@@ -332,6 +351,22 @@ static void survivesBeingStopped()
 }
 
 // No more than this can be written, as on a full disk.
+static int saveToAFullDisk(const fs::path &file)
+{
+    auto store = opened(file);
+    std::signal(SIGXFSZ, SIG_IGN);
+    const rlim_t limit = rlim_t(fs::file_size(file) + 8192);
+    const rlimit full{limit, limit};
+    setrlimit(RLIMIT_FSIZE, &full);
+    CHECK(!store->add("mood", many(20000, "Neutral")));
+    CHECK(!store->lastError().empty());
+    SAME(store->records("mood")->size(), 100u);
+    const fs::path copy = file.parent_path() / "full-copy.db";
+    CHECK(!store->copyTo(copy) || opened(copy));
+    CHECK(store->remove(store->records("mood")->at(0).id)); // it still works
+    return failures ? 1 : 0;
+}
+
 static void survivesAFullDisk()
 {
     const fs::path file = folder / "full.db";
@@ -340,20 +375,7 @@ static void survivesAFullDisk()
         CHECK(store->save(StoredData{"mood", "Mood", {}, {}, Json::object()}));
         CHECK(store->add("mood", many(100, "Neutral")));
     }
-    const pid_t child = fork();
-    if (child == 0) {
-        auto store = opened(file);
-        std::signal(SIGXFSZ, SIG_IGN);
-        const rlim_t limit = rlim_t(fs::file_size(file) + 8192);
-        const rlimit full{limit, limit};
-        setrlimit(RLIMIT_FSIZE, &full);
-        CHECK(!store->add("mood", many(20000, "Neutral")));
-        CHECK(!store->lastError().empty());
-        SAME(store->records("mood")->size(), 100u);
-        CHECK(!store->copyTo(folder / "full-copy.db") || opened(folder / "full-copy.db"));
-        CHECK(store->remove(store->records("mood")->at(0).id)); // it still works
-        _exit(failures ? 1 : 0);
-    }
+    const pid_t child = started("full", file);
     int status = 1;
     waitpid(child, &status, 0);
     SAME(status, 0);
@@ -373,8 +395,11 @@ static void changesAllOrNothing()
     CHECK(store->add("mood", many(1, "Neutral")));
 }
 
-int main()
+int main(int count, char **arguments)
 {
+    self = arguments[0];
+    if (count == 3)
+        return std::string(arguments[1]) == "save" ? saveUntilStopped(arguments[2]) : saveToAFullDisk(arguments[2]);
     folder = fs::temp_directory_path() / ("basset-store-" + std::to_string(getpid()));
     fs::create_directories(folder);
     keepsEverything();

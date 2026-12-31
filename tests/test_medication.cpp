@@ -75,7 +75,7 @@ class TestMedication : public QObject
 private slots:
     void initTestCase() { QLocale::setDefault(QLocale::c()); }
 
-    void neitherWayIsAssumed()
+    void takenComesBeforeHowMuch()
     {
         QTemporaryDir folder;
         AppModel app(folder.path());
@@ -85,7 +85,7 @@ private slots:
         const int row = rowNamed(columns, QStringLiteral("Pill"));
         const auto data = [&](int role) { return columns->index(row).data(role); };
         QCOMPARE(data(ColumnsModel::KindRole).toInt(), int(Kind::Medication));
-        QCOMPARE(data(ColumnsModel::ByDoseRole).toInt(), -1);
+        QCOMPARE(data(ColumnsModel::ByDoseRole).toInt(), 0);
         QCOMPARE(data(ColumnsModel::DosesRole).toMap()[QStringLiteral("count")].toInt(), 2);
         QCOMPARE(data(ColumnsModel::DosesRole).toMap()[QStringLiteral("skipped")].toInt(), 5);
         QVERIFY(app.finishTidy());
@@ -94,24 +94,27 @@ private slots:
         const QString key = layerKey(app, QStringLiteral("Pill"));
         QVERIFY(!key.isEmpty());
         QVariantMap pill = app.layerAnswer(key, 0)[QStringLiteral("medication")].toMap();
-        QVERIFY(pill[QStringLiteral("choose")].toBool());
-        QCOMPARE(titles(pill), QStringList{QStringLiteral("Mood around a skipped dose")});
+        const QStringList both{QStringLiteral("Mood when taken and not taken"), QStringLiteral("Mood at each dose"),
+                               QStringLiteral("Mood around a skipped dose")};
+        QCOMPARE(titles(pill), both);
+        const auto groups = [&](int section) {
+            return pill[QStringLiteral("sections")].toList()[section].toMap()[QStringLiteral("groups")].toList();
+        };
+        QCOMPARE(groups(0).size(), 2);
+        QCOMPARE(groups(0)[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("Taken"));
+        QCOMPARE(groups(1).size(), 3); // before starting, 10 mg and 20 mg
 
-        // Each way, and back. The records stay as they were in the file.
+        // The chart shows it either way, and the answer has both.
+        QVERIFY(!pill[QStringLiteral("byDose")].toBool());
         app.setByDose(key, true);
         pill = app.layerAnswer(key, 0)[QStringLiteral("medication")].toMap();
-        QVERIFY(!pill[QStringLiteral("choose")].toBool());
-        QCOMPARE(titles(pill)[0], QStringLiteral("Mood at each dose"));
-        QCOMPARE(pill[QStringLiteral("sections")].toList()[0].toMap()[QStringLiteral("groups")].toList().size(), 3);
-        app.setByDose(key, false);
-        pill = app.layerAnswer(key, 0)[QStringLiteral("medication")].toMap();
-        QCOMPARE(titles(pill)[0], QStringLiteral("Mood with and without it"));
-        QCOMPARE(pill[QStringLiteral("sections")].toList()[0].toMap()[QStringLiteral("groups")].toList().size(), 2);
+        QVERIFY(pill[QStringLiteral("byDose")].toBool());
+        QCOMPARE(titles(pill), both);
 
         // It is still so when the app starts again.
         AppModel again(folder.path());
         again.openProject(again.projects()[0].toMap()[QStringLiteral("id")].toString());
-        QVERIFY(!again.layerAnswer(key, 0)[QStringLiteral("medication")].toMap()[QStringLiteral("choose")].toBool());
+        QVERIFY(again.layerAnswer(key, 0)[QStringLiteral("medication")].toMap()[QStringLiteral("byDose")].toBool());
     }
 
     void noRecordIsNotSkipped()
@@ -142,8 +145,10 @@ private slots:
         // The answer says what happened, and does not say why.
         const QVariantMap answer = app.layerAnswer(key, 0);
         QCOMPARE(answer[QStringLiteral("sentence")].toString(),
-                 QStringLiteral("Your mood was worse around skipped doses than on other days."));
-        QVERIFY(answer[QStringLiteral("more")].toString().contains(QStringLiteral("not why")));
+                 QStringLiteral("Your mood was better while you took Pill than while you didn't."));
+        const QString more = answer[QStringLiteral("more")].toString();
+        QVERIFY(more.contains(QStringLiteral("Your mood was worse around skipped doses than on other days.")));
+        QVERIFY(more.contains(QStringLiteral("not why")));
     }
 
     void theGoalDecidesWhatShows()
@@ -209,9 +214,36 @@ private slots:
         app.setAsYesNo(true);
         const auto &row = app.yesNo()->rows()[1];
         QCOMPARE(row.rule.yes, std::string("Pill taken"));
-        QCOMPARE(row.rule.no, std::string("Pill skipped"));
+        QCOMPARE(row.rule.no, std::string("Pill not taken"));
         QCOMPARE(row.days.at(*Day::from(2025, 1, 31)), false); // day 30 is a skipped one
         QCOMPARE(row.days.at(*Day::from(2025, 2, 1)), true);
+        QCOMPARE(row.days.at(*Day::from(2025, 1, 5)), false); // before the first dose
+        QCOMPARE(row.days.count(*Day::from(2025, 2, 12)), size_t(0)); // no record
+    }
+
+    void aWeeklyDoseCountsForItsWeek()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        QByteArray text = "Date,Mood,Weekly\n";
+        const Day first = *Day::from(2025, 1, 1);
+        for (int i = 0; i < 98; ++i) {
+            const bool isDose = i >= 28 && i % 7 == 0;
+            text += toQt(Day(first.number() + i)).toString(Qt::ISODate).toUtf8() + ',' + QByteArray::number(i < 28 ? 3 + i % 2 : i < 63 ? 5 + i % 2 : 7 + i % 2)
+                + ',' + (isDose ? i < 63 ? "2.5 mg" : "5 mg" : "") + '\n';
+        }
+        app.importFile(write(text));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        const QVariantMap medication = app.layerAnswer(layerKey(app, QStringLiteral("Weekly")), 0)[QStringLiteral("medication")].toMap();
+        const QVariantList taken = medication[QStringLiteral("sections")].toList()[0].toMap()[QStringLiteral("groups")].toList();
+        QCOMPARE(taken[0].toMap()[QStringLiteral("days")].toString(), QStringLiteral("70 days"));
+        QCOMPARE(taken[1].toMap()[QStringLiteral("days")].toString(), QStringLiteral("28 days"));
+        app.setAsYesNo(true);
+        const auto &row = app.yesNo()->rows()[1];
+        QCOMPARE(row.days.size(), size_t(98));
+        QCOMPARE(row.days.at(Day(first.number() + 31)), true); // between two doses
     }
 };
 
