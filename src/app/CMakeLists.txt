@@ -15,13 +15,13 @@ qt_add_qml_module(bassethound
         qml/ChartPage.qml
         qml/Choice.qml
         qml/DateCard.qml
+        qml/PreviewColumn.qml
         qml/ColumnCard.qml
         qml/ErrorText.qml
         qml/Field.qml
         qml/ImportPage.qml
         qml/Page.qml
         qml/LayerDialog.qml
-        qml/PreviewColumn.qml
         qml/ProblemDialog.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml

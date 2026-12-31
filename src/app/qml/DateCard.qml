@@ -11,7 +11,9 @@ import BassetHound
 Card {
     id: card
 
-    readonly property bool asksColumn: App.dateColumns.length > 1
+    readonly property var dates: App.dateColumns
+    readonly property var others: App.otherColumns
+    readonly property bool asksColumn: dates.length > 1
 
     color: Theme.dateFill
     border { width: 2; color: Theme.dateLine }
@@ -52,7 +54,7 @@ Card {
     Words {
         visible: card.asksColumn
         text: qsTr("%1 columns in this file hold dates. Which one says when each record happened?")
-            .arg(App.dateColumns.length)
+            .arg(card.dates.length)
         font.weight: Font.DemiBold
     }
     Words {
@@ -78,20 +80,20 @@ Card {
             // Counts, not lists, so that a choice doesn't rebuild the table and
             // lose its place.
             Repeater {
-                model: card.asksColumn ? App.dateColumns.length : 0
+                model: card.asksColumn ? card.dates.length : 0
                 PreviewColumn {
                     required property int index
-                    shown: App.dateColumns[index] ?? nothing
+                    shown: index < card.dates.length ? card.dates[index] : nothing
                     canChoose: true
                     chosen: App.dateColumn === index
                     onClicked: App.dateColumn = index
                 }
             }
             Repeater {
-                model: card.asksColumn ? App.otherColumns.length : 0
+                model: card.asksColumn ? card.others.length : 0
                 PreviewColumn {
                     required property int index
-                    shown: App.otherColumns[index] ?? nothing
+                    shown: index < card.others.length ? card.others[index] : nothing
                 }
             }
         }
