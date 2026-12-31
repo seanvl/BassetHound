@@ -84,7 +84,7 @@ void fillFrom(ChartLayer &layer, const DataSet &set, const Reading &reading, Day
     if (set.reading.kind == Kind::Medication) {
         layer.form = ChartLayer::Form::Doses;
         layer.course = courseOf(set.records, set.reading);
-        layer.byDose = set.reading.medication.byDose;
+        layer.byDose = set.reading.medication.byDose.value_or(false);
         DailyValues taken;
         for (const auto &[day, dose] : layer.course.days)
             taken.emplace_hint(taken.end(), day, dose.skipped == 0 ? 1 : 0);
@@ -140,6 +140,33 @@ QString ChartLayer::figure(double value) const
         return toQt(moodLevelName(moodLevel(value)));
     const QString number = QLocale().toString(value, 'f', decimals);
     return unit.isEmpty() ? number : number + u' ' + unit;
+}
+
+std::vector<DoseSpan> ChartLayer::bands() const
+{
+    if (!isTogether())
+        return course.spans;
+    // A change of dose is no break in the band. A week without its dose is one, but a day is
+    // not: it has its cross, and the band would fall to pieces.
+    std::vector<DoseSpan> bands;
+    for (const DoseSpan &span : course.spans) {
+        if (course.isDaily()) {
+            if (!bands.empty() && span.first.number() <= bands.back().last.number() + 1)
+                bands.back().last = span.last;
+            else
+                bands.push_back(span);
+            continue;
+        }
+        for (const auto &[day, taken] : takenDays(course, span.first, span.last)) {
+            if (taken == 0)
+                continue;
+            if (!bands.empty() && bands.back().last.number() + 1 == day.number())
+                bands.back().last = day;
+            else
+                bands.push_back({day, day, span.amounts});
+        }
+    }
+    return bands;
 }
 
 QString ChartLayer::nameOf(const Project &project, const ChartItem &item)

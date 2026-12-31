@@ -99,7 +99,7 @@ Column {
         visible: panel.answer?.medication?.several ?? false
         width: parent.width
         name: panel.answer?.medication?.name ?? ""
-        current: panel.answer?.medication?.choose ?? true ? -1 : panel.answer.medication.byDose ? 1 : 0
+        current: panel.answer?.medication?.byDose ? 1 : 0
         onChosen: byDose => App.setByDose(panel.compared.key, byDose)
     }
 

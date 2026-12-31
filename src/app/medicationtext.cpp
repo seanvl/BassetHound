@@ -125,18 +125,12 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
     // The names of the kinds of days, for the bars and inside a sentence.
     QStringList doseNames{tr("Before starting")};
     QStringList dosePlaces{tr("before you started")};
-    if (layer.isTogether()) {
-        doseNames.append(layer.hasSeveralDoses() || course.doses.empty() || course.doses[0].empty()
-                             ? tr("While taking it") : toQt(inWords(course.doses[0])));
-        dosePlaces.append(tr("while you took it"));
-    } else {
-        for (const Amounts &amounts : course.doses) {
-            const QString dose = amounts.empty() ? tr("Amount not known") : toQt(inWords(amounts));
-            doseNames.append(dose);
-            // The number stays on the same line as its unit.
-            dosePlaces.append(amounts.empty() ? tr("when the amount is not known")
-                                              : tr("on %1").arg(QString(dose).replace(u' ', QChar::Nbsp)));
-        }
+    for (const Amounts &amounts : course.doses) {
+        const QString dose = amounts.empty() ? tr("Amount not known") : toQt(inWords(amounts));
+        doseNames.append(dose);
+        // The number stays on the same line as its unit.
+        dosePlaces.append(amounts.empty() ? tr("when the amount is not known")
+                                          : tr("on %1").arg(QString(dose).replace(u' ', QChar::Nbsp)));
     }
     doseNames.append(tr("Not taking it"));
     dosePlaces.append(tr("while you didn't take it"));
@@ -153,9 +147,18 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
 
     std::vector<Answer> answers;
     QStringList links; // what was found, in whole sentences
-    // Each dose, once it is known how to show them.
-    const Kinds doses = sorted(values, byDose(course, layer.isTogether(), from, to), from, to);
-    if (!layer.mustChoose()) {
+    // First whether it was taken at all, and then how much.
+    const Kinds taking = sorted(values, byTaken(course, from, to), from, to);
+    answers.push_back(compared(taking));
+    if (isLink(answers.back())) {
+        const bool isBetter = taking.groups[0].average > taking.groups[1].average;
+        links.append(tr("%1 was %2 while you took %3 than while you didn't.")
+                         .arg(measure.name, isBetter ? measure.better : measure.worse, layer.name));
+    }
+    addSection(tr("%1 when taken and not taken").arg(name), taking, {tr("Taken"), tr("Not taken")});
+
+    if (layer.hasSeveralDoses()) {
+        const Kinds doses = sorted(values, byDose(course, from, to), from, to);
         const Answer found = compared(doses);
         answers.push_back(found);
         if (isLink(found)) {
@@ -163,7 +166,7 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
             links.append(tr("%1 was %2 %3 than %4.").arg(measure.name, measure.better,
                                                          dosePlaces[qsizetype(most)], dosePlaces[qsizetype(least)]));
         }
-        addSection(layer.isTogether() ? tr("%1 with and without it").arg(name) : tr("%1 at each dose").arg(name), doses, doseNames);
+        addSection(tr("%1 at each dose").arg(name), doses, doseNames);
     }
 
     // The day of a skipped dose and the two after it, against all other days.
@@ -244,7 +247,11 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
     const auto date = [&locale](Day day) { return locale.toString(toQt(day), QStringLiteral("MMM d, yyyy")); };
     const auto recorded = int(std::count_if(series.values.begin(), series.values.end(), [](const auto &value) { return value.has_value(); }));
     QStringList how;
-    how.append(tr("Each day with a record of %1 is put in the group of the dose at that time, and the bars are the averages of the groups.").arg(name));
+    how.append(tr("Each day with a record of %1 is put in a group, and the bars are the averages of the groups.").arg(name));
+    how.append(course.isDaily()
+                   ? tr("Days before the first dose, with a skipped dose or in a long break count as not taken.")
+                   : tr("A dose counts until the next one is due, or a little longer if that one was late. Days before the "
+                        "first dose, and after a skipped or missed one, count as not taken."));
     how.append(tr("Several doses in one day are one daily total. A skipped dose is never counted as a smaller one."));
     if (hasSkips)
         how.append(tr("The day of a skipped dose and the two days after it are compared with all other days."));
@@ -261,9 +268,8 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
             {QStringLiteral("how"), how.join(u' ')},
             {QStringLiteral("medication"),
              QVariantMap{{QStringLiteral("name"), layer.name},
-                         {QStringLiteral("choose"), layer.mustChoose()},
                          {QStringLiteral("several"), layer.hasSeveralDoses()},
-                         {QStringLiteral("byDose"), layer.byDose.value_or(false)},
+                         {QStringLiteral("byDose"), layer.byDose},
                          {QStringLiteral("taken"), taken},
                          {QStringLiteral("skipped"), skipped},
                          {QStringLiteral("unmarked"), unmarked},

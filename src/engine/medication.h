@@ -65,7 +65,8 @@ struct Course
 Course courseOf(const std::vector<Record> &records, const Reading &reading);
 
 // Splits a name such as "Example 20 mg Oral Tablet", because a health app keeps each strength
-// as a medication of its own. The strength is empty if there is not exactly one.
+// as a medication of its own. The strength is how much one dose has, and is empty when the
+// name does not say it, as for a syrup. A name with two strengths stays whole.
 struct NameParts
 {
     std::string name;
@@ -80,9 +81,15 @@ struct DayKinds
     DailyValues places;
     std::size_t count = 0;
 };
-// 0 is before the first dose, then the doses, and last the other days without one. With
-// `together`, all doses are one.
-DayKinds byDose(const Course &course, bool together, Day from, Day to);
+// 1 on days when it was taken and 0 when not. A dose counts until the next one is due, and
+// longer when that was only a little late, so a weekly one counts for its week. A day without
+// a record of a daily one is left out, as nobody knows. Before the first dose, after a skipped
+// or missed one, and in a long break it was not taken.
+DailyValues takenDays(const Course &course, Day from, Day to);
+// 0 is a day when it was taken, and 1 one when not.
+DayKinds byTaken(const Course &course, Day from, Day to);
+// 0 is before the first dose, then the doses, and last the other days without one.
+DayKinds byDose(const Course &course, Day from, Day to);
 // 0 is the day of a skipped dose, 1 to 3 the days after it, and 4 any other day of the course.
 DayKinds bySkip(const Course &course, Day from, Day to);
 // 0 is the day of a dose, up to 6 days after it, and 7 for longer.

@@ -118,8 +118,8 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.reading.isAboutMood();
     case DosesRole:
         return column.reading.kind == Kind::Medication ? column.doses : QVariantMap();
-    case ByDoseRole: // -1 while the user has not chosen
-        return column.reading.medication.byDose ? int(*column.reading.medication.byDose) : -1;
+    case ByDoseRole:
+        return column.reading.medication.byDose.value_or(false);
     case AsYesNoRole:
         return column.reading.asYesNo;
     case WasMedicationRole:

@@ -51,7 +51,8 @@ enum class Unmarked { Unknown, Taken, Skipped };
 // How a medication is shown.
 struct MedicationChoices
 {
-    // Whether each dose is shown apart. Nothing until the user chose, as the app never assumes it.
+    // Whether the chart shows each dose apart, and not only taken or not. Nothing until the
+    // user chose, and then it is taken or not.
     std::optional<bool> byDose = {};
     Unmarked unmarked = Unmarked::Unknown;
 };

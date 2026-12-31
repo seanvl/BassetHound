@@ -117,8 +117,8 @@ static void spans()
     course = courseOf(records({"10 mg", "10 mg", "5 mg", "5 mg"}), reading);
     SAME(inWords(course.doses[0]), "5 mg");
 
-    const auto days = yesDays(records({"10 mg", "skipped", "", "10 mg"}), reading);
-    SAME(days.size(), 3u);
+    const auto days = yesDays(records({"10 mg", "skipped", "10 mg", "", "10 mg"}), reading);
+    SAME(days.size(), 4u);
     CHECK(days.at(Day(0)) && !days.at(Day(1)));
 }
 
@@ -131,12 +131,28 @@ static void kindsOfDays()
             text += std::to_string(static_cast<int>(place));
         return text;
     };
-    SAME(places(byDose(course, false, Day(0), Day(9))), "0001112233");
-    SAME(byDose(course, false, Day(0), Day(9)).count, 4u);
-    SAME(places(byDose(course, true, Day(0), Day(9))), "0001111122");
+    SAME(places(byDose(course, Day(0), Day(9))), "0001112233");
+    SAME(byDose(course, Day(0), Day(9)).count, 4u);
+    // Not before it started, not on the day of the skipped dose, and not after the last one.
+    SAME(places(byTaken(course, Day(0), Day(9))), "1110010011");
+    // A day without a record of a daily one is left out.
+    SAME(places(byTaken(courseOf(records({"5 mg", "5 mg", "", "5 mg", "5 mg"}), medication()), Day(0), Day(4))), "0000");
+
+    // A weekly dose counts for its week. The third was two days late, the fourth was skipped,
+    // and after the fifth nothing was recorded.
+    std::vector<Record> weekly;
+    for (const auto &[day, text] : std::vector<std::pair<int, std::string>>{{2, "5 mg"}, {9, "5 mg"}, {18, "5 mg"}, {25, "skipped"}, {32, "5 mg"}})
+        weekly.push_back({{Day(day), When::WholeDay}, text});
+    const Course weeks = courseOf(weekly, medication());
+    SAME(weeks.usualGap, 7);
+    SAME(places(byTaken(weeks, Day(0), Day(40))), "11" "00000000000000000000000" "1111111" "0000000" "11");
+    SAME(yesDays(weekly, medication()).size(), 37u);
+    // One that was missed without a record stops counting when the next one was due.
+    SAME(places(byTaken(courseOf(records({"5 mg", "5 mg", "", "5 mg", "5 mg"}, 7), medication()), Day(7), Day(21))), "000000011111110");
+    SAME(byTaken(Course(), Day(0), Day(9)).places.size(), 0u);
     SAME(places(bySkip(course, Day(0), Day(9))), "44012");
     SAME(places(byDaysSince(course, Day(0), Day(9))), "00100");
-    SAME(byDose(Course(), true, Day(0), Day(9)).places.size(), 0u);
+    SAME(byDose(Course(), Day(0), Day(9)).places.size(), 0u);
 }
 
 static void names()
@@ -150,7 +166,23 @@ static void names()
     SAME(split("Example"), "Example|");
     SAME(split("Vitamin B 12"), "Vitamin B 12|");
     SAME(split("One 10 mg / Two 5 mg"), "One 10 mg / Two 5 mg|");
-    SAME(split("One 10 MG/5ML Syrup"), "One 10 MG/5ML Syrup|");
+    SAME(split("One 10 mg Two 5 mg"), "One 10 mg Two 5 mg|");
+    // One pen is one dose.
+    SAME(split("Example 2.5 MG/0.5ML Pen"), "Example|2.5 mg");
+    SAME(split("Example 2.5 mg/0.5 mL subcutaneous pen injector"), "Example|2.5 mg");
+    SAME(split("Example 7.5 MG in 0.5 ML Auto-Injector"), "Example|7.5 mg");
+    SAME(split("Example 40 MG / 2 ML Prefilled Syringe"), "Example|40 mg");
+    SAME(split("Example 1 MG/1 ML Pen"), "Example|1 mg");
+    SAME(split("0.5 ML Substance 5 MG/ML Auto-Injector [Example]"), "Example|2.5 mg");
+    SAME(split("0.5 ML Substance 5 MG/ML Auto-Injector"), "Substance|2.5 mg");
+    // How much was taken is not known: from a bottle, or from a pen with several doses.
+    SAME(split("One 10 MG/5ML Syrup"), "One|");
+    SAME(split("One 5 MG/0.5 ML Oral Suspension"), "One|");
+    SAME(split("One 2 MG/3 ML Pen Injector"), "One|");
+    SAME(split("3 ML Substance 0.68 MG/ML Pen Injector [One]"), "One|");
+    SAME(split("One 100 MG/ML Injection"), "One|");
+    SAME(split("One 90 MCG/puff Inhaler"), "One|");
+    SAME(split("One 50 \u00b5g Tablet"), "One|50 mcg");
     SAME(split("20 mg"), "20 mg|"); // there has to be a name
 }
 
@@ -164,13 +196,16 @@ static void fromHealth()
                      {at(1, 8), "Example, long 10 mg Tablet", 1, false},
                      {at(2, 8), "example, long 20 mg Tablet", 1, true},
                      {at(3, 8), "Other", 1, false},
-                     {at(4, 8), "Other", 2, false}};
+                     {at(4, 8), "Other", 2, false},
+                     {at(3, 8), "Weekly 2.5 MG/0.5ML Pen", 1, false},
+                     {at(10, 8), "Weekly 5 MG/0.5ML Pen", 1, false},
+                     {at(17, 8), "Weekly 5 MG/0.5ML Pen", 1, true}};
     FileError error;
     const auto draft = readHealth(records, error);
     SAME(error.title, "");
     CHECK(draft.check().empty());
     const auto sets = draft.dataSets();
-    SAME(sets.size(), 3u);
+    SAME(sets.size(), 4u);
     SAME(sets[1].reading.name, "Example, long");
     CHECK(sets[1].reading.kind == Kind::Medication);
     SAME(sets[1].records.size(), 3u);
@@ -178,10 +213,14 @@ static void fromHealth()
     SAME(sets[1].records[2].text, "skipped");
     SAME(sets[2].records[0].text, "taken");
     SAME(sets[2].records[1].text, "2 doses");
+    // An injection has another name for each strength, and is still one medication.
+    SAME(sets[3].reading.name, "Weekly");
+    SAME(sets[3].records.size(), 3u);
+    SAME(shape(courseOf(sets[3].records, sets[3].reading)), "3-9 2.5 mg; 10-23 5 mg; ");
 
     // A medication can be all there is.
     records.moods.clear();
-    SAME(readHealth(records, error).dataSets().size(), 2u);
+    SAME(readHealth(records, error).dataSets().size(), 3u);
 }
 
 static void files()

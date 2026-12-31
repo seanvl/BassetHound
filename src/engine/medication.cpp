@@ -10,7 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <set>
+#include <iterator>
+#include <regex>
 
 namespace basset {
 namespace {
@@ -220,50 +221,111 @@ std::optional<int> Course::sinceSkipped(Day day) const
 NameParts splitMedicationName(std::string_view name)
 {
     const std::string text = simplified(name);
-    NameParts parts{text, {}, {}};
+    const std::string low = lower(text); // changes only plain letters, so the places stay the same
+    const NameParts whole{text, {}, {}};
+    const auto numberIn = [](const std::string &digits) { return Reading().number(digits); };
+    const auto has = [&low](std::initializer_list<const char *> words) {
+        return std::any_of(words.begin(), words.end(), [&low](const char *word) { return low.find(word) != std::string::npos; });
+    };
+
+    // Some lists put what is in a pen first: "0.5 ML Example 5 MG/ML Auto-Injector [Brand]".
+    static const std::regex Contents(R"(^(\d[\d.,]*) ?ml )");
+    std::smatch match;
+    std::optional<double> contents;
     std::size_t start = 0;
-    while (start < text.size()) {
-        const std::size_t end = std::min(text.find(' ', start), text.size());
-        const auto [digits, rest] = numberAndRest(std::string_view(text).substr(start, end - start));
-        if (!digits.empty()) {
-            // The unit is right behind the number, or the next word.
-            std::size_t next = end;
-            std::string_view unit = rest;
-            if (unit.empty() && end < text.size()) {
-                next = std::min(text.find(' ', end + 1), text.size());
-                unit = std::string_view(text).substr(end + 1, next - end - 1);
-            }
-            const bool isPlainUnit = isStrength(unitFrom(unit));
-            // Two strengths, or one for each millilitre, are not one amount.
-            if (unit.find('/') != std::string_view::npos || rest.find('/') != std::string_view::npos || parts.strength)
-                return {text, {}, {}};
-            if (isPlainUnit && start > 0) {
-                parts.strength = Reading().number(digits);
-                parts.unit = unitFrom(unit);
-                parts.name = text.substr(0, start - 1);
-                if (next < text.size() && (text[next] == '/' || text.compare(next, 3, " / ") == 0))
-                    return {text, {}, {}};
-                start = next + 1;
-                continue;
-            }
-        }
-        start = end + 1;
+    if (std::regex_search(low, match, Contents)) {
+        contents = numberIn(match[1]);
+        start = static_cast<std::size_t>(match.length());
+    }
+
+    static const std::regex Strength("(^| )(\\d[\\d.,]*) ?(mg|mcg|ug|\u00b5g|\u03bcg|iu|meq)(?=[ /]|$)");
+    const std::string rest = low.substr(start);
+    std::sregex_iterator found(rest.begin(), rest.end(), Strength);
+    // Without a strength there is nothing to take off, and two are not one amount.
+    if (found == std::sregex_iterator() || found->position() == 0 || std::next(found) != std::sregex_iterator())
+        return whole;
+    NameParts parts;
+    parts.name = text.substr(start, static_cast<std::size_t>(found->position()));
+    const auto strength = numberIn((*found)[2]);
+    const std::string unit = unitFrom((*found)[3].str());
+    if (contents) {
+        const std::size_t open = text.rfind('[');
+        if (open != std::string::npos && text.back() == ']' && open + 2 < text.size())
+            parts.name = text.substr(open + 1, text.size() - open - 2);
+    }
+
+    // In a liquid the strength is for some millilitres, and one dose is that much only when they
+    // are all taken at once. Nobody can tell from the name how much syrup was taken.
+    static const std::regex Volume(R"(^ ?(/|in |per ) ?(\d[\d.,]*)? ?ml(?=[ /]|$))");
+    const std::string after = found->suffix();
+    std::optional<double> amount = strength;
+    if (std::regex_search(after, match, Volume)) {
+        const auto volume = match[2].matched ? numberIn(match[2]) : std::nullopt;
+        if (!volume && strength && contents)
+            amount = *strength * *contents;
+        const double taken = volume.value_or(contents.value_or(0));
+        const bool isPoured = has({"oral", "syrup", "suspension", "drop", "elixir", "liquid"});
+        const bool isOnce = has({"auto-injector", "autoinjector", "auto injector", "prefilled syringe",
+                                 "single-dose", "single dose", "single-use", "single use"});
+        const bool isSmall = taken < 1 || (taken == 1 && has({"pen", "inject", "syringe"}));
+        if (taken <= 0 || isPoured || !(isOnce || isSmall))
+            amount.reset();
+    } else if (after.compare(0, 1, "/") == 0 || after.compare(0, 2, " /") == 0) {
+        amount.reset(); // for each puff or hour
+    }
+    if (amount) {
+        parts.strength = amount;
+        parts.unit = unit;
     }
     return parts;
 }
 
-DayKinds byDose(const Course &course, bool together, Day from, Day to)
+DailyValues takenDays(const Course &course, Day from, Day to)
+{
+    DailyValues taken;
+    for (int number = from.number(); number <= to.number(); ++number) {
+        const Day day(number);
+        const auto next = course.days.lower_bound(day);
+        if (next != course.days.end() && next->first == day) {
+            taken[day] = next->second.skipped == 0;
+            continue;
+        }
+        if (std::binary_search(course.unmarked.begin(), course.unmarked.end(), day))
+            continue;
+        bool lasts = false;
+        if (next != course.days.begin()) {
+            const auto &[last, dose] = *std::prev(next);
+            const bool isLate = next != course.days.end() && next->second.skipped == 0
+                && next->first.number() - last.number() <= course.usualGap + course.usualGap / 2;
+            lasts = dose.skipped == 0 && (day.number() - last.number() < course.usualGap || isLate);
+        }
+        taken[day] = lasts;
+    }
+    return taken;
+}
+
+DayKinds byTaken(const Course &course, Day from, Day to)
+{
+    DayKinds kinds;
+    if (course.days.empty())
+        return kinds;
+    kinds.count = 2;
+    for (const auto &[day, taken] : takenDays(course, from, to))
+        kinds.places[day] = 1 - taken;
+    return kinds;
+}
+
+DayKinds byDose(const Course &course, Day from, Day to)
 {
     DayKinds kinds;
     if (course.spans.empty())
         return kinds;
-    const std::size_t doses = together ? 1 : course.doses.size();
+    const std::size_t doses = course.doses.size();
     kinds.count = doses + 2;
     for (int number = from.number(); number <= to.number(); ++number) {
         const Day day(number);
         const auto dose = course.doseOn(day);
-        kinds.places[day] = dose ? static_cast<double>(together ? 1 : *dose + 1)
-            : day < course.spans.front().first ? 0 : static_cast<double>(doses + 1);
+        kinds.places[day] = static_cast<double>(dose ? *dose + 1 : day < course.spans.front().first ? 0 : doses + 1);
     }
     return kinds;
 }
