@@ -53,6 +53,7 @@ made-up weather in `tests`.
 | `mood-and-sleep.csv` | A year of mood, sleep, coffee and notes |
 | `mood-with-mistakes.csv` | How the app refuses a file with mistakes in it |
 | `house-log.csv` | Columns that the app has to guess at |
+| `two-dates.csv` | Two date columns, so the app asks which one to use |
 | `unclear-dates.csv` | Dates that can be read two ways |
 
 To see how the app copes with many projects, let it make up to 500 of them:
@@ -66,6 +67,16 @@ The app keeps its projects in `~/.local/share/Basset Hound`. To leave them alone
 while testing, name another folder:
 `build/linux/src/app/bassethound --data /tmp/basset`. `--help` lists the other
 options.
+
+To start without any earlier data, such as when you switch between versions:
+
+```
+make run FRESH=1
+```
+
+Each time, this empties `build/fresh-data` and keeps the projects there. Your own
+projects are never read, changed or deleted, and plain `make run` shows them again.
+On a Mac, those are in `~/Library/Application Support/Basset Hound`.
 
 ## Mac
 
@@ -112,11 +123,12 @@ pictures of the app, listed under "Artifacts" on the run's page.
   apart from the projects. If that file is lost, every project is still listed.
 - Import errors say what is wrong, where, and how to fix it. The import log must
   never hold values from a file.
+- Saving a project never drops what a newer app put in the file: names that
+  `src/engine/project.cpp` does not list are written back as they were. When you add
+  a name, add it to its list there. When you change what an existing name means, or
+  what a record holds, raise `FileFormat`, so that older apps leave the file alone.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
   possible.
-- Saving never drops saved weather or layers that a newer app put in a project.
-  Names that `WeatherNames` in `src/engine/project.cpp` does not list are written
-  back as they were, so add new ones to it.
 - Only `src/app/weatherlookup.cpp` goes online, and only after the user agreed.
   Tests never ask NASA: `--weather tests/made-up-weather.json` starts the app with
   made-up weather.

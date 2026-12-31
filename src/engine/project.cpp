@@ -19,8 +19,13 @@ constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", 
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
                                                        "lowest"};
 
-// Every name that this app reads in saved weather. All others are kept as they
-// are, so a name that is missing here comes back after the app removes it.
+// Every name that this app reads. All others are kept as they are, so a name that
+// is missing here comes back after the app removes it.
+const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
+                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather"};
+const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
+                                                 "decimalComma", "source", "records"};
+const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
 const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
                                                  "version", "figures"};
 
@@ -51,6 +56,7 @@ Json toJson(const DataSet &set)
     json.set("decimalComma", set.reading.decimalComma);
     json.set("source", set.source);
     json.set("records", std::move(records));
+    json.addMissing(set.others);
     return json;
 }
 
@@ -72,10 +78,12 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     set.source = json["source"].toText();
     for (const Json &pair : json["records"].items()) {
         const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
-        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text)
+        // There is no place to keep more than a time and a value.
+        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text || pair.items().size() != 2)
             return std::nullopt;
         set.records.push_back({when.when, pair.at(1).toText()});
     }
+    set.others = json.except(DataSetNames);
     return set;
 }
 
@@ -204,6 +212,7 @@ std::string Project::write() const
         place.set("name", city->name);
         place.set("latitude", city->place.latitude);
         place.set("longitude", city->place.longitude);
+        place.addMissing(city->others);
         json.set("city", std::move(place));
     }
     Json shown = Json::list();
@@ -228,6 +237,7 @@ std::string Project::write() const
     for (const Weather &saved : weather)
         places.add(toJson(saved));
     json.set("weather", std::move(places));
+    json.addMissing(others);
     return json.write();
 }
 
@@ -254,7 +264,8 @@ std::optional<Project> Project::read(std::string_view text)
     project.description = (*json)["description"].toText();
     const Json &city = (*json)["city"];
     if (city.type() == Json::Object)
-        project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()}};
+        project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()},
+                            city.except(CityNames)};
     for (const Json &item : (*json)["layers"].items()) {
         project.savedLayers.push_back(item);
         const auto layer = layerFromKey(item.toText());
@@ -276,6 +287,7 @@ std::optional<Project> Project::read(std::string_view text)
             return std::nullopt;
         project.weather.push_back(std::move(*weather));
     }
+    project.others = json->except(ProjectNames);
     return project;
 }
 

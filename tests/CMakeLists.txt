@@ -47,6 +47,8 @@ add_screen_test(weather_phone --sample ${weather} --layers temperature --size 39
 add_screen_test(weather_failed --sample --weather ${samples}/house-log.csv --layers temperature --size 390x844)
 add_screen_test(data --sample --edit)
 add_screen_test(tidy --import ${samples}/house-log.csv)
+add_screen_test(two_dates --import ${samples}/two-dates.csv)
+add_screen_test(two_dates_phone --import ${samples}/two-dates.csv --size 390x844)
 add_screen_test(numbers --import ${samples}/house-log.csv --accept)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)

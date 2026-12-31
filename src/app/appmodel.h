@@ -39,7 +39,8 @@ class AppModel : public QObject
     Q_PROPERTY(ColumnsModel *columns READ columns CONSTANT)
     Q_PROPERTY(bool importing READ isImporting NOTIFY tidyChanged)
     Q_PROPERTY(QString tidyText READ tidyText NOTIFY tidyChanged)
-    Q_PROPERTY(QStringList dateColumns READ dateColumns NOTIFY tidyChanged)
+    Q_PROPERTY(QVariantList dateColumns READ dateColumns NOTIFY tidyChanged)
+    Q_PROPERTY(QVariantList otherColumns READ otherColumns NOTIFY tidyChanged)
     Q_PROPERTY(int dateColumn READ dateColumn WRITE setDateColumn NOTIFY tidyChanged)
     Q_PROPERTY(QString dateText READ dateText NOTIFY tidyChanged)
     Q_PROPERTY(QStringList dateOrders READ dateOrders NOTIFY tidyChanged)
@@ -75,9 +76,14 @@ public:
     ColumnsModel *columns() { return &m_columns; }
     bool isImporting() const { return bool(m_draft); }
     QString tidyText() const;
-    QStringList dateColumns() const;
+    // The columns that hold usable dates, as name, first values and how many are blank.
+    QVariantList dateColumns() const;
+    // A few of the other columns, to show next to the dates.
+    QVariantList otherColumns() const;
+    // The position in dateColumns() of the one in use, or -1 if the user still has
+    // to choose.
     int dateColumn() const;
-    void setDateColumn(int column);
+    void setDateColumn(int choice);
     QString dateText() const;
     QStringList dateOrders() const;
     int dateOrder() const;
@@ -174,6 +180,10 @@ private:
     void setNotice(const QString &notice);
     void setTidyError(const QString &error);
     void showDraft();
+    // The name of a column of the draft and what its first rows hold.
+    QVariantMap preview(size_t column) const;
+    // Whether a column of the draft gets a panel of its own.
+    bool isData(size_t column) const;
     void reject(const QString &fileName, const QString &title, const QString &fix);
     void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
     // Swaps in a changed project if it can be saved.

@@ -150,6 +150,50 @@ private slots:
         QCOMPARE(AppModel(folder.path()).projects().size(), 0);
     }
 
+    // Changing a project keeps what a newer version of the app saved in it.
+    void keepsWhatNewerAppsSave()
+    {
+        QTemporaryDir folder;
+        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
+        const QString path = folder.filePath(QStringLiteral("projects/p.json"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"format":1,"id":"p","name":"Newer","main":"d","created":"","dataSets":[)"
+                   R"({"id":"d","name":"Mood","kind":"mood","combine":"average","column":"How I felt",)"
+                   R"("records":[["2026-01-01","5"]]}],"city":{"name":"Oslo","latitude":59.5,"longitude":10.5},)"
+                   R"("layers":["moonlight"],"description":"Mine","goal":"Rest"})");
+        file.close();
+
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("p"));
+        app.addLayer(QStringLiteral("daylight"));
+        app.editData();
+        app.columns()->setName(0, QStringLiteral("Feeling"));
+        QVERIFY(app.finishTidy());
+        app.importFile(write("Date,Sleep\n2026-01-01,7\n"));
+        QVERIFY(app.finishTidy());
+
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray saved = file.readAll();
+        for (const char *kept : {R"("name":"Feeling")", R"("name":"Sleep")", R"("column":"How I felt")",
+                                 R"("layers":["moonlight","daylight"])", R"("description":"Mine")", R"("goal":"Rest")"})
+            QVERIFY2(saved.contains(kept), kept);
+        file.close();
+
+        // The same goes for the example, when it is opened again after its data was deleted.
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"format":1,"id":"p","name":"Made-up example","dataSets":[],"layers":["moonlight"],)"
+                   R"("description":"Mine","goal":"Rest"})");
+        file.close();
+        AppModel again(folder.path());
+        again.openSample();
+        QCOMPARE(again.page(), QStringLiteral("chart"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray example = file.readAll();
+        for (const char *kept : {R"("layers":["moonlight"])", R"("description":"Mine")", R"("goal":"Rest")", R"("records")"})
+            QVERIFY2(example.contains(kept), kept);
+    }
+
     void deletesOneDataSet()
     {
         QTemporaryDir folder;
@@ -490,12 +534,92 @@ private slots:
         AppModel app(folder.path());
         app.createProject(QStringLiteral("Mine"));
         app.importFile(write("Date,Mood\n2026-01-01,5\n"));
-        app.columns()->setKind(0, int(Kind::LeaveOut));
+        app.columns()->setLeftOut(0, true);
         QVERIFY(!app.finishTidy());
         QVERIFY(!app.tidyError().isEmpty());
         app.cancelTidy();
         QCOMPARE(app.page(), QStringLiteral("import"));
         QVERIFY(!app.hasData());
+    }
+
+    void leavingOutCanBeUndone()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Steps\n2026-01-01,5,10\n2026-01-02,6,20\n"));
+        ColumnsModel *columns = app.columns();
+        const auto kind = [&] { return columns->index(1).data(ColumnsModel::KindRole).toInt(); };
+        // It is a button, not one of the kinds.
+        QVERIFY(!columns->index(1).data(ColumnsModel::KindsRole).toList().contains(int(Kind::LeaveOut)));
+        columns->setKind(1, int(Kind::Category));
+        columns->setLeftOut(1, true);
+        QCOMPARE(kind(), int(Kind::LeaveOut));
+        columns->setLeftOut(1, false);
+        QCOMPARE(kind(), int(Kind::Category)); // as it was, not a new guess
+        columns->setKind(1, int(Kind::Number));
+        QVERIFY(app.finishTidy());
+
+        // After saving, it is hidden and its records stay.
+        app.editData();
+        columns->setLeftOut(1, true);
+        QVERIFY(app.finishTidy());
+        app.editData();
+        QCOMPARE(kind(), int(Kind::LeaveOut));
+        columns->setLeftOut(1, false);
+        QCOMPARE(kind(), int(Kind::Number));
+    }
+
+    void asksWhichDatesToUse()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+
+        // With one date column there is nothing to choose, and no other column is
+        // offered.
+        app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+        QCOMPARE(app.dateColumns().size(), 1);
+        QCOMPARE(app.dateColumn(), 0);
+
+        // The blank in "Fixed" is no problem unless that column is chosen.
+        app.importFile(write("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6,\n"));
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QCOMPARE(app.dateColumns().size(), 2);
+        QCOMPARE(app.dateColumn(), -1);
+        QCOMPARE(app.dateText(), QString());
+        // Each is shown by name with its first rows, next to the rest of those rows.
+        const QVariantMap fixed = app.dateColumns()[1].toMap();
+        QCOMPARE(fixed[QStringLiteral("name")].toString(), QStringLiteral("Fixed"));
+        QCOMPARE(fixed[QStringLiteral("values")].toStringList(), QStringList({QStringLiteral("2026-02-01"), QString()}));
+        QCOMPARE(fixed[QStringLiteral("blank")].toInt(), 1);
+        QCOMPARE(app.otherColumns().size(), 1);
+        QCOMPARE(app.otherColumns()[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("Cost"));
+        QCOMPARE(app.columns()->rowCount(), 1); // neither date column is data yet
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidyError().isEmpty());
+        QVERIFY(!app.hasData());
+
+        app.columns()->setName(0, QStringLiteral("Price"));
+        app.setDateColumn(1);
+        QCOMPARE(app.dateColumn(), 1);
+        QCOMPARE(app.tidyError(), QString());
+        QVERIFY(!app.finishTidy());
+        QVERIFY(app.problem()[QStringLiteral("canAdjust")].toBool());
+        app.adjustColumns();
+
+        app.setDateColumn(0); // the app's own guess has to be confirmed too
+        QCOMPARE(app.dateColumn(), 0);
+        QCOMPARE(app.columns()->rowCount(), 2);
+        QCOMPARE(rowNamed(app.columns(), QStringLiteral("Price")), 0);
+        QVERIFY(app.finishTidy());
+        QCOMPARE(toQt(app.mainMeasure()->records[0].when.day), QDate(2026, 1, 1));
+
+        // A mistake that no choice can solve is still reported at once.
+        app.cancelTidy();
+        app.importFile(write("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6\n"));
+        QVERIFY(!app.problem().isEmpty());
+        QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
     }
 
     void unreadableProjectsAreLeftAlone()

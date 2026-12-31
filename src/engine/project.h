@@ -15,6 +15,7 @@ struct DataSet
     Reading reading;
     std::string source; // the name of the file it came from
     std::vector<Record> records; // in order of time
+    Json others = {}; // what a newer app saved about it
 };
 
 // A project holds related data sets and opens on its main measure.
@@ -31,6 +32,7 @@ struct Project
     std::vector<Weather> weather = {}; // looked up so far, one for each place
     std::string description = {}; // in the user's own words
     std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
+    Json others = {}; // what else a newer app saved
 
     bool shows(Layer layer) const;
     // From the first record to the last one, in any of the data sets.
@@ -41,7 +43,8 @@ struct Project
     const DataSet *mainMeasure() const;
 
     // The text of a project's file, and back. Nothing if the text is damaged or
-    // comes from a newer app that this one could misread.
+    // comes from a newer app that this one could misread. What this app does not
+    // know but can leave alone is kept, and written back as it was.
     std::string write() const;
     static std::optional<Project> read(std::string_view text);
 };

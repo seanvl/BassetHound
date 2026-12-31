@@ -87,6 +87,16 @@ def main():
                      ["Front", "Back", "Attic"][i // 19 % 3]])
     write("house-log.csv", rows)
 
+    # Two columns of dates, and only the user knows which one matters.
+    rows = [["Reported", "Repaired", "Cost", "Room"]]
+    pick = random.Random(12)  # its own, so that the other files stay as they are
+    for i in range(60):
+        reported = days[i * 6]
+        repaired = reported + timedelta(days=pick.randint(1, 30))
+        rows.append([reported.isoformat(), repaired.isoformat(), pick.randint(20, 400),
+                     pick.choice(["Kitchen", "Bathroom", "Hall"])])
+    write("two-dates.csv", rows)
+
     # Every date here can be read two ways, so the app has to ask.
     rows = [["Date", "Weight (kg)"]]
     for month in range(1, 13):
