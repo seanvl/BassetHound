@@ -59,6 +59,7 @@ static std::vector<DataSet> finished(const ImportDraft &draft, const QString &fi
 AppModel::AppModel(const QString &folder, QObject *parent)
     : QObject(parent)
     , m_store(folder)
+    , m_list(m_store, m_projects)
 {
     theApp = this;
     int unreadable = 0;
@@ -67,6 +68,10 @@ AppModel::AppModel(const QString &folder, QObject *parent)
         m_notice = tr("%n project file(s) could not be opened, and were left as they are. A newer "
                       "version of the app may have made them. They are in %1.", nullptr, unreadable)
                        .arg(QDir::toNativeSeparators(folder));
+    const QString problem = m_list.load();
+    if (!problem.isEmpty())
+        m_notice += (m_notice.isEmpty() ? QString() : QStringLiteral("\n")) + problem;
+    connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
     connect(&m_columns, &ColumnsModel::edited, this, [this] {
         m_tidyError.clear();
         emit tidyChanged();
@@ -329,25 +334,61 @@ bool AppModel::keep(const Project &project)
     return true;
 }
 
-QString AppModel::createProject(const QString &name)
+QString AppModel::nameProblem(const QString &wanted, const QString &self) const
 {
-    const QString wanted = name.simplified();
     if (wanted.isEmpty())
         return tr("Type a name for the project, such as My mood.");
     for (const Project &project : m_projects) {
-        if (toQt(project.name).compare(wanted, Qt::CaseInsensitive) == 0)
+        if (toQt(project.id) != self && toQt(project.name).compare(wanted, Qt::CaseInsensitive) == 0)
             return tr("You already have a project called %1. Type a different name.")
                 .arg(toQt(project.name));
     }
+    return {};
+}
+
+QString AppModel::createProject(const QString &name, const QString &folder,
+                                const QString &description)
+{
+    const QString wanted = name.simplified();
+    const QString problem = nameProblem(wanted, {});
+    if (!problem.isEmpty())
+        return problem;
     m_current.clear();
-    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false}))
+    if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false,
+              description.trimmed().toStdString()})) {
+        m_list.place(m_current, folder);
+        m_list.opened(m_current);
         setPage(QStringLiteral("import"));
+    }
+    return {};
+}
+
+QString AppModel::editProject(const QString &id, const QString &name, const QString &description)
+{
+    const QString wanted = name.simplified();
+    const QString problem = nameProblem(wanted, id);
+    if (!problem.isEmpty())
+        return problem;
+    for (Project &project : m_projects) {
+        if (toQt(project.id) != id)
+            continue;
+        Project edited = project;
+        edited.name = wanted.toStdString();
+        edited.description = description.trimmed().toStdString();
+        const QString error = m_store.save(edited);
+        if (!error.isEmpty())
+            return error;
+        project = std::move(edited);
+    }
+    emit projectsChanged();
+    emit projectChanged();
     return {};
 }
 
 void AppModel::openProject(const QString &id)
 {
     m_current = id;
+    m_list.opened(id);
     emit projectChanged();
     emit measureChanged();
     setPage(hasData() ? QStringLiteral("chart") : QStringLiteral("import"));
@@ -361,20 +402,26 @@ void AppModel::deleteProject(const QString &id)
     if (m_current == id)
         m_current.clear();
     m_projects.removeIf([&](const Project &project) { return toQt(project.id) == id; });
+    m_list.forget(id);
     emit projectsChanged();
     emit projectChanged();
+}
+
+void AppModel::deleteFolder(const QString &id)
+{
+    setNotice(m_list.deleteFolder(id));
 }
 
 void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
-    QString emptied; // the example, if everything in it was deleted
+    const Project *old = nullptr; // the example, if everything in it was deleted
     for (const Project &project : m_projects) {
         if (toQt(project.name) != name)
             continue;
         if (!project.dataSets.empty())
             return openProject(toQt(project.id));
-        emptied = toQt(project.id);
+        old = &project;
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
@@ -386,11 +433,17 @@ void AppModel::openSample()
                     City{"Oslo, Norway", {59.91, 10.75}}, false}; // as in tools/make_samples.py
     if (const DataSet *main = project.mainMeasure())
         project.mainSet = main->id;
-    if (!emptied.isEmpty())
-        project.id = emptied.toStdString();
-    m_current = emptied;
-    if (keep(project))
+    if (old) { // its data comes back, and what was said about it stays
+        project.id = old->id;
+        project.description = old->description;
+        project.savedLayers = old->savedLayers;
+        project.others = old->others;
+    }
+    m_current = old ? toQt(old->id) : QString();
+    if (keep(project)) {
+        m_list.opened(m_current);
         setPage(QStringLiteral("chart"));
+    }
 }
 
 void AppModel::showProjects()
@@ -494,7 +547,13 @@ void AppModel::importFile(const QUrl &url)
         reading.name = m_draft->readings[i].name;
         m_draft->readings[i] = reading;
     }
-    const auto problems = m_draft->check();
+    auto problems = m_draft->check();
+    // Problems with the dates can wait until it is clear which column holds them.
+    if (!m_draft->dateColumnIsKnown()) {
+        problems.erase(std::remove_if(problems.begin(), problems.end(),
+                                      [](const Problem &problem) { return problem.aboutValue; }),
+                       problems.end());
+    }
     if (problems.empty()) {
         showDraft();
         return setPage(QStringLiteral("tidy"));
@@ -517,7 +576,7 @@ void AppModel::findMatches()
 {
     m_matches.clear();
     // Until the dates are clear, there is nothing to compare.
-    if (current() && m_draft->dateOrder())
+    if (current() && m_draft->dateColumnIsKnown() && m_draft->dateOrder())
         m_matches = basset::findMatches(*m_draft, current()->dataSets);
 }
 
@@ -597,15 +656,14 @@ void AppModel::showDraft()
     QList<ColumnsModel::Column> columns;
     for (size_t i = 0; i < m_draft->readings.size(); ++i) {
         ColumnsModel::Column column{toQt(newId()), m_draft->readings[i], m_draft->facts[i], {}, {},
-                                    !m_draft->isDateOrTime(i)};
-        if (column.shown) {
-            const QString wanted = toQt(column.reading.name);
-            QString name = wanted;
-            for (int n = 2; used.contains(name, Qt::CaseInsensitive); ++n)
-                name = wanted + u' ' + QString::number(n);
-            column.reading.name = name.toStdString();
-            used.append(name);
-        }
+                                    isData(i)};
+        // Hidden ones too, as they show up when the user picks another date column.
+        const QString wanted = toQt(column.reading.name);
+        QString name = wanted;
+        for (int n = 2; used.contains(name, Qt::CaseInsensitive); ++n)
+            name = wanted + u' ' + QString::number(n);
+        column.reading.name = name.toStdString();
+        used.append(name);
         columns.append(column);
     }
     putMatches(columns);
@@ -702,50 +760,87 @@ QString AppModel::tidyText() const
         .arg(QLocale().toString(qulonglong(m_draft->rowCount())), m_fileName);
 }
 
-QStringList AppModel::dateColumns() const
+QVariantMap AppModel::preview(size_t column) const
 {
-    QStringList names;
+    constexpr size_t MostRows = 4;
+    QStringList values;
+    for (size_t row = 0; row < std::min(MostRows, m_draft->rowCount()); ++row)
+        values.append(toQt(shortened(simplified(m_draft->cell(row, column)), 40)));
+    return {{QStringLiteral("name"), toQt(m_draft->columnNames()[column])},
+            {QStringLiteral("values"), values},
+            {QStringLiteral("blank"), int(m_draft->rowCount()) - m_draft->facts[column].filled}};
+}
+
+QVariantList AppModel::dateColumns() const
+{
+    QVariantList choices;
     if (m_draft) {
-        for (const std::string &name : m_draft->columnNames())
-            names.append(toQt(name));
+        for (const size_t column : m_draft->dateColumns())
+            choices.append(preview(column));
     }
-    return names;
+    return choices;
+}
+
+QVariantList AppModel::otherColumns() const
+{
+    constexpr int MostShown = 8; // enough to recognize the rows by
+    QVariantList others;
+    if (!m_draft)
+        return others;
+    const auto &dates = m_draft->dateColumns();
+    for (size_t i = 0; i < m_draft->columnNames().size() && others.size() < MostShown; ++i) {
+        if (std::find(dates.begin(), dates.end(), i) == dates.end())
+            others.append(preview(i));
+    }
+    return others;
 }
 
 int AppModel::dateColumn() const
 {
-    return m_draft ? int(m_draft->dateColumn()) : -1;
+    if (!m_draft || !m_draft->dateColumnIsKnown())
+        return -1;
+    const auto &choices = m_draft->dateColumns();
+    return int(std::find(choices.begin(), choices.end(), m_draft->dateColumn()) - choices.begin());
 }
 
-void AppModel::setDateColumn(int column)
+void AppModel::setDateColumn(int choice)
 {
-    if (!m_draft || column < 0 || size_t(column) == m_draft->dateColumn()
-        || size_t(column) >= m_draft->columnNames().size())
+    if (!m_draft || choice < 0 || size_t(choice) >= m_draft->dateColumns().size() || choice == dateColumn())
         return;
-    m_draft->setDateColumn(size_t(column));
+    m_draft->setDateColumn(m_draft->dateColumns()[size_t(choice)]);
     findMatches();
     // What the user already chose for the other columns stays.
     auto columns = m_columns.columns();
     for (int i = 0; i < columns.size(); ++i)
-        columns[i].shown = !m_draft->isDateOrTime(size_t(i));
+        columns[i].shown = isData(size_t(i));
     putMatches(columns);
     m_columns.setColumns(columns);
 }
 
+bool AppModel::isData(size_t column) const
+{
+    if (m_draft->isDateOrTime(column))
+        return false;
+    // Until the user has chosen, any of the date columns could be the one.
+    const auto &dates = m_draft->dateColumns();
+    return m_draft->dateColumnIsKnown() || std::find(dates.begin(), dates.end(), column) == dates.end();
+}
+
 QString AppModel::dateText() const
 {
-    if (!m_draft)
+    if (!m_draft || !m_draft->dateColumnIsKnown())
         return {};
+    const QString dates = toQt(m_draft->columnNames()[m_draft->dateColumn()]);
     if (m_draft->timeColumn() != ImportDraft::None)
-        return tr("The time of day comes from %1.")
-            .arg(toQt(m_draft->columnNames()[m_draft->timeColumn()]));
-    return tr("A date without a time means the whole day.");
+        return tr("The date comes from the %1 column, and the time of day from %2.")
+            .arg(dates, toQt(m_draft->columnNames()[m_draft->timeColumn()]));
+    return tr("The date comes from the %1 column. A date without a time means the whole day.").arg(dates);
 }
 
 QStringList AppModel::dateOrders() const
 {
     // Only asked when every date in the file could be read two ways.
-    if (!m_draft || m_draft->exampleDate().empty())
+    if (!m_draft || !m_draft->dateColumnIsKnown() || m_draft->exampleDate().empty())
         return {};
     QStringList orders;
     for (const DateOrder order : {DateOrder::MonthFirst, DateOrder::DayFirst})
@@ -818,6 +913,10 @@ bool AppModel::finishTidy()
     if (!current())
         return false;
     const auto &columns = m_columns.columns();
+    if (m_draft && !m_draft->dateColumnIsKnown()) {
+        setTidyError(tr("Choose which column holds the dates. It is the first question on this page."));
+        return false;
+    }
     if (m_draft && !m_draft->dateOrder()) {
         setTidyError(tr("Choose how the dates are read. It is the first question on this page."));
         return false;
@@ -829,7 +928,7 @@ bool AppModel::finishTidy()
         return false;
     }
     if (std::any_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
-            return column.shown && column.join == Join::Ask;
+            return column.shown && column.isJoined() && column.join == Join::Ask;
         })) {
         setTidyError(tr("Some values in the file differ from the ones in the project. Choose which to "
                         "keep, above."));

@@ -19,6 +19,15 @@ constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", 
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
                                                        "lowest"};
 
+// Every name that this app reads. All others are kept as they are, so a name that
+// is missing here comes back after the app removes it.
+const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
+                                                 "created", "dataSets", "city", "layers"};
+const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
+                                                 "decimalComma", "source", "column", "records",
+                                                 "replaced"};
+const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
+
 template<std::size_t Size>
 int indexOf(const std::array<std::string_view, Size> &words, const std::string &word)
 {
@@ -55,6 +64,7 @@ Json toJson(const DataSet &set)
     json.set("records", toJson(set.records));
     if (!set.replaced.empty())
         json.set("replaced", toJson(set.replaced));
+    json.addMissing(set.others);
     return json;
 }
 
@@ -63,7 +73,8 @@ bool readRecords(const Json &json, std::vector<Record> &records)
 {
     for (const Json &pair : json.items()) {
         const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
-        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text)
+        // There is no place to keep more than a time and a value.
+        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text || pair.items().size() != 2)
             return false;
         records.push_back({when.when, pair.at(1).toText()});
     }
@@ -89,6 +100,7 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     set.column = json["column"].toText();
     if (!readRecords(json["records"], set.records) || !readRecords(json["replaced"], set.replaced))
         return std::nullopt;
+    set.others = json.except(DataSetNames);
     return set;
 }
 }
@@ -116,6 +128,7 @@ std::string Project::write() const
     json.set("format", FileFormat);
     json.set("id", id);
     json.set("name", name);
+    json.set("description", description);
     json.set("main", mainSet);
     json.set("created", created);
     json.set("dataSets", std::move(sets));
@@ -124,12 +137,21 @@ std::string Project::write() const
         place.set("name", city->name);
         place.set("latitude", city->place.latitude);
         place.set("longitude", city->place.longitude);
+        place.addMissing(city->others);
         json.set("city", std::move(place));
     }
     Json layers = Json::list();
-    if (showsDaylight)
+    bool hasDaylight = false;
+    for (const std::string &layer : savedLayers) {
+        const bool isDaylight = layer == "daylight";
+        if (!isDaylight || (showsDaylight && !hasDaylight))
+            layers.add(layer);
+        hasDaylight = hasDaylight || isDaylight;
+    }
+    if (showsDaylight && !hasDaylight)
         layers.add("daylight");
     json.set("layers", std::move(layers));
+    json.addMissing(others);
     return json.write();
 }
 
@@ -149,11 +171,16 @@ std::optional<Project> Project::read(std::string_view text)
             return std::nullopt;
         project.dataSets.push_back(std::move(*set));
     }
+    project.description = (*json)["description"].toText();
     const Json &city = (*json)["city"];
     if (city.type() == Json::Object)
-        project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()}};
-    for (const Json &layer : (*json)["layers"].items())
+        project.city = City{city["name"].toText(), {city["latitude"].toNumber(), city["longitude"].toNumber()},
+                            city.except(CityNames)};
+    for (const Json &layer : (*json)["layers"].items()) {
+        project.savedLayers.push_back(layer.toText());
         project.showsDaylight = project.showsDaylight || (layer.toText() == "daylight" && project.city);
+    }
+    project.others = json->except(ProjectNames);
     return project;
 }
 

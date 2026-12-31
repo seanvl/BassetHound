@@ -2,6 +2,7 @@
 qt_add_executable(test_app test_app.cpp
     ${PROJECT_SOURCE_DIR}/src/app/appmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/appmodel.h
     ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.cpp ${PROJECT_SOURCE_DIR}/src/app/columnsmodel.h
+    ${PROJECT_SOURCE_DIR}/src/app/projectlist.cpp ${PROJECT_SOURCE_DIR}/src/app/projectlist.h
     ${PROJECT_SOURCE_DIR}/src/app/projectstore.cpp ${PROJECT_SOURCE_DIR}/src/app/projectstore.h
 )
 qt_add_resources(test_app cities
@@ -40,9 +41,23 @@ add_screen_test(daylight --sample --daylight --size 1200x760)
 add_screen_test(daylight_phone --sample --daylight --size 390x844)
 add_screen_test(data --sample --edit)
 add_screen_test(tidy --import ${samples}/house-log.csv)
+add_screen_test(two_dates --import ${samples}/two-dates.csv)
+add_screen_test(two_dates_phone --import ${samples}/two-dates.csv --size 390x844)
 add_screen_test(numbers --import ${samples}/house-log.csv --accept)
 add_screen_test(same_again --import ${samples}/house-log.csv --accept --then ${samples}/house-log.csv)
 add_screen_test(later --import ${samples}/house-log.csv --accept --then ${samples}/house-log-later.csv)
 add_screen_test(later_phone --import ${samples}/house-log.csv --accept --then ${samples}/house-log-later.csv --size 390x844)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
+
+# A long list of made-up projects, from tools/make_projects.py. The app works on a
+# copy, because opening one changes when it was last opened.
+function(add_list_test name)
+    add_screen_test(${name} ${ARGN})
+    add_test(NAME copy_${name} COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_CURRENT_SOURCE_DIR}/projects ${CMAKE_CURRENT_BINARY_DIR}/data-${name})
+    set_tests_properties(copy_${name} PROPERTIES FIXTURES_SETUP ${name} DEPENDS clear_${name})
+endfunction()
+add_list_test(list)
+add_list_test(list_phone --size 390x844)
+add_list_test(search_phone --search groceries --size 390x844)

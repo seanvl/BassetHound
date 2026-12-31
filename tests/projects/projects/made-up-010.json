@@ -1,0 +1,32 @@
+{
+ "format": 1,
+ "id": "made-up-010",
+ "name": "Groceries 2025",
+ "description": "",
+ "main": "",
+ "created": "2025-01-02T12:00:00Z",
+ "dataSets": [
+  {
+   "id": "made-up-010-0",
+   "name": "Spent",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "0"
+    ],
+    [
+     "2026-01-02",
+     "7"
+    ]
+   ]
+  }
+ ],
+ "layers": []
+}

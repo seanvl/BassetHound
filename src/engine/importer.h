@@ -31,7 +31,7 @@ struct Problem
     std::string title; // what is wrong and where, without any value from the file
     std::string fix;
     std::string original; // the row as it was written
-    bool aboutValue = false; // reading the column as something else may solve it
+    bool aboutValue = false; // reading a column another way may solve it
 };
 
 // A file that has been read but not saved. The user can correct the guesses.
@@ -46,8 +46,15 @@ public:
 
     const std::vector<std::string> &columnNames() const { return m_names; }
     std::size_t rowCount() const { return m_table.rows.size(); }
+    // One value as it was written.
+    std::string_view cell(std::size_t row, std::size_t column) const { return m_table.rows[row].cell(column); }
 
+    // The columns that could say when each record happened, in the file's order.
+    const std::vector<std::size_t> &dateColumns() const { return m_dateColumns; }
+    // The one in use. It is only a guess until dateColumnIsKnown().
     std::size_t dateColumn() const { return m_dateColumn; }
+    // False while the file has several date columns and the user hasn't chosen.
+    bool dateColumnIsKnown() const { return m_dateColumnIsKnown; }
     // A separate column with the time of day, or None.
     std::size_t timeColumn() const { return m_timeColumn; }
     void setDateColumn(std::size_t column);
@@ -78,13 +85,17 @@ public:
 
 private:
     void nameColumns();
-    std::size_t findDateColumn() const;
+    // Fills in m_dateColumns and returns the likeliest one, or None.
+    std::size_t findDateColumns();
+    void readDatesFrom(std::size_t column);
     std::optional<DateOrder> findDateOrder();
     void readDates();
 
     CsvTable m_table;
     std::vector<std::string> m_names; // like the table's, but all different
+    std::vector<std::size_t> m_dateColumns;
     std::size_t m_dateColumn = None;
+    bool m_dateColumnIsKnown = false;
     std::size_t m_timeColumn = None;
     std::vector<WhenReading> m_dates; // one for each row
     std::optional<DateOrder> m_dateOrder;

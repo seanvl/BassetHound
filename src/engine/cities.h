@@ -5,6 +5,7 @@
 #pragma once
 
 #include "daylight.h"
+#include "json.h"
 
 #include <string>
 #include <string_view>
@@ -16,6 +17,7 @@ struct City
 {
     std::string name; // with its state and country, such as "Portland, Oregon, United States"
     Place place;
+    Json others = {}; // what a newer app saved about it
 };
 
 // A list of cities to search, largest first. Each line of the text holds a name,

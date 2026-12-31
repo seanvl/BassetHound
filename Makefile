@@ -3,10 +3,12 @@
 #   QT=/path/to/Qt/6.11.3/gcc_64   use a Qt that is not the system one
 #   QT_IOS=/path/to/Qt/6.11.3/ios  Qt for iPhone and iPad (needed by "make ios")
 #   CONFIG=Debug                   build with debug information
+#   FRESH=1                        with "make run", start without any earlier data
 
 CONFIG ?= Release
 QT     ?=
 QT_IOS ?=
+FRESH  ?=
 UNAME  := $(shell uname -s)
 HOST   := $(if $(filter Darwin,$(UNAME)),mac,linux)
 
@@ -16,6 +18,10 @@ IOS_BUILD = cmake --build build/ios --config $(CONFIG) --parallel --
 APP_linux = build/linux/src/app/bassethound
 APP_mac   = build/mac/src/app/bassethound.app/Contents/MacOS/bassethound
 
+# "make run FRESH=1" empties this folder and keeps the projects there. It is only
+# for testing, so the projects in the usual place are never touched.
+FRESH_DATA = build/fresh-data
+
 .PHONY: all linux mac ios ios-sim ios-project run test engine-test clean help
 
 all: $(HOST)
@@ -23,6 +29,7 @@ all: $(HOST)
 help:
 	@echo "make            build for this computer ($(HOST))"
 	@echo "make run        build, then start the app"
+	@echo "make run FRESH=1  the same, but without earlier data; your projects stay safe"
 	@echo "make test       build, then run the tests"
 	@echo "make engine-test  build and test the part that needs no Qt"
 	@echo "make linux      build the Linux app"
@@ -37,7 +44,14 @@ linux mac:
 	cmake --build build/$@ --parallel
 
 run: $(HOST)
+ifeq ($(FRESH),1)
+	rm -rf $(FRESH_DATA)
+	$(APP_$(HOST)) --data $(FRESH_DATA)
+else ifeq ($(FRESH),)
 	$(APP_$(HOST))
+else
+	@echo "FRESH can only be 1, as in: make run FRESH=1"; exit 1
+endif
 
 test: $(HOST)
 	ctest --test-dir build/$(HOST) --output-on-failure

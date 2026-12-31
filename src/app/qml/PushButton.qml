@@ -13,12 +13,14 @@ Button {
     // is quieter still.
     property string look: "plain"
     property bool chosen: false
+    property bool underlined: true // for the "link" look
     property string hint: "" // a quieter second line
 
-    readonly property color ink: look === "main" ? Theme.upText
+    property color ink: look === "main" ? Theme.upText
         : chosen ? Theme.back : look === "link" ? Theme.muted : Theme.ink
 
     implicitHeight: hint !== "" ? 58 : look === "main" ? 54 : 46
+    property color fill: "transparent" // for standing out on a colored panel
     topPadding: 0
     bottomPadding: 0
     leftPadding: look === "link" ? 0 : 18
@@ -36,7 +38,7 @@ Button {
             color: button.ink
             font.pixelSize: button.font.pixelSize
             font.weight: button.font.weight
-            font.underline: button.look === "link"
+            font.underline: button.look === "link" && button.underlined
             horizontalAlignment: button.look === "link" || button.hint !== "" ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideRight
         }
@@ -46,7 +48,7 @@ Button {
             visible: button.hint !== ""
             width: parent.width
             text: button.hint
-            color: Theme.muted
+            color: button.chosen ? Theme.line : Theme.muted
             font.pixelSize: 13
             elide: Text.ElideRight
         }
@@ -54,7 +56,7 @@ Button {
     background: Rectangle {
         radius: 14
         color: button.look === "main" ? Theme.up : button.chosen ? Theme.ink
-            : button.hovered && button.look !== "link" ? Theme.soft : "transparent"
+            : button.hovered && button.look !== "link" ? Theme.soft : button.fill
         border.width: button.visualFocus ? 3 : button.look === "plain" ? 1.5 : 0
         border.color: button.visualFocus ? Theme.focus : button.chosen ? Theme.ink : Theme.line
     }

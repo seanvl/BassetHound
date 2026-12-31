@@ -5,6 +5,7 @@
 #include "check.h"
 #include "importer.h"
 #include "json.h"
+#include "library.h"
 #include "overlap.h"
 #include "text.h"
 
@@ -124,6 +125,33 @@ static void dateOrder()
     const auto problems = readFile("Date,Mood\n25/04/2026,6\n26/04/2026,6\n04/27/2026,6\n").check();
     SAME(problems.size(), 1u);
     SAME(problems[0].line, 4);
+}
+
+static void dateColumns()
+{
+    const auto one = readFile("Name,Day,Score\nA,2026-01-01,1\nB,2026-01-02,2\n");
+    CHECK(one.dateColumnIsKnown());
+    SAME(one.dateColumns().size(), 1u);
+    SAME(one.dateColumn(), 1u);
+
+    auto two = readFile("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6,2026-02-02\n");
+    CHECK(!two.dateColumnIsKnown());
+    SAME(two.dateColumns().size(), 2u);
+    two.setDateColumn(2);
+    CHECK(two.dateColumnIsKnown());
+    SAME(two.dataSets().back().records[0].when.toString(), "2026-02-01");
+
+    // Dates that are mostly missing can't date the records, but one gap is worth
+    // asking about.
+    CHECK(readFile("Date,Paid\n2026-01-01,\n2026-01-02,\n2026-01-03,2026-02-01\n").dateColumnIsKnown());
+    CHECK(!readFile("Date,Paid\n2026-01-01,\n2026-01-02,2026-02-01\n2026-01-03,2026-02-01\n")
+               .dateColumnIsKnown());
+
+    // A second date column that starts late in a long file is noticed too.
+    std::string late = "Date,Paid\n";
+    for (int i = 0; i < 2000; ++i)
+        late += "2026-01-01," + std::string(i < 900 ? "" : "2026-02-01") + '\n';
+    CHECK(!readFile(late).dateColumnIsKnown());
 }
 
 static void values()
@@ -408,10 +436,106 @@ static void samples()
 {
     SAME(readFile(sample("mood-and-sleep.csv")).check().size(), 0u);
     SAME(readFile(sample("house-log.csv")).check().size(), 0u);
+    SAME(readFile(sample("two-dates.csv")).check().size(), 0u);
+    SAME(readFile(sample("two-dates.csv")).dateColumns().size(), 2u);
     CHECK(!readFile(sample("unclear-dates.csv")).dateOrder());
     const auto problems = readFile(sample("mood-with-mistakes.csv")).check();
     SAME(problems.size(), 3u);
     SAME(problems[0].title, "Line 14 has no date");
+}
+
+// Saving never drops what a newer app added to the file.
+static void newerProjects()
+{
+    const std::string newer = R"({"format":1,"id":"p","name":"Old","description":"Mine","main":"d","created":"2026-01-01T00:00:00",)"
+        R"("dataSets":[{"id":"d","name":"Mood","unit":"","kind":"mood","combine":"average","low":1,"high":7,)"
+        R"("decimalComma":false,"source":"a.csv","records":[["2026-01-01","5"]],"recipe":"How I felt"}],)"
+        R"("city":{"name":"Oslo","latitude":59.5,"longitude":10.5,"zone":"Europe/Oslo"},)"
+        R"("layers":["rain","daylight","snow"],"goal":"Rest","weather":{"days":[1,null,2.5]}})";
+    auto project = Project::read(newer);
+    CHECK(project.has_value());
+    SAME(project->write(), newer);
+
+    // What this app changes itself leaves the rest alone.
+    project->name = "New";
+    project->showsDaylight = false;
+    project->dataSets[0].reading.name = "Feeling";
+    auto changed = Json::read(project->write());
+    SAME((*changed)["name"].toText(), "New");
+    SAME((*changed)["layers"].write(), R"(["rain","snow"])");
+    SAME((*changed)["description"].toText(), "Mine");
+    SAME((*changed)["goal"].toText(), "Rest");
+    SAME((*changed)["weather"].write(), R"({"days":[1,null,2.5]})");
+    SAME((*changed)["dataSets"].at(0)["name"].toText(), "Feeling");
+    SAME((*changed)["dataSets"].at(0)["recipe"].toText(), "How I felt");
+    SAME((*changed)["city"]["zone"].toText(), "Europe/Oslo");
+    project->showsDaylight = true;
+    SAME((*Json::read(project->write()))["layers"].write(), R"(["rain","daylight","snow"])");
+    // Another city does not get what was said about the old one.
+    project->city = City{"Bergen", {60.5, 5.5}};
+    SAME((*Json::read(project->write()))["city"]["zone"].type(), Json::Null);
+
+    // Everything this app writes is on its own lists of names.
+    Project full{"p", "Full", "d1", "", readFile("Date,Mood\n2026-01-01,5\n").dataSets(),
+                 City{"Oslo", {59.5, 10.5}}, true};
+    full.dataSets[0].id = "d1";
+    const auto own = Project::read(full.write());
+    CHECK(own.has_value());
+    SAME(own->others.items().size(), std::size_t(0));
+    SAME(own->dataSets[0].others.items().size(), std::size_t(0));
+    SAME(own->city->others.items().size(), std::size_t(0));
+
+    // A record with more in it than this app can keep: the file is left alone.
+    CHECK(!Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"mood","combine":"average",)"
+                         R"("records":[["2026-01-01","5","more"]]}]})"));
+}
+
+static void library()
+{
+    Library library;
+    library.folders = {{"a", "Health", "", true}, {"b", "Sleep", "a", false}, {"c", "Naps", "b", true}};
+    library.projects = {{"p", {"b", "2026-01-02T03:04:05Z", true}}, {"q", {"c", "", false}}};
+    library.sort = "name";
+
+    auto again = Library::read(library.write());
+    CHECK(again);
+    SAME(again->folders.size(), 3u);
+    SAME(again->find("b")->name, "Sleep");
+    SAME(again->find("b")->parent, "a");
+    CHECK(!again->find("b")->open);
+    SAME(again->projects["p"].folder, "b");
+    SAME(again->projects["p"].opened, "2026-01-02T03:04:05Z");
+    CHECK(again->projects["p"].favorite);
+    CHECK(!again->projects["q"].favorite);
+    SAME(again->sort, "name");
+
+    CHECK(again->isWithin("c", "a"));
+    CHECK(again->isWithin("a", "a"));
+    CHECK(!again->isWithin("a", "c"));
+    CHECK(!again->isWithin("", "a"));
+
+    // What was in a deleted folder moves up one level.
+    again->removeFolder("b");
+    SAME(again->folders.size(), 2u);
+    SAME(again->find("c")->parent, "a");
+    SAME(again->projects["p"].folder, "a");
+    SAME(again->projects["q"].folder, "c");
+    again->removeFolder("a");
+    SAME(again->projects["p"].folder, "");
+
+    // Nothing gets lost when the file is wrong: circles and missing folders.
+    library.folders = {{"a", "A", "b", true}, {"b", "B", "a", true}, {"c", "C", "gone", true}, {"d", "D", "d", true}};
+    library.projects = {{"p", {"gone", "", false}}};
+    again = Library::read(library.write());
+    CHECK(again);
+    int atTop = 0;
+    for (const Folder &folder : again->folders)
+        atTop += folder.parent.empty();
+    SAME(atTop, 3); // one of the circle, and the last two
+    SAME(again->projects["p"].folder, "");
+
+    CHECK(!Library::read("{\"format\": 2}"));
+    CHECK(!Library::read("{\"format\": 1"));
 }
 
 static void largeFile()
@@ -438,6 +562,7 @@ int main()
     text();
     dates();
     dateOrder();
+    dateColumns();
     values();
     guesses();
     combining();
@@ -445,9 +570,11 @@ int main()
     projects();
     overlaps();
     joining();
+    library();
     badFiles();
     badRows();
     samples();
+    newerProjects();
     largeFile();
     return report();
 }

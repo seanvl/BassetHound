@@ -6,6 +6,7 @@
 
 #include "columnsmodel.h"
 #include "importer.h"
+#include "projectlist.h"
 #include "projectstore.h"
 #include "series.h"
 
@@ -28,6 +29,7 @@ class AppModel : public QObject
 
     // "projects", "import", "tidy" or "chart"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
+    Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     Q_PROPERTY(QString projectName READ projectName NOTIFY projectChanged)
@@ -38,7 +40,8 @@ class AppModel : public QObject
     // Everything in the file is in the project already.
     Q_PROPERTY(bool nothingNew READ nothingNew NOTIFY tidyChanged)
     Q_PROPERTY(QString tidyText READ tidyText NOTIFY tidyChanged)
-    Q_PROPERTY(QStringList dateColumns READ dateColumns NOTIFY tidyChanged)
+    Q_PROPERTY(QVariantList dateColumns READ dateColumns NOTIFY tidyChanged)
+    Q_PROPERTY(QVariantList otherColumns READ otherColumns NOTIFY tidyChanged)
     Q_PROPERTY(int dateColumn READ dateColumn WRITE setDateColumn NOTIFY tidyChanged)
     Q_PROPERTY(QString dateText READ dateText NOTIFY tidyChanged)
     Q_PROPERTY(QStringList dateOrders READ dateOrders NOTIFY tidyChanged)
@@ -59,6 +62,7 @@ public:
     static AppModel *create(QQmlEngine *, QJSEngine *);
 
     QString page() const { return m_page; }
+    ProjectList *list() { return &m_list; }
     QVariantList projects() const;
     QString notice() const { return m_notice; }
     QString projectName() const;
@@ -67,9 +71,14 @@ public:
     bool isImporting() const { return bool(m_draft); }
     bool nothingNew() const;
     QString tidyText() const;
-    QStringList dateColumns() const;
+    // The columns that hold usable dates, as name, first values and how many are blank.
+    QVariantList dateColumns() const;
+    // A few of the other columns, to show next to the dates.
+    QVariantList otherColumns() const;
+    // The position in dateColumns() of the one in use, or -1 if the user still has
+    // to choose.
     int dateColumn() const;
-    void setDateColumn(int column);
+    void setDateColumn(int choice);
     QString dateText() const;
     QStringList dateOrders() const;
     int dateOrder() const;
@@ -91,11 +100,15 @@ public:
     // Where to work out daylight for, or null when it is not on the chart.
     const basset::Place *daylightPlace() const;
 
-    // Creates a project and opens it. Returns what is wrong with the name, if
-    // anything is.
-    Q_INVOKABLE QString createProject(const QString &name);
+    // Creates a project, in a folder or at the top, and opens it. Returns what is
+    // wrong with the name, if anything is.
+    Q_INVOKABLE QString createProject(const QString &name, const QString &folder = {},
+                                      const QString &description = {});
+    Q_INVOKABLE QString editProject(const QString &id, const QString &name, const QString &description);
     Q_INVOKABLE void openProject(const QString &id);
     Q_INVOKABLE void deleteProject(const QString &id);
+    // What is in the folder moves up. No project is deleted.
+    Q_INVOKABLE void deleteFolder(const QString &id);
     Q_INVOKABLE void openSample();
     Q_INVOKABLE void showProjects();
     Q_INVOKABLE void showImport();
@@ -136,6 +149,7 @@ private:
     basset::Project *current();
     const basset::Project *current() const;
     QStringList takenNames() const;
+    QString nameProblem(const QString &name, const QString &self) const;
     void setPage(const QString &page);
     void setNotice(const QString &notice);
     void setTidyError(const QString &error);
@@ -143,6 +157,10 @@ private:
     // Compares the draft with what the project has.
     void findMatches();
     void putMatches(QList<ColumnsModel::Column> &columns) const;
+    // The name of a column of the draft and what its first rows hold.
+    QVariantMap preview(size_t column) const;
+    // Whether a column of the draft gets a panel of its own.
+    bool isData(size_t column) const;
     void reject(const QString &fileName, const QString &title, const QString &fix);
     void reject(const basset::ImportDraft &draft, const std::vector<basset::Problem> &problems);
     // Swaps in a changed project if it can be saved.
@@ -152,6 +170,7 @@ private:
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     QList<basset::Project> m_projects;
+    ProjectList m_list; // needs the two above
     QString m_current;
     QString m_page = QStringLiteral("projects");
     QString m_notice;

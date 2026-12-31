@@ -133,6 +133,12 @@ private slots:
         QVERIFY(!app.finishTidy());
         QVERIFY(!app.tidyError().isEmpty());
         QCOMPARE(records(), size_t(4));
+        // Leaving it out is an answer too.
+        app.columns()->setLeftOut(0, true);
+        QVERIFY(!app.finishTidy());
+        QCOMPARE(app.tidyError(), QStringLiteral("Everything is left out. Choose something else for at least one column."));
+        app.columns()->setLeftOut(0, false);
+        QCOMPARE(join(0), int(Join::Ask));
         app.columns()->setJoin(0, int(Join::UseNew));
         QVERIFY(app.finishTidy());
         QCOMPARE(records(), size_t(5));
@@ -148,6 +154,57 @@ private slots:
         QVERIFY(again.nothingNew());
         again.setDateOrder(int(DateOrder::DayFirst));
         QVERIFY(!again.nothingNew());
+
+        // The same goes for a file with two date columns.
+        again.importFile(write("Date,Noise,Sent\n2026-01-02,50,2026-03-01\n2026-01-03,45,2026-03-02\n"));
+        again.columns()->setLeftOut(0, false);
+        QVERIFY(!again.nothingNew());
+        again.setDateColumn(0);
+        QCOMPARE(again.columns()->index(0).data(ColumnsModel::JoinRole).toInt(), int(Join::KeepOld));
+    }
+
+    // Changing a project keeps what a newer version of the app saved in it.
+    void keepsWhatNewerAppsSave()
+    {
+        QTemporaryDir folder;
+        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
+        const QString path = folder.filePath(QStringLiteral("projects/p.json"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"format":1,"id":"p","name":"Newer","main":"d","created":"","dataSets":[)"
+                   R"({"id":"d","name":"Mood","kind":"mood","combine":"average","recipe":"How I felt",)"
+                   R"("records":[["2026-01-01","5"]]}],"city":{"name":"Oslo","latitude":59.5,"longitude":10.5},)"
+                   R"("layers":["rain"],"description":"Mine","goal":"Rest"})");
+        file.close();
+
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("p"));
+        app.setShowsDaylight(true);
+        app.editData();
+        app.columns()->setName(0, QStringLiteral("Feeling"));
+        QVERIFY(app.finishTidy());
+        app.importFile(write("Date,Sleep\n2026-01-01,7\n"));
+        QVERIFY(app.finishTidy());
+
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray saved = file.readAll();
+        for (const char *kept : {R"("name":"Feeling")", R"("name":"Sleep")", R"("recipe":"How I felt")",
+                                 R"("layers":["rain","daylight"])", R"("description":"Mine")", R"("goal":"Rest")"})
+            QVERIFY2(saved.contains(kept), kept);
+        file.close();
+
+        // The same goes for the example, when it is opened again after its data was deleted.
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"format":1,"id":"p","name":"Made-up example","dataSets":[],"layers":["rain"],)"
+                   R"("description":"Mine","goal":"Rest"})");
+        file.close();
+        AppModel again(folder.path());
+        again.openSample();
+        QCOMPARE(again.page(), QStringLiteral("chart"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray example = file.readAll();
+        for (const char *kept : {R"("layers":["rain"])", R"("description":"Mine")", R"("goal":"Rest")", R"("records")"})
+            QVERIFY2(example.contains(kept), kept);
     }
 
     void deletesOneDataSet()
@@ -202,6 +259,160 @@ private slots:
             QVERIFY(file.open(QIODevice::ReadOnly));
             QVERIFY(!file.readAll().contains("records"));
         }
+    }
+
+    void foldersHoldProjects()
+    {
+        QTemporaryDir folder;
+        const auto rows = [](AppModel &app) { // such as "Health, .Mood", a point for each level
+            QStringList names;
+            for (int row = 0; row < app.list()->rowCount(); ++row) {
+                const QModelIndex at = app.list()->index(row);
+                names.append(QString(at.data(ProjectList::DepthRole).toInt(), u'.')
+                             + at.data(ProjectList::NameRole).toString());
+            }
+            return names.join(QStringLiteral(", "));
+        };
+        const auto idOf = [](AppModel &app, const QString &name) {
+            for (int row = 0; row < app.list()->rowCount(); ++row) {
+                const QModelIndex at = app.list()->index(row);
+                if (at.data(ProjectList::NameRole) == name)
+                    return at.data(ProjectList::IdRole).toString();
+            }
+            return QString();
+        };
+        {
+            AppModel app(folder.path());
+            ProjectList *list = app.list();
+            QVERIFY(!list->createFolder(QStringLiteral(" "), {}).isEmpty());
+            QCOMPARE(list->createFolder(QStringLiteral("Health"), {}), QString());
+            QVERIFY(!list->createFolder(QStringLiteral("health"), {}).isEmpty()); // taken
+            const QString health = idOf(app, QStringLiteral("Health"));
+            QCOMPARE(list->createFolder(QStringLiteral("Sleep"), health), QString());
+            const QString sleep = idOf(app, QStringLiteral("Sleep"));
+            app.createProject(QStringLiteral("Naps"), sleep, QStringLiteral(" Short ones \n"));
+            app.createProject(QStringLiteral("Gold"));
+            QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, ..Naps, Gold"));
+            QCOMPARE(list->index(0).data(ProjectList::CountRole).toInt(), 1);
+            QCOMPARE(list->index(2).data(ProjectList::DescriptionRole).toString(), QStringLiteral("Short ones"));
+            QCOMPARE(list->index(2).data(ProjectList::OpenedRole).toString(), QStringLiteral("today"));
+
+            // A folder can't go into itself, or next to one with its name.
+            QVERIFY(!list->editFolder(health, QStringLiteral("Health"), sleep).isEmpty());
+            QCOMPARE(list->places(health).size(), 1);
+            QCOMPARE(list->places(sleep).size(), 2);
+            QVERIFY(!list->editFolder(sleep, QStringLiteral("Health"), {}).isEmpty());
+
+            QCOMPARE(list->moveProject(idOf(app, QStringLiteral("Gold")), health), QString());
+            list->setFavorite(idOf(app, QStringLiteral("Gold")), true);
+            QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, ..Naps, .Gold"));
+            list->setOpen(sleep, false);
+        }
+        AppModel app(folder.path());
+        QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, .Gold"));
+        QVERIFY(app.list()->index(2).data(ProjectList::FavoriteRole).toBool());
+
+        // Deleting a folder never deletes a project.
+        app.deleteFolder(idOf(app, QStringLiteral("Health")));
+        QCOMPARE(rows(app), QStringLiteral("Sleep, Gold"));
+        app.deleteFolder(idOf(app, QStringLiteral("Sleep")));
+        QCOMPARE(app.projects().size(), 2);
+        QCOMPARE(app.list()->rowCount(), 2);
+    }
+
+    void projectsCanBeEdited()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+            app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+            QVERIFY(app.finishTidy());
+            app.createProject(QStringLiteral("Other"));
+            const QString id = app.projects()[0].toMap()[QStringLiteral("id")].toString();
+            QVERIFY(!app.editProject(id, QStringLiteral("other"), {}).isEmpty()); // taken
+            QVERIFY(!app.editProject(id, QString(), {}).isEmpty());
+            QCOMPARE(app.editProject(id, QStringLiteral("mine"), QStringLiteral("One\nTwo")), QString());
+            QCOMPARE(app.projectName(), QStringLiteral("Other")); // the open one is another
+        }
+        AppModel app(folder.path());
+        app.list()->setSort(ProjectList::ByName);
+        const QModelIndex first = app.list()->index(0);
+        QCOMPARE(first.data(ProjectList::NameRole).toString(), QStringLiteral("mine"));
+        QCOMPARE(first.data(ProjectList::DescriptionRole).toString(), QStringLiteral("One\nTwo"));
+        QCOMPARE(first.data(ProjectList::HoldsRole).toString(), QStringLiteral("Mood"));
+    }
+
+    void theListCanBeNarrowed()
+    {
+        // Made-up projects in folders, as an older app and this one save them.
+        QTemporaryDir folder;
+        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
+        const QDateTime today = QDateTime::currentDateTimeUtc();
+        const auto add = [&](const QString &name, int daysAgo) {
+            QFile file(folder.filePath(QStringLiteral("projects/%1.json").arg(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QStringLiteral("{\"format\":1,\"id\":\"%1\",\"name\":\"%1\",\"created\":\"%2\"}")
+                           .arg(name, today.addDays(-daysAgo).toString(Qt::ISODate)).toUtf8());
+        };
+        add(QStringLiteral("Caf\u00e9"), 500);
+        add(QStringLiteral("Bread"), 100);
+        add(QStringLiteral("Apples"), 2);
+
+        AppModel app(folder.path());
+        ProjectList *list = app.list();
+        const auto names = [&] {
+            QStringList names;
+            for (int row = 0; row < list->rowCount(); ++row)
+                names.append(list->index(row).data(ProjectList::NameRole).toString());
+            return names.join(u' ');
+        };
+        // With no date of opening, the date of creation puts them in order.
+        QCOMPARE(names(), QStringLiteral("Apples Bread Caf\u00e9"));
+        app.openProject(QStringLiteral("Bread"));
+        QCOMPARE(names(), QStringLiteral("Bread Apples Caf\u00e9"));
+        list->setSort(ProjectList::ByCreated);
+        QCOMPARE(names(), QStringLiteral("Apples Bread Caf\u00e9"));
+
+        list->setSearch(QStringLiteral(" CAFE "));
+        QCOMPARE(names(), QStringLiteral("Caf\u00e9"));
+        list->setSearch({});
+        list->setCreatedFilter(ProjectList::Older);
+        QCOMPARE(names(), QStringLiteral("Caf\u00e9"));
+        list->setCreatedFilter(ProjectList::Year);
+        QCOMPARE(names(), QStringLiteral("Apples Bread"));
+        list->setOpenedFilter(ProjectList::Week);
+        QCOMPARE(names(), QStringLiteral("Bread"));
+        list->setOnlyFavorites(true);
+        QCOMPARE(names(), QString());
+        QCOMPARE(list->matching(), 0);
+        QCOMPARE(list->total(), 3);
+        list->clear();
+        QCOMPARE(names(), QStringLiteral("Apples Bread Caf\u00e9"));
+
+        // Every word has to be there, and the name of a folder counts.
+        QCOMPARE(list->createFolder(QStringLiteral("Bakery"), {}), QString());
+        list->moveProject(QStringLiteral("Bread"), list->index(0).data(ProjectList::IdRole).toString());
+        list->setSearch(QStringLiteral("bakery bre"));
+        QCOMPARE(names(), QStringLiteral("Bread"));
+        QCOMPARE(list->index(0).data(ProjectList::PathRole).toString(), QStringLiteral("Bakery"));
+    }
+
+    void damagedFoldersLoseNoProject()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+        }
+        QFile file(folder.filePath(QStringLiteral("library.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{\"format\": 1, \"fold");
+        file.close();
+        AppModel app(folder.path());
+        QVERIFY(!app.notice().isEmpty());
+        QCOMPARE(app.list()->rowCount(), 1);
+        QCOMPARE(QDir(folder.path()).entryList({QStringLiteral("library-*.json")}).size(), 1);
     }
 
     void anEmptiedExampleIsFilledAgain()
@@ -303,12 +514,92 @@ private slots:
         AppModel app(folder.path());
         app.createProject(QStringLiteral("Mine"));
         app.importFile(write("Date,Mood\n2026-01-01,5\n"));
-        app.columns()->setKind(0, int(Kind::LeaveOut));
+        app.columns()->setLeftOut(0, true);
         QVERIFY(!app.finishTidy());
         QVERIFY(!app.tidyError().isEmpty());
         app.cancelTidy();
         QCOMPARE(app.page(), QStringLiteral("import"));
         QVERIFY(!app.hasData());
+    }
+
+    void leavingOutCanBeUndone()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Steps\n2026-01-01,5,10\n2026-01-02,6,20\n"));
+        ColumnsModel *columns = app.columns();
+        const auto kind = [&] { return columns->index(1).data(ColumnsModel::KindRole).toInt(); };
+        // It is a button, not one of the kinds.
+        QVERIFY(!columns->index(1).data(ColumnsModel::KindsRole).toList().contains(int(Kind::LeaveOut)));
+        columns->setKind(1, int(Kind::Category));
+        columns->setLeftOut(1, true);
+        QCOMPARE(kind(), int(Kind::LeaveOut));
+        columns->setLeftOut(1, false);
+        QCOMPARE(kind(), int(Kind::Category)); // as it was, not a new guess
+        columns->setKind(1, int(Kind::Number));
+        QVERIFY(app.finishTidy());
+
+        // After saving, it is hidden and its records stay.
+        app.editData();
+        columns->setLeftOut(1, true);
+        QVERIFY(app.finishTidy());
+        app.editData();
+        QCOMPARE(kind(), int(Kind::LeaveOut));
+        columns->setLeftOut(1, false);
+        QCOMPARE(kind(), int(Kind::Number));
+    }
+
+    void asksWhichDatesToUse()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+
+        // With one date column there is nothing to choose, and no other column is
+        // offered.
+        app.importFile(write("Date,Mood\n2026-01-01,5\n"));
+        QCOMPARE(app.dateColumns().size(), 1);
+        QCOMPARE(app.dateColumn(), 0);
+
+        // The blank in "Fixed" is no problem unless that column is chosen.
+        app.importFile(write("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6,\n"));
+        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QCOMPARE(app.dateColumns().size(), 2);
+        QCOMPARE(app.dateColumn(), -1);
+        QCOMPARE(app.dateText(), QString());
+        // Each is shown by name with its first rows, next to the rest of those rows.
+        const QVariantMap fixed = app.dateColumns()[1].toMap();
+        QCOMPARE(fixed[QStringLiteral("name")].toString(), QStringLiteral("Fixed"));
+        QCOMPARE(fixed[QStringLiteral("values")].toStringList(), QStringList({QStringLiteral("2026-02-01"), QString()}));
+        QCOMPARE(fixed[QStringLiteral("blank")].toInt(), 1);
+        QCOMPARE(app.otherColumns().size(), 1);
+        QCOMPARE(app.otherColumns()[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("Cost"));
+        QCOMPARE(app.columns()->rowCount(), 1); // neither date column is data yet
+        QVERIFY(!app.finishTidy());
+        QVERIFY(!app.tidyError().isEmpty());
+        QVERIFY(!app.hasData());
+
+        app.columns()->setName(0, QStringLiteral("Price"));
+        app.setDateColumn(1);
+        QCOMPARE(app.dateColumn(), 1);
+        QCOMPARE(app.tidyError(), QString());
+        QVERIFY(!app.finishTidy());
+        QVERIFY(app.problem()[QStringLiteral("canAdjust")].toBool());
+        app.adjustColumns();
+
+        app.setDateColumn(0); // the app's own guess has to be confirmed too
+        QCOMPARE(app.dateColumn(), 0);
+        QCOMPARE(app.columns()->rowCount(), 2);
+        QCOMPARE(rowNamed(app.columns(), QStringLiteral("Price")), 0);
+        QVERIFY(app.finishTidy());
+        QCOMPARE(toQt(app.mainMeasure()->records[0].when.day), QDate(2026, 1, 1));
+
+        // A mistake that no choice can solve is still reported at once.
+        app.cancelTidy();
+        app.importFile(write("Reported,Cost,Fixed\n2026-01-01,5,2026-02-01\n2026-01-02,6\n"));
+        QVERIFY(!app.problem().isEmpty());
+        QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
     }
 
     void unreadableProjectsAreLeftAlone()

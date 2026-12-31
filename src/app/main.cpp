@@ -44,7 +44,9 @@ int main(int argc, char *argv[])
         QStringLiteral("file"));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
-    parser.addOptions({screenshot, size, theme, folder, sample, daylight, import, accept, then,
+    const QCommandLineOption search(QStringLiteral("search"),
+        QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
+    parser.addOptions({search, screenshot, size, theme, folder, sample, daylight, import, accept, then,
                        edit});
     parser.process(app);
 
@@ -67,6 +69,8 @@ int main(int argc, char *argv[])
         if (parser.isSet(then))
             model.importFile(QUrl::fromLocalFile(QFileInfo(parser.value(then)).absoluteFilePath()));
     }
+    if (parser.isSet(search))
+        model.list()->setSearch(parser.value(search));
     if (parser.isSet(edit))
         model.editData();
 
