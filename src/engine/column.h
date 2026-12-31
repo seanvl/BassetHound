@@ -23,8 +23,9 @@ enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut, Medication };
 enum class Combine { Average, Total, First, Last, Highest, Lowest };
 
 // How a value is logged by hand, where the kind alone does not say: with the seven
-// named levels of mood, or by picking a number from the lowest to the highest.
-enum class Entry { Plain, Levels, Scale };
+// named levels of mood, by picking a number from the lowest to the highest, with a yes or
+// no, or by counting one at a time.
+enum class Entry { Plain, Levels, Scale, YesNo, Count };
 
 // What counts as yes when something is reduced to yes or no for each day. It never
 // changes a value. What is not set here, the app suggests.
@@ -76,8 +77,10 @@ struct Reading
     double high = 1; // the number that means Very Pleasant
     bool decimalComma = false; // 7,5 means seven and a half
     Entry entry = Entry::Plain;
-    // A data set can go from yes or no to a scale and back, and its records stay as
-    // they were written. For a yes or no, this says what numbers among them are.
+    // Whether a mood or a number is shown as yes or no. That is only a way to look at it:
+    // `kind` stays what the records are, and so do the records.
+    bool asYesNo = false;
+    // For a yes or no made by asAnswers(), what numbers among the records are.
     std::optional<Kind> detail = {};
     YesRule yes = {};
     MedicationChoices medication = {};
@@ -94,6 +97,8 @@ struct Reading
 
     // The same as moods, also when it is shown as a yes or no.
     Reading asMood() const;
+    // The same as a yes or no. For daily figures with a cutoff, use yesDays() instead.
+    Reading asAnswers() const;
 
     std::optional<double> number(std::string_view text) const;
     // Mood from -1 to 1, from a level name or a number on the scale.
@@ -156,6 +161,7 @@ struct Record
 {
     When when;
     std::string text;
+    bool here = false; // logged by hand in data that came from somewhere else
 };
 
 // One value for each day that has any. A day without a record is not in it, and

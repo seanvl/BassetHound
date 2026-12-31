@@ -161,8 +161,7 @@ static void oneDay()
     reading.combine = Combine::Total; // ratings are never added up
     NEAR(day(stress), 14.0 / 3, 1e-12);
     CHECK(yesDays(stress, reading).at(Day(0)));
-    reading.detail = Kind::Number;
-    reading.kind = Kind::YesNo;
+    reading.asYesNo = true;
     CHECK(yesDays(stress, reading).at(Day(0)));
 
     Reading mood;

@@ -8,11 +8,20 @@ import BassetHound
 Page {
     id: page
 
-    TopBar { stage: 1 }
+    TopBar {
+        visible: App.tidy.importing
+        stage: 1
+    }
+    PushButton {
+        visible: !App.tidy.importing
+        look: "link"
+        text: "\u2039 " + (App.hasData ? qsTr("Chart") : qsTr("Back"))
+        onClicked: App.cancelTidy()
+    }
     Title {
         text: App.tidy.nothingNew ? qsTr("You already have this data")
             : App.tidy.fromHealth ? qsTr("Your Apple Health data")
-            : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Edit data")
+            : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Manage data")
         topPadding: 12
     }
     Words {
@@ -98,6 +107,26 @@ Page {
         }
     }
 
+    Repeater {
+        model: App.tidy.importing ? [] : App.log.sources
+        Card {
+            id: source
+            required property var modelData
+            Words {
+                text: source.modelData.name
+                font { pixelSize: 21; weight: Font.ExtraBold }
+            }
+            Words {
+                quiet: true
+                text: qsTr("Some of your data comes from here.")
+            }
+            Tick {
+                text: qsTr("Remind me that entries I add stay in this app")
+                checked: source.modelData.reminds
+                onToggled: App.log.setReminds(source.modelData.name, checked)
+            }
+        }
+    }
     Repeater {
         model: App.tidy.columns
         ColumnCard {

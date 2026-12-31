@@ -7,6 +7,7 @@
 #include "convert.h"
 #include "groups.h"
 #include "weather.h"
+#include "yesno.h"
 #include "yesnotext.h"
 
 #include <QKeyEvent>
@@ -105,16 +106,15 @@ void MeasureChart::readSource()
     m_ungrouped = 0;
     if (set && m_source->asGroups()) {
         m_groups = reading.groups;
-        qsizetype grouped = 0;
         for (auto &value : m_all.values) {
             if (!value)
                 continue;
             value = double(m_groups.size() - 1 - groupOf(m_groups, *value));
-            ++grouped;
         }
-        if (set->reading.kind == Kind::YesNo)
-            m_ungrouped = int(qsizetype(daily(set->records, set->reading).size()) - grouped);
     }
+    // Days that were only logged as yes or no have no place on a scale, and are not guessed.
+    if (set && reading.canBeCharted())
+        m_ungrouped = int(yesDays(set->records, reading).size()) - int(daily(set->records, reading).size());
     if (m_isYesNo) {
         for (auto &value : m_all.values) {
             if (value)
@@ -306,8 +306,8 @@ QString MeasureChart::key() const
         }))
         key += u' ' + tr("\u25cb is a day without a record.");
     if (m_ungrouped > 0)
-        key += u' ' + (m_ungrouped == 1 ? tr("1 day was only logged as good or not, so it is in no group.")
-                                        : tr("%1 days were only logged as good or not, so they are in no group.").arg(m_ungrouped));
+        key += u' ' + (m_groups.empty() ? tr("Not drawn because they were only logged as yes or no: %1.") : tr("In no group because they were only logged as yes or no: %1."))
+                            .arg(m_ungrouped == 1 ? tr("1 day") : tr("%1 days").arg(m_ungrouped));
     if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
         key += u' ' + tr("Shaded days have no weather yet.");
     return key;

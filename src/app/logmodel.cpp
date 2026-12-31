@@ -21,6 +21,7 @@ using namespace basset;
 
 namespace {
 constexpr int EntriesAtOnce = 50;
+constexpr size_t FewTaps = 4; // that fit at the top of a phone's screen
 constexpr int MinutesInDay = 24 * 60;
 
 // The user's own way to write a date, but always with all four digits of the year.
@@ -48,12 +49,15 @@ bool isMoodName(const QString &name)
     return containsAny(lower(name.toStdString()), {"mood", "feeling", "valence"});
 }
 
-QString wayOf(const Reading &reading)
+QString wayOf(const DataSet &set)
 {
-    if (const auto detail = detailOf(reading)) {
+    const Reading &reading = set.reading;
+    if (const auto detail = detailOf(set)) {
         return *detail == Detail::YesNo ? QStringLiteral("yesno")
             : *detail == Detail::Levels ? QStringLiteral("levels") : QStringLiteral("scale");
     }
+    if (reading.kind == Kind::Number && reading.entry == Entry::Count)
+        return QStringLiteral("count");
     return reading.kind == Kind::Category || reading.kind == Kind::Medication ? QStringLiteral("words")
         : reading.kind == Kind::Note      ? QStringLiteral("note") : QStringLiteral("number");
 }
@@ -69,7 +73,7 @@ std::optional<Detail> detailFrom(const QString &way)
 QStringList optionsOf(const DataSet &set)
 {
     QStringList options;
-    const QString way = wayOf(set.reading);
+    const QString way = wayOf(set);
     if (way == QStringLiteral("levels")) {
         for (int level = -3; level <= 3; ++level)
             options.append(toQt(moodLevelName(level)));
@@ -126,7 +130,7 @@ QString withUnit(const Reading &reading, double value)
 
 QVariantList waysOf(const DataSet &set)
 {
-    const auto now = detailOf(set.reading);
+    const auto now = detailOf(set);
     QVariantList ways;
     if (!now)
         return ways;
@@ -148,10 +152,13 @@ QVariantList waysOf(const DataSet &set)
 }
 }
 
-LogModel::LogModel(std::function<const Project *()> project, std::function<bool(const Project &)> save, QObject *parent)
+LogModel::LogModel(std::function<const Project *()> project, std::function<bool(const Project &)> save,
+                   std::function<const Library &()> library, std::function<bool(const Library &)> saveLibrary, QObject *parent)
     : QObject(parent)
     , m_project(std::move(project))
     , m_save(std::move(save))
+    , m_library(std::move(library))
+    , m_saveLibrary(std::move(saveLibrary))
     , m_clock([] { return QDateTime::currentDateTime(); })
     , m_most(EntriesAtOnce)
 {
@@ -251,28 +258,24 @@ QString LogModel::shown(const Reading &reading, const std::string &text)
 {
     if (const auto word = readYesNoWord(text); word && (reading.kind == Kind::YesNo || reading.canBeCharted()))
         return *word ? YesNoText::yesAnswer(reading) : YesNoText::noAnswer(reading);
-    if (reading.kind == Kind::YesNo && !reading.detail) {
+    if (reading.kind == Kind::YesNo) {
         if (const auto answer = readYesNo(text))
             return *answer ? YesNoText::yesAnswer(reading) : YesNoText::noAnswer(reading);
     }
     // A health app keeps moods as numbers from -1 to 1, which say little to a person.
     if (const auto mood = reading.isAboutMood() && reading.low == -1 && reading.high == 1 ? reading.number(text)
-                                                                                         : std::nullopt) {
-        if (reading.kind == Kind::Mood)
-            return toQt(moodLevelName(moodLevel(*mood)));
-        return reading.value(text) == 1 ? YesNoText::yesAnswer(reading) : YesNoText::noAnswer(reading);
-    }
+                                                                                         : std::nullopt)
+        return toQt(moodLevelName(moodLevel(*mood)));
     return reading.kind == Kind::Number && !reading.unit.empty() ? toQt(text) + u' ' + toQt(reading.unit) : toQt(text);
 }
 
-QVariantList LogModel::things() const
+std::vector<const DataSet *> LogModel::sets() const
 {
-    QVariantList list;
+    std::vector<const DataSet *> sets;
     const Project *project = m_project();
     if (!project)
-        return list;
+        return sets;
     // The main measure first, then what was started here, then what came from files.
-    std::vector<const DataSet *> sets;
     for (const DataSet &set : project->dataSets) {
         if (set.reading.kind != Kind::LeaveOut)
             sets.push_back(&set);
@@ -281,8 +284,103 @@ QVariantList LogModel::things() const
         return set == main ? 0 : set->source.empty() ? 1 : 2;
     };
     std::stable_sort(sets.begin(), sets.end(), [&](const DataSet *a, const DataSet *b) { return rank(a) < rank(b); });
+    return sets;
+}
 
-    for (const DataSet *set : sets) {
+bool LogModel::isOneTap(const DataSet &set) const
+{
+    const Library &library = m_library();
+    if (library.oneTap)
+        return std::find(library.oneTap->begin(), library.oneTap->end(), set.id) != library.oneTap->end();
+    // Until the user chooses, the first few that take one tap.
+    size_t before = 0;
+    for (const DataSet *other : sets()) {
+        const QString way = wayOf(*other);
+        if (!other->source.empty() || (way != QStringLiteral("yesno") && way != QStringLiteral("count")))
+            continue;
+        if (other == &set)
+            return before < FewTaps;
+        ++before;
+    }
+    return false;
+}
+
+void LogModel::setOneTap(const QString &key, bool oneTap)
+{
+    const DataSet *set = find(key);
+    if (!set || isOneTap(*set) == oneTap)
+        return;
+    Library library = m_library();
+    if (!library.oneTap) {
+        library.oneTap.emplace();
+        for (const DataSet *other : sets()) {
+            if (isOneTap(*other))
+                library.oneTap->push_back(other->id);
+        }
+    }
+    auto &ids = *library.oneTap;
+    if (oneTap)
+        ids.push_back(set->id);
+    else
+        ids.erase(std::remove(ids.begin(), ids.end(), set->id), ids.end());
+    m_saveLibrary(library);
+    emit changed();
+}
+
+QVariantList LogModel::sources() const
+{
+    QVariantList list;
+    QStringList names;
+    const auto &quiet = m_library().quietSources;
+    for (const DataSet *set : sets()) {
+        const QString name = toQt(set->source);
+        if (name.isEmpty() || names.contains(name))
+            continue;
+        names.append(name);
+        list.append(QVariantMap{{QStringLiteral("name"), name},
+                                {QStringLiteral("reminds"), std::find(quiet.begin(), quiet.end(), set->source) == quiet.end()}});
+    }
+    return list;
+}
+
+void LogModel::setReminds(const QString &source, bool reminds)
+{
+    Library library = m_library();
+    auto &quiet = library.quietSources;
+    quiet.erase(std::remove(quiet.begin(), quiet.end(), source.toStdString()), quiet.end());
+    if (!reminds)
+        quiet.push_back(source.toStdString());
+    m_saveLibrary(library);
+    emit changed();
+}
+
+void LogModel::setShowing(const QString &showing)
+{
+    m_showing = showing;
+    m_fromEntries = false;
+    m_error.clear();
+    m_newNameError.clear();
+    m_newValueError.clear();
+    useNow();
+    emit showingChanged();
+    emit changed();
+}
+
+QVariantMap LogModel::saved() const
+{
+    if (!m_saved)
+        return {};
+    const DataSet *set = find(m_saved->key);
+    return {{QStringLiteral("text"), set ? tr("%1. %2").arg(toQt(set->reading.name), m_saved->text) : m_saved->text},
+            {QStringLiteral("canUndo"), m_saved->canUndo}};
+}
+
+QVariantList LogModel::things() const
+{
+    QVariantList list;
+    const auto &quiet = m_library().quietSources;
+    const Day today = now().day;
+    for (const DataSet *set : sets()) {
         const QString key = toQt(set->id);
         const Reading &reading = set->reading;
         QString last;
@@ -290,21 +388,29 @@ QVariantList LogModel::things() const
             const Record &record = set->records.back();
             last = tr("Last: %1, %2").arg(shown(reading, shortened(simplified(record.text), 60)), shown(record.when));
         }
+        const auto counted = std::count_if(set->records.begin(), set->records.end(),
+                                           [&](const Record &record) { return record.when.day == today; });
         const bool isSaved = m_saved && m_saved->key == key;
         list.append(QVariantMap{
             {QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
-            {QStringLiteral("way"), wayOf(reading)}, {QStringLiteral("yes"), YesNoText::yesAnswer(reading)},
+            {QStringLiteral("way"), wayOf(*set)}, {QStringLiteral("yes"), YesNoText::yesAnswer(reading)},
             {QStringLiteral("no"), YesNoText::noAnswer(reading)}, {QStringLiteral("options"), optionsOf(*set)},
             {QStringLiteral("unit"), toQt(reading.unit)}, {QStringLiteral("last"), last},
             {QStringLiteral("error"), m_errorKey == key ? m_error : QString()},
             {QStringLiteral("saved"), isSaved ? m_saved->text : QString()},
-            {QStringLiteral("canUndo"), isSaved && m_saved->canUndo}, {QStringLiteral("ways"), waysOf(*set)}});
+            {QStringLiteral("canUndo"), isSaved && m_saved->canUndo}, {QStringLiteral("ways"), waysOf(*set)},
+            {QStringLiteral("source"), toQt(set->source)},
+            {QStringLiteral("warns"), !set->source.empty() && std::find(quiet.begin(), quiet.end(), set->source) == quiet.end()},
+            {QStringLiteral("oneTap"), isOneTap(*set)},
+            {QStringLiteral("today"), counted == 0 ? tr("Not yet today") : counted == 1 ? tr("Once today")
+                                                                                       : tr("%1 times today").arg(counted)}});
     }
     return list;
 }
 
-std::optional<std::string> LogModel::textFor(const Reading &reading, const QString &value, QString &error)
+std::optional<std::string> LogModel::textFor(const DataSet &set, const QString &value, QString &error)
 {
+    const Reading &reading = set.reading;
     const QString typed = value.trimmed();
     if (reading.kind == Kind::Note || reading.kind == Kind::Category) {
         if (typed.isEmpty())
@@ -322,7 +428,7 @@ std::optional<std::string> LogModel::textFor(const Reading &reading, const QStri
         return std::nullopt;
     }
     // Someone may type 7,5 or 7.5, whatever the file used. It is kept the way the rest is.
-    if (reading.canBeCharted() || reading.detail) {
+    if (reading.canBeCharted()) {
         bool isNumber = false;
         double number = QLocale().toDouble(typed, &isNumber);
         if (!isNumber)
@@ -337,12 +443,12 @@ std::optional<std::string> LogModel::textFor(const Reading &reading, const QStri
                         .arg(QLocale().toString(reading.low), QLocale().toString(reading.high));
             return std::nullopt;
         }
-        if (readYesNoWord(typed.toStdString()) && detailOf(reading))
+        if (readYesNoWord(typed.toStdString()) && detailOf(set))
             return typed.toStdString(); // from when it was a yes or no
     }
     if (const std::string text = typed.toStdString(); reading.kind != Kind::Number && reading.value(text))
         return text;
-    error = reading.kind == Kind::YesNo ? tr("Choose one of the two.")
+    error = reading.kind == Kind::YesNo || detailOf(set) == Detail::YesNo ? tr("Choose one of the two.")
         : reading.kind == Kind::Mood    ? tr("Choose a level, such as %1.").arg(toQt(moodLevelName(1)))
                                         : tr("Type a number, such as 7.5.");
     return std::nullopt;
@@ -357,15 +463,16 @@ bool LogModel::log(const QString &key, const QString &value)
     const DataSet *set = find(key);
     if (!set)
         return false;
-    const auto text = textFor(set->reading, value, m_error);
+    const auto text = textFor(*set, value, m_error);
     if (text && (!m_dateError.isEmpty() || !m_timeError.isEmpty()))
         m_error = tr("Correct the date or time at the top first.");
     if (!text || !m_error.isEmpty()) {
         emit changed();
         return false;
     }
-    const Record record{m_when.value_or(now()), *text};
-    if (set->reading.kind != Kind::Note) {
+    const Record record{m_when.value_or(now()), *text, !set->source.empty()};
+    // One more is always one more, also in the same minute.
+    if (set->reading.kind != Kind::Note && set->reading.entry != Entry::Count) {
         const auto places = inTheWay(*set, record.when);
         const auto isSame = [&](size_t place) {
             const std::string &old = set->records[place].text;
@@ -519,9 +626,7 @@ void LogModel::undo()
 QStringList LogModel::answersFor(const QString &name)
 {
     Reading reading;
-    reading.kind = Kind::YesNo;
-    if (isMoodName(name))
-        reading.detail = Kind::Mood;
+    reading.kind = isMoodName(name) ? Kind::Mood : Kind::YesNo;
     return {YesNoText::yesAnswer(reading), YesNoText::noAnswer(reading)};
 }
 
@@ -556,21 +661,24 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
     set.reading.name = wanted.toStdString();
     const bool isMood = isMoodName(wanted);
     if (way == QStringLiteral("yesno") || way == QStringLiteral("scale")) {
-        set.reading.kind = Kind::YesNo;
+        set.reading.kind = isMood ? Kind::Mood : Kind::YesNo;
+        set.reading.asYesNo = isMood;
+        set.reading.entry = isMood ? Entry::YesNo : Entry::Plain;
         set.reading.combine = Combine::Last; // a later answer on the same day corrects the first
-        if (isMood)
-            set.reading.detail = Kind::Mood;
         if (way == QStringLiteral("scale")) {
             changeTo(set, Detail::Scale);
             set.reading.combine = Combine::Average;
         }
     } else if (way == QStringLiteral("note")) {
         set.reading.kind = Kind::Note;
+    } else if (way == QStringLiteral("count")) {
+        set.reading.entry = Entry::Count;
+        set.reading.combine = Combine::Total;
     } else {
         set.reading.unit = unit.simplified().toStdString();
         set.reading.combine = addUp ? Combine::Total : Combine::Average;
     }
-    const auto text = textFor(set.reading, value, m_newValueError);
+    const auto text = textFor(set, value, m_newValueError);
     if (text && (!m_dateError.isEmpty() || !m_timeError.isEmpty()))
         m_newValueError = tr("Correct the date or time at the top first.");
     if (!m_newNameError.isEmpty() || !m_newValueError.isEmpty()) {
@@ -593,8 +701,15 @@ bool LogModel::create(const QString &name, const QString &way, const QString &un
     if (!isMain && project.canShow(item) && project.shownLayers().size() < FewLayers)
         project.layers.push_back(item);
     const bool done = m_save(project);
-    if (done)
+    if (done) {
         m_saved = saved;
+        // Something that takes one tap goes to the top, while there is room.
+        const DataSet *made = find(saved.key);
+        const auto taps = sets();
+        if (made && (way == QStringLiteral("yesno") || way == QStringLiteral("count")) && m_library().oneTap
+            && size_t(std::count_if(taps.begin(), taps.end(), [this](const DataSet *other) { return isOneTap(*other); })) < FewTaps)
+            setOneTap(saved.key, true);
+    }
     emit changed();
     emit whenChanged();
     return done;
@@ -640,7 +755,11 @@ QVariantList LogModel::entries() const
     for (size_t place = set->records.size(); place-- > 0 && list.size() < m_most;) {
         const Record &record = set->records[place];
         list.append(QVariantMap{{QStringLiteral("place"), int(place)}, {QStringLiteral("when"), shown(record.when)},
-                                {QStringLiteral("value"), shown(set->reading, shortened(simplified(record.text), 80))}});
+                                {QStringLiteral("value"), shown(set->reading, shortened(simplified(record.text), 80))},
+                                {QStringLiteral("from"), set->source.empty() ? QString()
+                                     : !record.here ? toQt(set->source)
+                                     : readYesNoWord(record.text) && set->reading.canBeCharted() ? tr("Logged here as yes or no")
+                                                                                                : tr("Logged here")}});
     }
     return list;
 }
@@ -663,12 +782,20 @@ QVariantMap LogModel::entry(int place) const
     if (!set || place < 0 || size_t(place) >= set->records.size())
         return {};
     const Record &record = set->records[size_t(place)];
-    const auto word = set->reading.kind == Kind::YesNo && !set->reading.detail ? readYesNo(record.text) : readYesNoWord(record.text);
-    const bool isAnswer = word && (set->reading.kind == Kind::YesNo || detailOf(set->reading));
+    const auto word = set->reading.kind == Kind::YesNo ? readYesNo(record.text) : readYesNoWord(record.text);
+    const auto detail = detailOf(*set);
+    const bool isAnswer = word && detail;
+    // An answer without a level can get one, but only from the user.
+    const bool hasLevels = detail == Detail::Levels;
+    const bool isLevel = hasLevels && !isAnswer && set->reading.low == -1 && set->reading.high == 1;
     return {{QStringLiteral("date"), dateText(record.when.day)},
             {QStringLiteral("time"), timeText(record.when)},
-            {QStringLiteral("way"), isAnswer ? QStringLiteral("yesno") : wayOf(set->reading)},
-            {QStringLiteral("value"), isAnswer ? *word ? QStringLiteral("yes") : QStringLiteral("no") : toQt(record.text)},
+            {QStringLiteral("way"), hasLevels && (isAnswer || isLevel) ? QStringLiteral("levels")
+                                    : isAnswer ? QStringLiteral("yesno") : wayOf(*set)},
+            {QStringLiteral("options"), optionsOf(*set)},
+            {QStringLiteral("lacksLevel"), hasLevels && isAnswer},
+            {QStringLiteral("value"), isAnswer ? *word ? QStringLiteral("yes") : QStringLiteral("no")
+                                      : isLevel ? shown(set->reading, record.text) : toQt(record.text)},
             {QStringLiteral("shown"), shown(set->reading, shortened(simplified(record.text), 80))},
             {QStringLiteral("yes"), YesNoText::yesAnswer(set->reading)},
             {QStringLiteral("no"), YesNoText::noAnswer(set->reading)},
@@ -691,7 +818,7 @@ QVariantMap LogModel::correct(int place, const QString &date, const QString &tim
     QString timeError;
     QString valueError;
     const auto when = sameWhen ? std::optional(old.when) : readWhen(date, time, dateError, timeError);
-    const auto text = sameValue ? std::optional(old.text) : textFor(set->reading, value, valueError);
+    const auto text = sameValue ? std::optional(old.text) : textFor(*set, value, valueError);
     if (when && !sameWhen && set->reading.kind != Kind::Note && !canAddUp(set->reading)) {
         const auto there = entriesAt(*set, *when);
         if (std::any_of(there.begin(), there.end(), [&](size_t other) { return other != size_t(place); }))
@@ -707,7 +834,7 @@ QVariantMap LogModel::correct(int place, const QString &date, const QString &tim
     Project project = *m_project();
     for (DataSet &changed : project.dataSets) {
         if (toQt(changed.id) == m_listed)
-            correctEntry(changed, size_t(place), {*when, *text});
+            correctEntry(changed, size_t(place), {*when, *text, old.here});
     }
     m_saved.reset();
     if (!m_save(project))
@@ -739,6 +866,6 @@ void LogModel::clear()
     m_newNameError.clear();
     m_newValueError.clear();
     m_listed.clear();
-    useNow();
+    setShowing({});
     emit changed();
 }

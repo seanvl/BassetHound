@@ -53,15 +53,24 @@ Column {
             }
         }
     }
+    PushButton {
+        visible: entry.way === "count"
+        width: Math.min(200, entry.width)
+        height: 54
+        text: qsTr("Add one")
+        Accessible.name: qsTr("%1: add one").arg(entry.name)
+        onClicked: entry.give("1")
+    }
     Flow {
         visible: entry.way === "levels" || entry.way === "scale" || entry.way === "words"
         width: parent.width
         spacing: 8
         Repeater {
-            model: entry.options
+            model: entry.way === "levels" ? entry.options.slice().reverse() : entry.options
             PushButton {
                 required property string modelData
-                width: Math.min(entry.way === "scale" ? 50 : implicitWidth, entry.width)
+                // Levels are in order, so they go below one another.
+                width: entry.way === "levels" ? entry.width : Math.min(entry.way === "scale" ? 50 : implicitWidth, entry.width)
                 leftPadding: entry.way === "scale" ? 4 : 14
                 text: modelData
                 chosen: entry.shows && entry.value === modelData

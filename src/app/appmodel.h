@@ -111,7 +111,8 @@ public:
 
     // The data set that the chart opens on, or null.
     const basset::DataSet *mainMeasure() const;
-    // How the chart reads it now. As groups, a yes or no about mood counts as moods.
+    // How the chart reads it now. Over time that is its own scale, also when it is
+    // shown as yes or no in the other view. As groups, it is moods.
     basset::Reading measureReading() const;
     // The last `days` days of it, or all of them if `days` is 0.
     basset::Series measureSeries(int days) const;
@@ -144,6 +145,10 @@ public:
     Q_INVOKABLE void showLog();
     // The entries of a data set, for correcting them.
     Q_INVOKABLE void showEntries(const QString &id);
+    // For adding an entry to that data set, from its list of entries.
+    Q_INVOKABLE void logInto(const QString &id);
+    // From the entries back to the screen for managing data.
+    Q_INVOKABLE void backToData();
 
     // The largest cities that match what was typed, as name and where.
     Q_INVOKABLE QVariantList findCities(const QString &typed);

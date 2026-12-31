@@ -60,6 +60,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption yesNo(QStringLiteral("yes-no"),
         QStringLiteral("Show everything as yes or no: alike, dates, or main or the name of a layer to "
                        "change what counts as yes for it."), QStringLiteral("way"));
+    const QCommandLineOption overTime(QStringLiteral("over-time"),
+        QStringLiteral("Show the chart over time, whatever the project opens on."));
     const QCommandLineOption groups(QStringLiteral("groups"),
         QStringLiteral("Show moods in the user's own groups: chart, or edit for changing them."), QStringLiteral("way"));
     const QCommandLineOption newProject(QStringLiteral("new"),
@@ -67,12 +69,16 @@ int main(int argc, char *argv[])
     const QCommandLineOption logs(QStringLiteral("log"),
         QStringLiteral("Log something, such as Mood=yes,Coffee=no, and show the screen for that. Something new is "
                        "a yes or no, or a number if that is what it says."), QStringLiteral("entries"));
+    const QCommandLineOption logInto(QStringLiteral("log-into"),
+        QStringLiteral("Show the screen for logging <thing>, or new, or tap for the one-tap items."), QStringLiteral("thing"));
     const QCommandLineOption entries(QStringLiteral("entries"),
         QStringLiteral("Show the entries of the main measure."));
+    const QCommandLineOption open(QStringLiteral("open"),
+        QStringLiteral("Open the project with this <id>."), QStringLiteral("id"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, goal, doses, then, until, dots, showList, edit, yesNo, groups, newProject, logs,
+    parser.addOptions({search, open, screenshot, size, theme, folder, sample, layers, weather,
+                       import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
 
@@ -80,6 +86,8 @@ int main(int argc, char *argv[])
         ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     if (parser.isSet(weather))
         model.setWeatherAddress(QUrl::fromLocalFile(QFileInfo(parser.value(weather)).absoluteFilePath()));
+    if (parser.isSet(open))
+        model.openProject(parser.value(open));
     if (parser.isSet(sample))
         model.openSample();
     if (parser.isSet(layers)) {
@@ -141,8 +149,19 @@ int main(int argc, char *argv[])
             }
         }
     }
+    if (parser.isSet(logInto)) {
+        model.showLog();
+        QString showing = parser.value(logInto);
+        for (const QVariant &thing : model.log()->things()) {
+            if (thing.toMap()[QStringLiteral("name")] == showing)
+                showing = thing.toMap()[QStringLiteral("key")].toString();
+        }
+        model.log()->setShowing(showing);
+    }
     if (parser.isSet(entries) && model.mainMeasure())
         model.showEntries(QString::fromStdString(model.mainMeasure()->id));
+    if (parser.isSet(overTime))
+        model.setAsYesNo(false);
     if (parser.isSet(yesNo)) {
         model.showChart();
         model.setAsYesNo(true);

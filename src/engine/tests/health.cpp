@@ -42,11 +42,15 @@ void moods()
     SAME(sets.size(), 1u);
     SAME(sets[0].reading.name, "Mood");
     // Happy or not at first, and the exact moods can be shown later.
-    CHECK(sets[0].reading.kind == Kind::YesNo);
+    CHECK(sets[0].reading.kind == Kind::Mood && sets[0].reading.asYesNo);
     CHECK(sets[0].reading.isAboutMood());
-    SAME(*sets[0].reading.value("0.8987341772"), 1.0);
-    SAME(*sets[0].reading.value("0"), 0.0); // Neutral
-    SAME(*sets[0].reading.value("-0.5"), 0.0);
+    NEAR(*sets[0].reading.value("0.8987341772"), 0.8987341772, 1e-12);
+    const auto days = yesDays({{{Day(0)}, "0.9"}, {{Day(1)}, "0"}, {{Day(2)}, "-0.5"}}, sets[0].reading);
+    CHECK(days.at(Day(0)) && !days.at(Day(1)) && !days.at(Day(2))); // Neutral is not happy
+    // A mood that changed in Health is noticed, also when both are happy.
+    std::vector<Record> later = sets[0].records;
+    later[1].text = "0.1";
+    SAME(compare(sets[0], later, sets[0].reading).changed, 1);
     DataSet levels = sets[0];
     CHECK(canChangeTo(levels, Detail::Levels));
     changeTo(levels, Detail::Levels);

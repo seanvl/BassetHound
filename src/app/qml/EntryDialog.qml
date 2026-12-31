@@ -34,6 +34,11 @@ Sheet {
         text: qsTr("%1 leaves the chart and the results. The app keeps a copy in the project's file, so it is not lost, "
                  + "but it can't be brought back in the app yet.").arg(dialog.entry.shown ?? "")
     }
+    Words {
+        visible: !dialog.sure && (dialog.entry.lacksLevel ?? false)
+        text: qsTr("You logged this as \u201c%1\u201d, without a level. It counts as that in the yes or no view. Pick a level "
+                 + "if you want it on mood's own scale too.").arg(dialog.entry.shown ?? "")
+    }
     EntryInput {
         id: value
         visible: !dialog.sure
@@ -41,7 +46,8 @@ Sheet {
         typedOnly: true
         shows: true
         // Any value can be typed here, also one from before the way of logging changed.
-        way: dialog.entry.way === "yesno" || dialog.entry.way === "note" ? dialog.entry.way : "number"
+        way: ["yesno", "note", "levels"].includes(dialog.entry.way) ? dialog.entry.way : "number"
+        options: dialog.entry.options ?? []
         name: App.log.listed
         yes: dialog.entry.yes ?? ""
         no: dialog.entry.no ?? ""

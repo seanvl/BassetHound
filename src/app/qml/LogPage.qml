@@ -5,121 +5,153 @@
 import QtQuick
 import BassetHound
 
-// Logging by hand. Every answer is saved at once.
+// First what to log, and then its own screen, so that nobody has to look for it in a long
+// list of answers.
 Page {
     id: page
 
     readonly property int few: 8
     property bool all: false
-    readonly property int count: App.log.things.length
+    readonly property string showing: App.log.showing
+    readonly property var things: App.log.things
+    readonly property var thing: things.find(thing => thing.key === showing)
+
+    function back() {
+        if (App.log.fromEntries)
+            App.showEntries(showing)
+        else if (showing !== "")
+            App.log.showing = ""
+        else if (App.hasData)
+            App.showChart()
+        else
+            App.showImport()
+    }
+    onShowingChanged: contentY = 0
 
     PushButton {
         look: "link"
-        text: "\u2039 " + App.projectName
-        Accessible.name: qsTr("Back to projects. This project is %1.").arg(App.projectName)
-        width: Math.min(implicitWidth, parent.width)
-        onClicked: App.showProjects()
+        text: "\u2039 " + (App.log.fromEntries ? qsTr("Entries") : page.showing !== "" ? qsTr("Log a new entry")
+            : App.hasData ? qsTr("Chart") : qsTr("Back"))
+        onClicked: page.back()
     }
-    Item {
+    Title {
+        text: page.showing === "new" ? qsTr("Something new") : page.showing === "tap" ? qsTr("One-tap items")
+            : page.thing ? page.thing.name : qsTr("Log a new entry")
+    }
+    Row {
+        id: saved
+        visible: App.log.saved.text !== undefined
         width: parent.width
-        height: Math.max(title.height, done.height)
-        Title {
-            id: title
-            width: parent.width - done.width - 12
+        spacing: 12
+        Words {
+            width: Math.min(implicitWidth, parent.width - (undo.visible ? undo.width + 12 : 0))
             anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Log")
+            text: App.log.saved.text ?? ""
+            font.weight: Font.Bold
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         PushButton {
-            id: done
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            text: App.hasData ? qsTr("See the chart") : qsTr("Back")
-            onClicked: App.hasData ? App.showChart() : App.showImport()
+            id: undo
+            visible: App.log.saved.canUndo ?? false
+            look: "link"
+            text: qsTr("Undo")
+            onClicked: App.log.undo()
         }
     }
 
-    // When it was. The time follows the clock until someone changes it.
-    Rectangle {
-        width: parent.width
-        height: when.height + 32
-        radius: 20
-        color: Theme.dateFill
-        border { width: 1.5; color: Theme.dateLine }
+    LogTaps {
+        visible: page.showing === "" && page.things.length > 0
+        things: page.things.filter(thing => thing.oneTap)
+    }
+    Card {
+        visible: page.showing === "" && page.things.length > 0
+        Words {
+            text: qsTr("Something you already track")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
         Column {
-            id: when
-            x: 18
-            y: 16
-            width: parent.width - 36
-            spacing: 8
-            Row {
-                width: parent.width
-                spacing: 12
-                Field {
-                    id: date
-                    width: (parent.width - 12) / 2
-                    label: qsTr("Date")
-                    error: App.log.dateError
-                    onEdited: App.log.setWhen(date.text, time.text)
-                }
-                Field {
-                    id: time
-                    width: (parent.width - 12) / 2
-                    label: qsTr("Time")
-                    placeholder: qsTr("The whole day")
-                    error: App.log.timeError
-                    onEdited: App.log.setWhen(date.text, time.text)
-                }
-            }
-            Flow {
-                width: parent.width
-                spacing: 18
+            width: parent.width
+            Repeater {
+                model: page.all ? page.things : page.things.slice(0, page.few)
                 PushButton {
+                    required property var modelData
+                    width: parent.width
                     look: "link"
-                    visible: !App.log.isNow || App.log.dateError !== "" || App.log.timeError !== ""
-                    text: qsTr("Use the time now")
-                    onClicked: {
-                        App.log.useNow()
-                        page.showWhen()
-                    }
-                }
-                PushButton {
-                    look: "link"
-                    visible: time.text !== ""
-                    text: qsTr("Make it the whole day")
-                    onClicked: {
-                        time.text = ""
-                        App.log.setWhen(date.text, "")
-                    }
+                    underlined: false
+                    ink: Theme.ink
+                    text: modelData.name
+                    hint: modelData.source === "" ? modelData.last : qsTr("From %1").arg(modelData.source)
+                    onClicked: App.log.showing = modelData.key
+                    Rectangle { width: parent.width; height: 1; color: Theme.line }
                 }
             }
         }
+        PushButton {
+            visible: !page.all && page.things.length > page.few
+            text: qsTr("Show all %1").arg(page.things.length)
+            onClicked: page.all = true
+        }
     }
-    function showWhen() {
-        date.text = App.log.date
-        time.text = App.log.time
-    }
-    Component.onCompleted: showWhen()
-    Timer {
-        interval: 5000
-        repeat: true
-        running: App.log.isNow && App.log.dateError === "" && App.log.timeError === ""
-        onTriggered: page.showWhen()
+    Card {
+        visible: page.showing === "" && page.things.length > 0
+        Words {
+            text: qsTr("Something new")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: qsTr("Such as a headache, a walk or how you slept.")
+        }
+        PushButton {
+            text: qsTr("Start something new")
+            onClicked: App.log.showing = "new"
+        }
     }
 
-    Repeater {
-        model: page.all ? page.count : Math.min(page.count, page.few)
-        LogCard {
-            required property int index
-            thing: App.log.things[index] ?? { key: "", name: "", way: "yesno", yes: "", no: "", options: [], unit: "",
-                last: "", error: "", saved: "", canUndo: false, ways: [] }
-            onEntriesAsked: App.showEntries(thing.key)
+    Loader {
+        active: page.showing === "new" || page.things.length === 0
+        visible: active
+        width: parent.width
+        sourceComponent: Column {
+            spacing: 14
+            LogWhen { width: parent.width }
+            NewThingCard {}
+        }
+    }
+    Loader {
+        active: page.thing !== undefined
+        visible: active
+        width: parent.width
+        sourceComponent: LogThing {
+            thing: page.thing ?? ({ key: "", name: "", way: "", yes: "", no: "", options: [], unit: "", last: "", error: "",
+                ways: [], source: "", warns: false })
+            onDone: page.back()
+        }
+    }
+
+    Card {
+        visible: page.showing === "tap"
+        Words {
+            quiet: true
+            text: qsTr("Pick what you log most. It comes first when you log.")
+        }
+        Repeater {
+            model: page.showing === "tap" ? page.things.length : 0
+            Tick {
+                required property int index
+                text: page.things[index]?.name ?? ""
+                checked: page.things[index]?.oneTap ?? false
+                onToggled: App.log.setOneTap(page.things[index].key, checked)
+            }
         }
     }
     PushButton {
-        visible: !page.all && page.count > page.few
-        text: qsTr("Show all %1").arg(page.count)
-        onClicked: page.all = true
+        visible: page.showing === "tap"
+        look: "main"
+        text: qsTr("Done")
+        onClicked: page.back()
     }
-    NewThingCard {}
 
     Sheet {
         id: conflict

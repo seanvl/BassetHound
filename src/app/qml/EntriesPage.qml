@@ -11,11 +11,16 @@ Page {
 
     PushButton {
         look: "link"
-        text: "\u2039 " + qsTr("Log")
-        Accessible.name: qsTr("Back to logging")
-        onClicked: App.showLog()
+        text: "\u2039 " + qsTr("Manage data")
+        Accessible.name: qsTr("Back to managing data")
+        onClicked: App.backToData()
     }
     Title { text: App.log.listed }
+    PushButton {
+        look: "main"
+        text: qsTr("Add an entry")
+        onClicked: App.logInto(App.log.listedKey)
+    }
     Words {
         quiet: true
         text: App.log.entries.length === 0 ? qsTr("There is nothing here yet.")
@@ -32,9 +37,9 @@ Page {
                 look: "link"
                 underlined: false
                 ink: Theme.ink
-                hint: modelData.when
+                hint: modelData.from === "" ? modelData.when : modelData.when + "  \u00b7  " + modelData.from
                 text: modelData.value
-                Accessible.name: modelData.value + ", " + modelData.when
+                Accessible.name: modelData.value + ", " + modelData.when + ", " + modelData.from
                 onClicked: dialog.openFor(modelData.place)
                 Rectangle { width: parent.width; height: 1; color: Theme.line }
             }

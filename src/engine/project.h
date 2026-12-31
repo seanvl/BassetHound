@@ -31,6 +31,12 @@ struct DataSet
     Json others = {}; // what a newer app saved about it
 };
 
+// How to draw it on its own scale. A mood or number that was only ever logged as yes or no
+// has no place there, so it is drawn as that.
+Reading chartReading(const DataSet &set);
+// The same for a layer, which is a yes or no when the user wants to see it that way.
+Reading layerReading(const DataSet &set);
+
 // What can go on the chart with the main measure: something the app looks up, or the
 // id of one of the project's data sets.
 using ChartItem = std::variant<Layer, std::string>;

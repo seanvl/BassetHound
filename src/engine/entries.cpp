@@ -53,15 +53,18 @@ static bool canPick(const Reading &reading)
         && steps <= 10;
 }
 
-std::optional<Detail> detailOf(const Reading &reading)
+std::optional<Detail> detailOf(const DataSet &set)
 {
+    const Reading &reading = set.reading;
     if (reading.kind == Kind::YesNo)
+        return Detail::YesNo;
+    if (reading.canBeCharted() && reading.entry == Entry::YesNo && set.source.empty())
         return Detail::YesNo;
     if (reading.kind == Kind::Number)
         return reading.entry == Entry::Scale ? std::optional(Detail::Scale) : std::nullopt;
     if (reading.kind != Kind::Mood)
         return std::nullopt;
-    if (reading.entry != Entry::Plain)
+    if (reading.entry == Entry::Levels || reading.entry == Entry::Scale)
         return reading.entry == Entry::Scale ? Detail::Scale : Detail::Levels;
     // An imported scale is logged the way the file has it.
     return canPick(reading) ? Detail::Scale : Detail::Levels;
@@ -75,14 +78,16 @@ static bool hasNumbers(const DataSet &set)
 
 bool canChangeTo(const DataSet &set, Detail detail)
 {
-    const auto now = detailOf(set.reading);
+    const auto now = detailOf(set);
     if (!now)
         return false;
     if (*now == detail)
         return true;
+    if (detail == Detail::YesNo && !set.source.empty())
+        return false;
     if (detail == Detail::Levels && !set.reading.isAboutMood())
         return false;
-    if (*now == Detail::YesNo && !set.reading.detail)
+    if (set.reading.kind == Kind::YesNo)
         return !hasNumbers(set);
     return detail != Detail::Scale || canPick(set.reading) || !hasNumbers(set);
 }
@@ -90,16 +95,16 @@ bool canChangeTo(const DataSet &set, Detail detail)
 void changeTo(DataSet &set, Detail detail)
 {
     Reading &reading = set.reading;
-    if (!canChangeTo(set, detail) || detailOf(reading) == detail)
+    if (!canChangeTo(set, detail) || detailOf(set) == detail)
         return;
+    // What is logged from now on is also what the user wants to see first.
+    reading.asYesNo = detail == Detail::YesNo;
     if (detail == Detail::YesNo) {
-        reading.detail = reading.kind;
-        reading.kind = Kind::YesNo;
+        reading.entry = Entry::YesNo;
         return;
     }
     if (reading.kind == Kind::YesNo)
-        reading.kind = reading.detail.value_or(Kind::Number);
-    reading.detail.reset();
+        reading.kind = Kind::Number;
     // Numbers that are there already keep their meaning.
     if (detail == Detail::Scale && !hasNumbers(set)) {
         reading.low = 1;

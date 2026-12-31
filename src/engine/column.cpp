@@ -98,6 +98,16 @@ Reading Reading::asMood() const
     return mood;
 }
 
+Reading Reading::asAnswers() const
+{
+    Reading answers = *this;
+    if (canBeCharted()) {
+        answers.kind = Kind::YesNo;
+        answers.detail = kind;
+    }
+    return answers;
+}
+
 std::optional<double> Reading::number(std::string_view text) const
 {
     std::string digits(trimmed(text));

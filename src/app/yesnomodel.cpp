@@ -58,7 +58,7 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
     Row row;
     row.item = item;
     const DayRange all = project.recordedDays().value_or(DayRange{});
-    row.layer = ChartLayer::of(project, item, all.first, all.last).value_or(ChartLayer());
+    row.layer = ChartLayer::onItsScale(project, item, all.first, all.last).value_or(ChartLayer());
     const bool isEdited = m_tried && toQt(itemKey(item)) == m_editing;
     if (const auto *id = std::get_if<std::string>(&item)) {
         const DataSet &set = *project.find(*id);

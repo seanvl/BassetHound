@@ -12,7 +12,7 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
-const std::vector<std::string_view> LibraryNames{"format", "sort", "folders", "projects"};
+const std::vector<std::string_view> LibraryNames{"format", "sort", "folders", "projects", "oneTap", "quietSources"};
 const std::vector<std::string_view> FolderNames{"id", "name", "in", "open"};
 const std::vector<std::string_view> EntryNames{"id", "in", "opened", "favorite"};
 }
@@ -22,6 +22,24 @@ const Folder *Library::find(const std::string &id) const
     const auto it = std::find_if(folders.begin(), folders.end(),
                                  [&](const Folder &folder) { return folder.id == id; });
     return it == folders.end() ? nullptr : &*it;
+}
+
+namespace {
+Json listOf(const std::vector<std::string> &words)
+{
+    Json list = Json::list();
+    for (const std::string &word : words)
+        list.add(word);
+    return list;
+}
+
+std::vector<std::string> wordsIn(const Json &list)
+{
+    std::vector<std::string> words;
+    for (const Json &word : list.items())
+        words.push_back(word.toText());
+    return words;
+}
 }
 
 Folder *Library::find(const std::string &id)
@@ -85,6 +103,10 @@ std::string Library::write() const
     json.set("sort", sort);
     json.set("folders", std::move(folderList));
     json.set("projects", std::move(projectList));
+    if (oneTap)
+        json.set("oneTap", listOf(*oneTap));
+    if (!quietSources.empty())
+        json.set("quietSources", listOf(quietSources));
     json.addMissing(others);
     return json.write();
 }
@@ -101,6 +123,9 @@ std::optional<Library> Library::read(std::string_view text)
     Library library;
     library.sort = (*json)["sort"].toText();
     library.others = json->except(LibraryNames);
+    if ((*json)["oneTap"].type() == Json::List)
+        library.oneTap = wordsIn((*json)["oneTap"]);
+    library.quietSources = wordsIn((*json)["quietSources"]);
     for (const Json &item : (*json)["folders"].items()) {
         Folder folder{item["id"].toText(), item["name"].toText(), item["in"].toText(),
                       item["open"].toBool(true), item.except(FolderNames)};

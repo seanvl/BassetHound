@@ -11,7 +11,7 @@ Page {
 
     TopBar { stage: 0 }
     Title {
-        text: qsTr("Bring in your data")
+        text: App.hasData ? qsTr("Import data") : qsTr("Bring in your data")
         topPadding: 12
     }
     Words {
@@ -91,6 +91,7 @@ Page {
         }
     }
     Card {
+        visible: !App.hasData // it has a button of its own by then
         Words {
             text: qsTr("Or log it by hand")
             font { pixelSize: 21; weight: Font.ExtraBold }

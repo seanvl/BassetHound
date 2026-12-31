@@ -60,7 +60,8 @@ private slots:
         QVERIFY(app.finishTidy());
         app.finishChoosing();
         QCOMPARE(app.measureName(), QStringLiteral("Mood"));
-        QVERIFY(app.mainMeasure()->reading.kind == Kind::YesNo);
+        QVERIFY(app.mainMeasure()->reading.asYesNo && app.asYesNo());
+        QVERIFY(app.measureReading().kind == Kind::Mood); // over time it keeps its own scale
         QVERIFY(app.mainMeasure()->reading.isAboutMood());
         QCOMPARE(app.mainMeasure()->records[0].text, std::string("0.5"));
         QCOMPARE(app.mainMeasure()->source, std::string("Apple Health"));

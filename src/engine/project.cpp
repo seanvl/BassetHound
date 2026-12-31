@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <set>
 
 namespace basset {
 namespace {
@@ -19,7 +20,7 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 // These words are part of the saved file. Add to them, but never change them.
 constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", "category", "note",
                                                     "leave-out"};
-constexpr std::array<std::string_view, 3> EntryWords{"", "levels", "scale"};
+constexpr std::array<std::string_view, 5> EntryWords{"", "levels", "scale", "yes-no", "count"};
 // A medication is saved as a category with choices of its own, so that an app from before
 // medications shows its doses as words instead of refusing the project.
 constexpr std::string_view CategoryWord = "category";
@@ -40,7 +41,7 @@ const std::vector<std::string_view> ProjectNames{"format", "id", "name", "descri
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
                                                  "replaced", "medication", "aboutDay", "entry", "detail", "yes",
-                                                 "groups"};
+                                                 "groups", "loggedHere"};
 const std::vector<std::string_view> MedicationNames{"is", "byDose", "unmarked"};
 const std::vector<std::string_view> GroupNames{"name", "from"};
 const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
@@ -162,8 +163,11 @@ Json toJson(const DataSet &set)
     json.set("id", set.id);
     json.set("name", set.reading.name);
     json.set("unit", set.reading.unit);
+    // Shown as yes or no is saved as a yes or no with a detail, as it was before that was
+    // only a way to look at it.
+    const bool asYesNo = set.reading.asYesNo && set.reading.canBeCharted();
     json.set("kind", std::string(set.reading.kind == Kind::Medication ? CategoryWord
-                                     : KindWords[static_cast<std::size_t>(set.reading.kind)]));
+                                     : KindWords[static_cast<std::size_t>(asYesNo ? Kind::YesNo : set.reading.kind)]));
     if (auto medication = medicationJson(set.reading))
         json.set("medication", std::move(*medication));
     json.set("combine", std::string(CombineWords[static_cast<std::size_t>(set.reading.combine)]));
@@ -172,8 +176,8 @@ Json toJson(const DataSet &set)
     json.set("decimalComma", set.reading.decimalComma);
     if (set.reading.entry != Entry::Plain)
         json.set("entry", std::string(EntryWords[static_cast<std::size_t>(set.reading.entry)]));
-    if (set.reading.detail)
-        json.set("detail", std::string(KindWords[static_cast<std::size_t>(*set.reading.detail)]));
+    if (asYesNo)
+        json.set("detail", std::string(KindWords[static_cast<std::size_t>(set.reading.kind)]));
     if (!set.reading.yes.isEmpty())
         json.set("yes", toJson(set.reading.yes));
     if (!set.reading.groups.empty())
@@ -182,6 +186,11 @@ Json toJson(const DataSet &set)
     if (!set.column.empty())
         json.set("column", set.column);
     json.set("records", toJson(set.records));
+    std::vector<Record> here;
+    std::copy_if(set.records.begin(), set.records.end(), std::back_inserter(here),
+                 [](const Record &record) { return record.here; });
+    if (!here.empty())
+        json.set("loggedHere", toJson(here));
     if (!set.replaced.empty())
         json.set("replaced", toJson(set.replaced));
     if (!set.aboutDay.empty()) {
@@ -203,6 +212,25 @@ bool readRecords(const Json &json, std::vector<Record> &records)
         if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text || pair.items().size() != 2)
             return false;
         records.push_back({when.when, pair.at(1).toText()});
+    }
+    return true;
+}
+
+// Marks what was logged by hand. False if the list is damaged.
+bool markHere(DataSet &set, const Json &json)
+{
+    std::vector<Record> here;
+    if (!readRecords(json, here))
+        return false;
+    std::set<std::pair<When, std::string>> marked;
+    for (const Record &record : here)
+        marked.emplace(record.when, record.text);
+    for (Record &record : set.records) {
+        record.here = marked.count({record.when, record.text}) > 0;
+        // Apple Health only has numbers for moods. Earlier versions did not write down
+        // which entries were made here.
+        if (set.source == "Apple Health" && set.reading.kind == Kind::Mood && !set.reading.number(record.text))
+            record.here = true;
     }
     return true;
 }
@@ -252,10 +280,17 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     else
         keepUnknown(set.others, json, "entry");
     const int detail = indexOf(KindWords, json["detail"].toText());
-    if (detail == static_cast<int>(Kind::Mood) || detail == static_cast<int>(Kind::Number))
-        set.reading.detail = static_cast<Kind>(detail);
-    else
+    if (set.reading.kind == Kind::YesNo && (detail == static_cast<int>(Kind::Mood) || detail == static_cast<int>(Kind::Number))) {
+        set.reading.kind = static_cast<Kind>(detail);
+        set.reading.asYesNo = true;
+        // Before this was saved, a mood shown as yes or no was also logged as one.
+        if (set.reading.kind == Kind::Mood && set.source.empty() && set.reading.entry == Entry::Plain)
+            set.reading.entry = Entry::YesNo;
+    } else if (detail < 0) {
         keepUnknown(set.others, json, "detail");
+    }
+    if (!markHere(set, json["loggedHere"]))
+        return std::nullopt;
     if (json["yes"].type() == Json::Object)
         set.reading.yes = ruleFrom(json["yes"]);
     else
@@ -405,6 +440,24 @@ std::optional<DayRange> Project::recordedDays() const
     return days;
 }
 
+Reading chartReading(const DataSet &set)
+{
+    const Reading &reading = set.reading;
+    if (!reading.canBeCharted())
+        return reading;
+    const auto &records = set.records;
+    const bool hasScale = std::any_of(records.begin(), records.end(),
+                                      [&](const Record &record) { return reading.value(record.text).has_value(); });
+    const bool hasAnswers = std::any_of(records.begin(), records.end(),
+                                        [](const Record &record) { return readYesNoWord(record.text).has_value(); });
+    return hasAnswers && !hasScale ? reading.asAnswers() : reading;
+}
+
+Reading layerReading(const DataSet &set)
+{
+    return set.reading.asYesNo ? set.reading.asAnswers() : chartReading(set);
+}
+
 const DataSet *Project::mainMeasure() const
 {
     const DataSet *first = nullptr;
@@ -425,7 +478,7 @@ View Project::shownView() const
     if (!set)
         return View::OverTime;
     const bool fits = view && (*view != View::Groups || (set->reading.isAboutMood() && !set->reading.groups.empty()));
-    return fits ? *view : set->reading.kind == Kind::YesNo ? View::YesNo : View::OverTime;
+    return fits ? *view : set->reading.kind == Kind::YesNo || set->reading.asYesNo ? View::YesNo : View::OverTime;
 }
 
 std::string Project::write() const

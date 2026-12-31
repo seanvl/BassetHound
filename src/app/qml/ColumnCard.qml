@@ -30,6 +30,7 @@ Card {
     required property var doses // what there is to know about a medication
     required property int byDose
     required property int unmarked
+    required property bool asYesNo // how it is shown, which changes nothing about its records
 
     signal deleteAsked()
     signal entriesAsked()
@@ -42,6 +43,8 @@ Card {
         : [qsTr("Their average"), qsTr("Their total"), qsTr("The first"), qsTr("The last"), qsTr("The highest"), qsTr("The lowest")]
     readonly property bool isMood: kind === 0
     readonly property bool isNumber: kind === 1
+    // A health app keeps moods as numbers from -1 to 1, which say little to a person.
+    readonly property bool isPlain: !App.tidy.importing && low === "-1" && high === "1"
     readonly property bool isLeftOut: kind === 5
     readonly property bool isMedication: kind === 6
     // It goes into that data set, which already has a name and a kind.
@@ -101,15 +104,15 @@ Card {
         visible: card.about !== "" && card.aboutMood && !card.isLeftOut && !card.isJoined
         width: card.half
         label: qsTr("Show it as")
-        options: [qsTr("Happy or not"), qsTr("Seven levels")]
-        current: card.isMood ? 1 : 0
-        onChosen: index => App.tidy.columns.setKind(card.index, index === 1 ? 0 : 2)
+        options: [qsTr("Good or rough days"), qsTr("Seven levels")]
+        current: card.asYesNo ? 0 : 1
+        onChosen: index => App.tidy.columns.setAsYesNo(card.index, index === 0)
     }
     Words {
         visible: card.about !== "" && card.aboutMood && !card.isLeftOut && !card.isJoined
         quiet: true
-        text: (card.isMood ? qsTr("From Very Unpleasant to Very Pleasant.")
-                           : qsTr("Anything above Neutral counts as happy."))
+        text: (card.asYesNo ? qsTr("Anything above Neutral counts as good.")
+                            : qsTr("From Very Unpleasant to Very Pleasant."))
             + " " + qsTr("The exact moods are kept, and you can change this later.")
     }
     Words {
@@ -145,7 +148,7 @@ Card {
         }
         Field {
             id: lowest
-            visible: card.isMood
+            visible: card.isMood && !card.isPlain
             width: card.half
             label: qsTr("Number that means Very Unpleasant")
             hints: Qt.ImhFormattedNumbersOnly
@@ -154,7 +157,7 @@ Card {
         }
         Field {
             id: highest
-            visible: card.isMood
+            visible: card.isMood && !card.isPlain
             width: card.half
             label: qsTr("Number that means Very Pleasant")
             hints: Qt.ImhFormattedNumbersOnly
@@ -168,6 +171,32 @@ Card {
             options: card.combines.map(way => card.combineNames[way])
             current: card.combines.indexOf(card.combine)
             onChosen: index => App.tidy.columns.setCombine(card.index, card.combines[index])
+        }
+    }
+    Column {
+        visible: !App.tidy.importing && (card.isMood || card.isNumber)
+        width: parent.width
+        spacing: 8
+        Words { text: qsTr("Show it as") }
+        Flow {
+            width: parent.width
+            spacing: 8
+            PushButton {
+                text: card.isMood ? qsTr("Its own scale") : qsTr("Its numbers")
+                chosen: !card.asYesNo
+                onClicked: App.tidy.columns.setAsYesNo(card.index, false)
+            }
+            PushButton {
+                text: card.isMood ? qsTr("Good or rough days") : qsTr("Yes or no")
+                chosen: card.asYesNo
+                onClicked: App.tidy.columns.setAsYesNo(card.index, true)
+            }
+        }
+        Words {
+            quiet: true
+            font.pixelSize: 14
+            text: qsTr("This only changes what you see first. Your entries stay as they are, and the chart can "
+                     + "always switch between the two.")
         }
     }
     Words {
