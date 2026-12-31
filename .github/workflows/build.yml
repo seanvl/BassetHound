@@ -127,6 +127,10 @@ jobs:
           xcrun simctl io "iPhone 17" screenshot iphone-health.png
           # Fails if the app has crashed since it started.
           xcrun simctl spawn "iPhone 17" launchctl list | grep io.github.seanvl.bassethound
+      - name: Check that Apple asks whether the app may read Health
+        run: |
+          swift tools/read_text.swift iphone-health.png | tee health.txt
+          grep -iE "state of mind|turn on all" health.txt
       - name: Check that the app fills the screen
         run: |
           for name in iphone-start iphone-chart; do
