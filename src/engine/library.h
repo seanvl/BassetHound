@@ -1,0 +1,52 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace basset {
+
+struct Folder
+{
+    std::string id;
+    std::string name;
+    std::string parent; // the id of the folder it is in, or nothing at the top
+    bool open = true; // whether the list shows what is in it
+};
+
+// How the list of projects is arranged. It is kept apart from the projects, so
+// that moving or opening one never rewrites its data, and losing this file loses
+// no data.
+struct Library
+{
+    struct Entry
+    {
+        std::string folder; // nothing at the top
+        std::string opened; // date and time, or nothing if not known
+        bool favorite = false;
+    };
+
+    std::vector<Folder> folders;
+    std::map<std::string, Entry> projects; // by id. One that is missing is at the top.
+    std::string sort;
+
+    const Folder *find(const std::string &id) const;
+    Folder *find(const std::string &id);
+    // Whether `inner` is `outer`, or anywhere inside it.
+    bool isWithin(const std::string &inner, const std::string &outer) const;
+    // Deletes a folder. What was in it moves up to where the folder was.
+    void removeFolder(const std::string &id);
+
+    // The text of the library's file, and back. Nothing if the text is damaged or
+    // comes from a newer app that this one could misread.
+    std::string write() const;
+    static std::optional<Library> read(std::string_view text);
+};
+
+}

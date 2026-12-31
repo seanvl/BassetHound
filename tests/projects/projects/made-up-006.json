@@ -1,0 +1,53 @@
+{
+ "format": 1,
+ "id": "made-up-006",
+ "name": "Garden",
+ "description": "",
+ "main": "",
+ "created": "2026-04-01T12:00:00Z",
+ "dataSets": [
+  {
+   "id": "made-up-006-0",
+   "name": "Rain",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "0"
+    ],
+    [
+     "2026-01-02",
+     "7"
+    ]
+   ]
+  },
+  {
+   "id": "made-up-006-1",
+   "name": "Tomatoes picked",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "1"
+    ],
+    [
+     "2026-01-02",
+     "8"
+    ]
+   ]
+  }
+ ],
+ "layers": []
+}

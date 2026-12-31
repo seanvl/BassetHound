@@ -26,6 +26,7 @@ struct Project
     std::vector<DataSet> dataSets;
     std::optional<City> city; // where the user is, for daylight
     bool showsDaylight = false; // only with a city
+    std::string description = {}; // in the user's own words
 
     // The chosen one, or the first mood, or the first that can be charted. Null if
     // there is none.

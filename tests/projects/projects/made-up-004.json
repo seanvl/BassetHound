@@ -1,0 +1,32 @@
+{
+ "format": 1,
+ "id": "made-up-004",
+ "name": "Naps",
+ "description": "",
+ "main": "",
+ "created": "2025-08-09T12:00:00Z",
+ "dataSets": [
+  {
+   "id": "made-up-004-0",
+   "name": "Minutes",
+   "unit": "",
+   "kind": "number",
+   "combine": "average",
+   "low": 0,
+   "high": 10,
+   "decimalComma": false,
+   "source": "made-up.csv",
+   "records": [
+    [
+     "2026-01-01",
+     "0"
+    ],
+    [
+     "2026-01-02",
+     "7"
+    ]
+   ]
+  }
+ ],
+ "layers": []
+}

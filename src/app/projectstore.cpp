@@ -15,6 +15,17 @@
 namespace {
 constexpr qint64 LogLimit = 1024 * 1024;
 constexpr auto OwnerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+
+// Returns what went wrong, or nothing. The old file stays until the new one is
+// complete.
+QString writeFile(const QString &path, const std::string &text)
+{
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly) && file.setPermissions(OwnerOnly)
+        && file.write(text.data(), qint64(text.size())) == qint64(text.size()) && file.commit())
+        return {};
+    return file.errorString();
+}
 }
 
 ProjectStore::ProjectStore(const QString &folder)
@@ -49,16 +60,46 @@ QList<basset::Project> ProjectStore::loadAll(int *unreadable) const
 
 QString ProjectStore::save(const basset::Project &project) const
 {
-    const QByteArray bytes = QByteArray::fromStdString(project.write());
     m_folder.mkpath(QStringLiteral("projects"));
-    // QSaveFile replaces the old file only once the new one is complete.
-    QSaveFile file(pathOf(toQt(project.id)));
-    if (file.open(QIODevice::WriteOnly) && file.setPermissions(OwnerOnly)
-        && file.write(bytes) == bytes.size() && file.commit())
+    const QString error = writeFile(pathOf(toQt(project.id)), project.write());
+    if (error.isEmpty())
         return {};
     return QCoreApplication::translate("Project",
         "The project could not be saved (%1). Check that this device has free space, then try "
-        "again. What was saved before is unchanged.").arg(file.errorString());
+        "again. What was saved before is unchanged.").arg(error);
+}
+
+QString ProjectStore::libraryPath() const
+{
+    return m_folder.filePath(QStringLiteral("library.json"));
+}
+
+basset::Library ProjectStore::loadLibrary(QString *problem) const
+{
+    QFile file(libraryPath());
+    if (!file.exists())
+        return {};
+    const QByteArray bytes = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    if (auto library = basset::Library::read({bytes.constData(), size_t(bytes.size())}))
+        return *library;
+    // The next change replaces the file, so keep what a newer app may still read.
+    QFile::copy(libraryPath(), m_folder.filePath(QStringLiteral("library-%1.json")
+        .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")))));
+    *problem = QCoreApplication::translate("Project",
+        "Your folders could not be read, so the projects are listed without them. No project was "
+        "lost. A copy of the damaged file is in %1.").arg(QDir::toNativeSeparators(m_folder.path()));
+    return {};
+}
+
+QString ProjectStore::saveLibrary(const basset::Library &library) const
+{
+    m_folder.mkpath(QStringLiteral("."));
+    const QString error = writeFile(libraryPath(), library.write());
+    if (error.isEmpty())
+        return {};
+    return QCoreApplication::translate("Project",
+        "This could not be saved (%1). Check that this device has free space, then try again.")
+        .arg(error);
 }
 
 QString ProjectStore::remove(const QString &id) const
