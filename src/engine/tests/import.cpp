@@ -314,6 +314,12 @@ static void overlaps()
     SAME(both[2]->set, 1u);
 }
 
+static DataSet joined(DataSet set, const std::vector<Record> &records, const Reading &reading, Join join)
+{
+    addTo(set, records, reading, join);
+    return set;
+}
+
 static void joining()
 {
     const auto texts = [](const std::vector<Record> &records) {
@@ -325,8 +331,18 @@ static void joining()
     const auto numbers = readFile("Date,Sleep\n2026-01-01,7\n2026-01-02,8\n2026-01-04,6\n").dataSets()[0];
     const auto more = readFile("Date,Sleep\n2026-01-02,8.5\n2026-01-03,5\n2026-01-04,6.0\n");
     const auto fresh = more.records(1, Kind::Number);
-    SAME(texts(joined(numbers, fresh, more.readings[1], Join::KeepOld)), "01=7 02=8 03=5 04=6 ");
-    SAME(texts(joined(numbers, fresh, more.readings[1], Join::UseNew)), "01=7 02=8.5 03=5 04=6 ");
+    SAME(texts(joined(numbers, fresh, more.readings[1], Join::KeepOld).records), "01=7 02=8 03=5 04=6 ");
+    SAME(texts(joined(numbers, fresh, more.readings[1], Join::UseNew).records), "01=7 02=8.5 03=5 04=6 ");
+
+    // A value that was replaced is kept, also in the project's file and after another one.
+    CHECK(joined(numbers, fresh, more.readings[1], Join::KeepOld).replaced.empty());
+    Project project{"p", "P", "", "", {joined(numbers, fresh, more.readings[1], Join::UseNew)}, {}, false};
+    project.dataSets[0].id = "d";
+    addTo(project.dataSets[0], {Record{When{Day(20455)}, "9"}}, more.readings[1], Join::UseNew);
+    const auto saved = Project::read(project.write());
+    CHECK(saved.has_value());
+    SAME(texts(saved->dataSets[0].records), "01=7 02=9 03=5 04=6 ");
+    SAME(texts(saved->dataSets[0].replaced), "02=8 02=8.5 ");
 
     // Several notes on one day are paired by what they say.
     auto notes = readFile("Date,Note\n2026-01-01,walk\n2026-01-01,tea\n2026-01-01,tea\n2026-01-02,run\n")
@@ -339,8 +355,8 @@ static void joining()
     SAME(overlap.same, 3);
     SAME(overlap.added, 1);
     SAME(overlap.changed, 1);
-    SAME(texts(joined(notes, events, file.readings[1], Join::UseNew)), "01=tea 01=tea 01=walk 01=call 02=run far ");
-    SAME(joined(notes, events, file.readings[1], Join::KeepOld).back().text, "run");
+    SAME(texts(joined(notes, events, file.readings[1], Join::UseNew).records), "01=tea 01=tea 01=walk 01=call 02=run far ");
+    SAME(joined(notes, events, file.readings[1], Join::KeepOld).records.back().text, "run");
 }
 
 static void badFiles()

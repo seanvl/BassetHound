@@ -864,8 +864,7 @@ bool AppModel::finishTidy()
             if (!isAdded(i))
                 continue;
             DataSet &set = project.dataSets[m_matches[i]->set];
-            set.records = joined(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading,
-                                 columns[int(i)].join);
+            addTo(set, m_draft->records(i, set.reading.kind), columns[int(i)].reading, columns[int(i)].join);
             m_draft->readings[i].kind = Kind::LeaveOut; // so it is not a new data set too
         }
         const std::vector<DataSet> added = finished(*m_draft, m_fileName);

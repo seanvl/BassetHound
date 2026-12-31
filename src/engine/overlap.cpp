@@ -167,22 +167,23 @@ Overlap compare(const DataSet &set, const std::vector<Record> &records, const Re
     return overlap;
 }
 
-std::vector<Record> joined(const DataSet &set, const std::vector<Record> &records, const Reading &reading,
-                           Join join)
+void addTo(DataSet &set, const std::vector<Record> &records, const Reading &reading, Join join)
 {
     std::vector<Record> all;
+    std::vector<Record> replaced;
     all.reserve(set.records.size() + records.size());
     walk(set, records, reading, [&](const Record &record) { all.push_back(record); },
          [&](const Rest &rest) {
              const std::size_t pairs = std::min(rest.old.size(), rest.fresh.size());
              const bool useNew = join == Join::UseNew;
-             for (std::size_t i = useNew ? pairs : 0; i < rest.old.size(); ++i)
-                 all.push_back(*rest.old[i]);
+             for (std::size_t i = 0; i < rest.old.size(); ++i)
+                 (useNew && i < pairs ? replaced : all).push_back(*rest.old[i]);
              for (std::size_t i = useNew ? 0 : pairs; i < rest.fresh.size(); ++i)
                  all.push_back(*rest.fresh[i]);
              return true;
          });
-    return all;
+    set.records = std::move(all);
+    set.replaced.insert(set.replaced.end(), replaced.begin(), replaced.end());
 }
 
 std::vector<std::optional<Match>> findMatches(const ImportDraft &draft, const std::vector<DataSet> &sets)

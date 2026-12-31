@@ -41,10 +41,9 @@ struct Overlap
 Overlap compare(const DataSet &set, const std::vector<Record> &records, const Reading &reading,
                 bool untilChanged = false);
 
-// The records of the data set together with the file's, in order of time. Records
-// that only the data set has always stay.
-std::vector<Record> joined(const DataSet &set, const std::vector<Record> &records, const Reading &reading,
-                           Join join);
+// Adds the file's records to the data set. Records that only the data set has
+// always stay, and values that give way to the file's go to `replaced`.
+void addTo(DataSet &set, const std::vector<Record> &records, const Reading &reading, Join join);
 
 struct Match
 {

@@ -26,15 +26,20 @@ int indexOf(const std::array<std::string_view, Size> &words, const std::string &
     return it == words.end() ? -1 : static_cast<int>(it - words.begin());
 }
 
-Json toJson(const DataSet &set)
+Json toJson(const std::vector<Record> &from)
 {
     Json records = Json::list();
-    for (const Record &record : set.records) {
+    for (const Record &record : from) {
         Json pair = Json::list();
         pair.add(record.when.toString());
         pair.add(record.text);
         records.add(std::move(pair));
     }
+    return records;
+}
+
+Json toJson(const DataSet &set)
+{
     Json json = Json::object();
     json.set("id", set.id);
     json.set("name", set.reading.name);
@@ -47,8 +52,22 @@ Json toJson(const DataSet &set)
     json.set("source", set.source);
     if (!set.column.empty())
         json.set("column", set.column);
-    json.set("records", std::move(records));
+    json.set("records", toJson(set.records));
+    if (!set.replaced.empty())
+        json.set("replaced", toJson(set.replaced));
     return json;
+}
+
+// False if any of them is damaged.
+bool readRecords(const Json &json, std::vector<Record> &records)
+{
+    for (const Json &pair : json.items()) {
+        const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
+        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text)
+            return false;
+        records.push_back({when.when, pair.at(1).toText()});
+    }
+    return true;
 }
 
 std::optional<DataSet> dataSetFrom(const Json &json)
@@ -68,12 +87,8 @@ std::optional<DataSet> dataSetFrom(const Json &json)
     set.reading.decimalComma = json["decimalComma"].toBool();
     set.source = json["source"].toText();
     set.column = json["column"].toText();
-    for (const Json &pair : json["records"].items()) {
-        const auto when = readWhen(pair.at(0).toText(), DateOrder::MonthFirst);
-        if (when.result != WhenReading::Read || pair.at(1).type() != Json::Text)
-            return std::nullopt;
-        set.records.push_back({when.when, pair.at(1).toText()});
-    }
+    if (!readRecords(json["records"], set.records) || !readRecords(json["replaced"], set.replaced))
+        return std::nullopt;
     return set;
 }
 }

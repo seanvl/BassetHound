@@ -15,6 +15,9 @@ struct DataSet
     std::string source; // the name of the file it came from
     std::string column; // what the file called it; empty in older projects
     std::vector<Record> records; // in order of time
+    // Values that an import replaced, oldest replacement first. They are not shown,
+    // but nothing the user had is ever thrown away.
+    std::vector<Record> replaced;
 };
 
 // A project holds related data sets and opens on its main measure.

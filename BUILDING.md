@@ -100,7 +100,8 @@ pictures of the app, listed under "Artifacts" on the run's page.
   keeps it fast and quick to test: `make engine-test` builds and tests it by
   itself. Use Qt there too where it makes the code better. `src/app` holds the chart and what the screens do, and `src/app/qml` holds the screens.
 - A project file keeps every value as it was written in the imported file. How a
-  value is read can change later, but the value itself never does.
+  value is read can change later, but the value itself never does. A value that an
+  import replaces moves to the data set's `replaced` list.
 - Import errors say what is wrong, where, and how to fix it. The import log must
   never hold values from a file.
 - Keep Apple-only code and settings separate, so that Windows and Android stay
