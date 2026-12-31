@@ -167,11 +167,16 @@ back, never changes a record.
 
 1. `medication` in the engine reads the doses and works out how long each dose was taken,
    which doses were skipped, and which days have no record.
-2. `measurechart` draws those below the chart, and `medicationtext` compares the measure at
-   each dose, around skipped doses and by days since a dose. It says what happened, never why.
-3. Whether each dose is shown apart is `byDose`, under `medication` in the reading. It is
-   missing until the user chooses, and the app then asks instead of assuming. `unmarked` there
-   is what the user said about days without a record.
+2. `measurechart` draws those below the chart, and `medicationtext` compares the measure
+   when it was taken and not taken, at each dose, around skipped doses and by days since a dose. It says what happened, never why.
+3. `takenDays()` decides which days count as taken, also for the yes or no view. A dose counts
+   until the next one is due, so a weekly one counts for its week.
+4. Whether the chart shows each dose apart is `byDose`, under `medication` in the reading.
+   Until the user chooses, it shows taken or not. `unmarked` there is what the user said about
+   days without a record.
+5. `splitMedicationName()` takes the strength off a name, because a health app keeps each
+   strength as a medication of its own. How much a dose of a liquid was is only known when the
+   name says that it is all taken at once, as with a prefilled pen.
 
 In the project file a medication is a `category` that has `medication` next to it, so an older
 app shows it as words and loses nothing.

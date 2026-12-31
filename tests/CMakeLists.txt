@@ -109,11 +109,11 @@ add_screen_test(chart_phone --sample --size 390x1100)
 add_screen_test(logged_chart --new --log Mood=yes,Coffee=no --yes-no alike --size 390x1100)
 add_screen_test(log_amount --new --log Coffee=1,Coffee=2 --size 390x844)
 add_screen_test(entries --sample --log Mood=5 --entries --size 390x844)
-# Medications: the question first, then each dose or all together.
+# Medications: the goal first, then taken or not and each dose.
 set(doses --import ${samples}/medication.csv)
 add_screen_test(goal ${doses} --size 900x1900)
 add_screen_test(goal_phone ${doses} --size 390x2600)
-add_screen_test(doses_not_chosen ${doses} --accept --size 1200x1500)
+add_screen_test(doses_taken ${doses} --accept --size 1200x1500)
 add_screen_test(doses_each ${doses} --goal 2 --accept --doses each --size 1200x1700)
 add_screen_test(doses_together_phone ${doses} --goal 5 --accept --doses together --size 390x2200 --theme dark)
 add_screen_test(doses_yes_no ${doses} --accept --yes-no alike --size 1200x1100)

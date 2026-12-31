@@ -4,6 +4,7 @@
 
 #include "yesnomodel.h"
 
+#include "medication.h"
 #include "spans.h"
 
 #include "convert.h"
@@ -80,11 +81,13 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
         }
         // A medication is a yes on days when it was taken, and there is no line to move.
         if (set.reading.kind == Kind::Medication) {
+            for (const auto &[day, taken] : takenDays(row.layer.course, all.first, all.last))
+                row.days[day] = taken > 0;
             row.layer.form = ChartLayer::Form::YesNo;
             row.reading->kind = Kind::YesNo;
             if (row.rule.yes.empty()) {
                 row.rule.yes = tr("%1 taken").arg(row.layer.name).toStdString();
-                row.rule.no = tr("%1 skipped").arg(row.layer.name).toStdString();
+                row.rule.no = tr("%1 not taken").arg(row.layer.name).toStdString();
                 row.reading->yes = row.rule;
             }
         }
@@ -318,6 +321,7 @@ QString YesNoModel::valuesOn(Day day) const
         const auto answer = row.days.find(day);
         // A day logged as yes or no has no value on a scale that came later.
         const QString text = value != row.layer.values.end() ? row.layer.figure(value->second)
+            : answer != row.days.end() && !row.layer.course.days.empty() ? (answer->second ? tr("between doses") : tr("not taken"))
             : answer != row.days.end() ? (answer->second ? tr("yes") : tr("no")) : tr("nothing recorded");
         parts.append(tr("%1: %2").arg(row.layer.name, text));
     }
@@ -499,7 +503,10 @@ QVariantMap YesNoModel::editor() const
                 : tr("Suggested: your middle value, so that about half of the days are yes. It is never picked to make "
                      "a link look stronger.");
     } else if (isYesNo) {
-        map[QStringLiteral("why")] = tr("This was logged as yes or no, so there is no line to set.");
+        map[QStringLiteral("why")] = !row->layer.course.days.empty()
+            ? tr("A dose counts until the next one is due. Days before the first dose, and after a skipped or missed one, "
+                 "count as not taken.")
+            : tr("This was logged as yes or no, so there is no line to set.");
     }
 
     int yes = 0;
