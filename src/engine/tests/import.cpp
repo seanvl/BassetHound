@@ -341,6 +341,20 @@ static void library()
     SAME(atTop, 3); // one of the circle, and the last two
     SAME(again->projects["p"].folder, "");
 
+    // Saving keeps what a newer app added, also after changes.
+    const std::string newer = R"({"format":1,"sort":"size","folders":[)"
+        R"({"id":"a","name":"A","in":"","open":true,"color":"red"}],)"
+        R"("projects":[{"id":"p","in":"a","opened":"","favorite":true,"tags":["x",null]}],"views":{"n":1}})";
+    again = Library::read(newer);
+    CHECK(again);
+    SAME(again->write(), newer);
+    again->find("a")->name = "B";
+    again->projects["p"].favorite = false;
+    const auto changed = Json::read(again->write());
+    SAME((*changed)["folders"].at(0)["color"].toText(), "red");
+    SAME((*changed)["projects"].at(0)["tags"].write(), R"(["x",null])");
+    SAME((*changed)["views"].write(), R"({"n":1})");
+
     CHECK(!Library::read("{\"format\": 2}"));
     CHECK(!Library::read("{\"format\": 1"));
 }

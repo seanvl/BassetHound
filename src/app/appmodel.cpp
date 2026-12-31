@@ -315,12 +315,19 @@ QVariantMap AppModel::daylightAnswer(int days) const
             {QStringLiteral("how"), how.join(u' ')}};
 }
 
+void AppModel::reportNotSaved(const QString &error)
+{
+    if (error.isEmpty())
+        return;
+    m_problem = {{QStringLiteral("title"), tr("This was not saved")}, {QStringLiteral("text"), error}};
+    emit problemChanged();
+}
+
 bool AppModel::keep(const Project &project)
 {
     const QString error = m_store.save(project);
     if (!error.isEmpty()) {
-        m_problem = {{QStringLiteral("title"), tr("This was not saved")}, {QStringLiteral("text"), error}};
-        emit problemChanged();
+        reportNotSaved(error);
         return false;
     }
     if (Project *old = current())
@@ -356,7 +363,7 @@ QString AppModel::createProject(const QString &name, const QString &folder,
     m_current.clear();
     if (keep({newId(), wanted.toStdString(), {}, now(), {}, {}, false,
               description.trimmed().toStdString()})) {
-        m_list.place(m_current, folder);
+        reportNotSaved(m_list.place(m_current, folder));
         m_list.opened(m_current);
         setPage(QStringLiteral("import"));
     }
@@ -407,9 +414,14 @@ void AppModel::deleteProject(const QString &id)
     emit projectChanged();
 }
 
+void AppModel::setFavorite(const QString &id, bool favorite)
+{
+    reportNotSaved(m_list.setFavorite(id, favorite));
+}
+
 void AppModel::deleteFolder(const QString &id)
 {
-    setNotice(m_list.deleteFolder(id));
+    reportNotSaved(m_list.deleteFolder(id));
 }
 
 void AppModel::openSample()

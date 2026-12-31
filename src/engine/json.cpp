@@ -32,6 +32,24 @@ const Json &Json::at(std::size_t index) const
     return index < m_items.size() ? m_items[index] : Nothing;
 }
 
+Json Json::except(const std::vector<std::string_view> &names) const
+{
+    Json others = object();
+    for (std::size_t i = 0; i < m_names.size(); ++i) {
+        if (std::find(names.begin(), names.end(), m_names[i]) == names.end())
+            others.set(m_names[i], m_items[i]);
+    }
+    return others;
+}
+
+void Json::addMissing(const Json &other)
+{
+    for (std::size_t i = 0; i < other.m_names.size(); ++i) {
+        if (std::find(m_names.begin(), m_names.end(), other.m_names[i]) == m_names.end())
+            set(other.m_names[i], other.m_items[i]);
+    }
+}
+
 static void writeText(std::string &out, std::string_view text)
 {
     out += '"';
