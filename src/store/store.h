@@ -50,12 +50,27 @@ struct StoredRecord
     Json more = Json::object(); // for fields that are added later
 };
 
-// How a record was before it was corrected or deleted.
+// Why something is no longer, or never was, among the records.
+enum class Change {
+    Corrected,
+    Deleted,
+    Undone, // the user took back what they had just done, as if it never happened
+    Declined, // the source has it, and the user chose to keep something else
+};
+
+// How a record was before it was changed.
 struct EarlierRecord
 {
     std::int64_t id = 0;
     StoredRecord was;
-    bool deleted = false; // or else corrected
+    Change how = Change::Corrected;
+};
+
+// How much there is of something.
+struct Summary
+{
+    std::int64_t records = 0;
+    std::optional<DayRange> days = {}; // nothing without records
 };
 
 struct StoredProject
@@ -63,6 +78,7 @@ struct StoredProject
     std::string id;
     std::string name;
     Json settings = Json::object();
+    std::string deleted = {}; // when, for one that can still come back
 };
 
 // One of the data sets that a project uses, and how it shows it.
@@ -98,8 +114,10 @@ public:
     // Data. Saving keeps the records.
     bool save(const StoredData &data);
     std::optional<std::vector<StoredData>> allData() const;
+    std::optional<StoredData> data(const std::string &id) const; // nothing also if it isn't there
     // What a project may choose from: everything that is not kept in another project only.
     std::optional<std::vector<StoredData>> dataFor(const std::string &project) const;
+    std::optional<Summary> summary(const std::string &data) const;
     // The projects that use it, also deleted ones that can still come back.
     std::optional<std::vector<StoredProject>> usedBy(const std::string &data) const;
     // Deletes it for good, with all its records, in every project. It can't come back.
@@ -112,18 +130,28 @@ public:
     // Records, in order of time. Adding fails if the source's ID is there already.
     bool add(const std::string &data, const std::vector<StoredRecord> &records);
     std::optional<std::vector<StoredRecord>> records(const std::string &data) const;
+    std::optional<StoredRecord> record(std::int64_t id) const;
     // Both keep how the record was.
-    bool correct(const StoredRecord &record);
-    bool remove(std::int64_t record);
+    bool correct(const StoredRecord &record, Change how = Change::Corrected);
+    bool remove(std::int64_t record, Change how = Change::Deleted);
+    // Changes only `more`, which says things about the record. That keeps no earlier one.
+    bool mark(std::int64_t record, const Json &more);
+    // Keeps something that never became a record.
+    bool decline(const std::string &data, const StoredRecord &record);
     // Oldest change first.
     std::optional<std::vector<EarlierRecord>> earlier(const std::string &data) const;
     // Puts a record back as it was then. What it was until now is kept too.
     bool restore(std::int64_t earlier);
+    // Puts a removed record back the way it was last.
+    bool bringBack(std::int64_t record);
+    // Says that the user took a change back. It stays in the list as that.
+    bool takeBack(std::int64_t earlier);
 
     // Projects. Deleting one keeps its data, and also the settings, so that it can come back.
+    // `time` is when that was.
     bool save(const StoredProject &project);
     std::optional<std::vector<StoredProject>> projects(bool deleted = false) const;
-    bool removeProject(const std::string &project);
+    bool removeProject(const std::string &project, const std::string &time);
     bool restoreProject(const std::string &project);
     // Forgets the project and its settings. Its data stays.
     bool eraseProject(const std::string &project);
@@ -146,7 +174,7 @@ private:
     class Statement;
     bool run(const char *sql) const;
     bool fail(const std::string &what) const;
-    bool keepEarlier(std::int64_t record, bool deleted);
+    bool keepEarlier(std::int64_t record, Change how);
     bool put(const std::string &data, const StoredRecord &record);
     std::optional<std::vector<StoredData>> dataWhere(const char *condition, const std::string &value) const;
 

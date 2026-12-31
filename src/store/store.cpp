@@ -33,15 +33,16 @@ CREATE INDEX records_by_time ON records(data, day, time, id);
 CREATE UNIQUE INDEX records_by_source ON records(data, source_id) WHERE source_id IS NOT NULL;
 CREATE INDEX records_by_import ON records(import);
 CREATE TABLE earlier(
-    change INTEGER PRIMARY KEY AUTOINCREMENT, deleted INTEGER NOT NULL, id INTEGER NOT NULL,
+    change INTEGER PRIMARY KEY AUTOINCREMENT, how INTEGER NOT NULL, id INTEGER NOT NULL,
     data TEXT NOT NULL REFERENCES data(id),
     day INTEGER NOT NULL, time INTEGER NOT NULL, end_day INTEGER, end_time INTEGER, zone INTEGER,
     value TEXT NOT NULL, status TEXT NOT NULL, source_id TEXT, import INTEGER REFERENCES imports(id),
     row INTEGER, more TEXT NOT NULL);
 CREATE INDEX earlier_by_data ON earlier(data, change);
+CREATE INDEX earlier_by_record ON earlier(id);
 CREATE INDEX earlier_by_import ON earlier(import);
 CREATE TABLE projects(
-    id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+    id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, deleted TEXT NOT NULL DEFAULT '',
     settings TEXT NOT NULL);
 CREATE TABLE uses(
     project TEXT NOT NULL REFERENCES projects(id), data TEXT NOT NULL REFERENCES data(id),
@@ -307,6 +308,12 @@ std::optional<std::vector<StoredData>> Store::allData() const
     return dataWhere("?=''", {});
 }
 
+std::optional<StoredData> Store::data(const std::string &id) const
+{
+    auto found = dataWhere("id=?", id);
+    return found && !found->empty() ? std::optional(std::move(found->front())) : std::nullopt;
+}
+
 std::optional<std::vector<StoredData>> Store::dataFor(const std::string &project) const
 {
     return dataWhere("only_in='' OR only_in=?", project);
@@ -314,13 +321,24 @@ std::optional<std::vector<StoredData>> Store::dataFor(const std::string &project
 
 std::optional<std::vector<StoredProject>> Store::usedBy(const std::string &data) const
 {
-    Statement found(*this, "SELECT p.id, p.name, p.settings FROM projects p JOIN uses u ON u.project=p.id "
+    Statement found(*this, "SELECT p.id, p.name, p.settings, p.deleted FROM projects p JOIN uses u ON u.project=p.id "
                            "WHERE u.data=? ORDER BY p.name COLLATE NOCASE, p.id");
     found.with(data);
     std::vector<StoredProject> all;
     while (found.next())
-        all.push_back({found.text(0), found.text(1), found.json(2)});
+        all.push_back({found.text(0), found.text(1), found.json(2), found.text(3)});
     return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+std::optional<Summary> Store::summary(const std::string &data) const
+{
+    Statement found(*this, "SELECT count(*), min(day), max(day) FROM records WHERE data=?");
+    if (!found.with(data).next())
+        return std::nullopt;
+    Summary summary{found.number(0)};
+    if (summary.records)
+        summary.days = DayRange{Day(int(found.number(1))), Day(int(found.number(2)))};
+    return summary;
 }
 
 bool Store::erase(const std::string &data)
@@ -380,39 +398,68 @@ std::optional<std::vector<StoredRecord>> Store::records(const std::string &data)
     return found.good() ? std::optional(std::move(all)) : std::nullopt;
 }
 
-bool Store::keepEarlier(std::int64_t record, bool deleted)
+std::optional<StoredRecord> Store::record(std::int64_t id) const
 {
-    if (!Statement(*this, "INSERT INTO earlier(deleted, data, " RECORD_COLUMNS ") "
+    Statement found(*this, "SELECT " RECORD_COLUMNS " FROM records WHERE id=?");
+    if (!found.with(id).next())
+        return std::nullopt;
+    StoredRecord record = found.record(0);
+    return found.good() ? std::optional(std::move(record)) : std::nullopt;
+}
+
+bool Store::keepEarlier(std::int64_t record, Change how)
+{
+    if (!Statement(*this, "INSERT INTO earlier(how, data, " RECORD_COLUMNS ") "
                           "SELECT ?, data, " RECORD_COLUMNS " FROM records WHERE id=?")
-             .with(std::int64_t(deleted)).with(record).run())
+             .with(std::int64_t(how)).with(record).run())
         return false;
     return sqlite3_changes(m_db) == 1 || fail("no such record");
 }
 
-bool Store::correct(const StoredRecord &record)
+bool Store::correct(const StoredRecord &record, Change how)
 {
     return change([&] {
         // An update leaves columns of a newer app alone.
-        return keepEarlier(record.id, false)
+        return keepEarlier(record.id, how)
             && Statement(*this, "UPDATE records SET (" RECORD_COLUMNS ")=(?,?,?,?,?,?,?,?,?,?,?,?) WHERE id=?")
                    .with(record).with(record.id).run();
     });
 }
 
-bool Store::remove(std::int64_t record)
+bool Store::remove(std::int64_t record, Change how)
 {
     return change([&] {
-        return keepEarlier(record, true) && Statement(*this, "DELETE FROM records WHERE id=?").with(record).run();
+        return keepEarlier(record, how) && Statement(*this, "DELETE FROM records WHERE id=?").with(record).run();
+    });
+}
+
+bool Store::mark(std::int64_t record, const Json &more)
+{
+    return change([&] {
+        return Statement(*this, "UPDATE records SET more=? WHERE id=?").with(more.write()).with(record).run()
+            && (sqlite3_changes(m_db) == 1 || fail("no such record"));
+    });
+}
+
+bool Store::decline(const std::string &data, const StoredRecord &record)
+{
+    return change([&] {
+        StoredRecord never = record;
+        never.id = 0;
+        // It has no id, because it never was a record.
+        return Statement(*this, "INSERT INTO earlier(" RECORD_COLUMNS ", how, data) "
+                                "SELECT ifnull(?,0), ?,?,?,?,?,?,?,?,?,?,?, ?, ?")
+            .with(never).with(std::int64_t(Change::Declined)).with(data).run();
     });
 }
 
 std::optional<std::vector<EarlierRecord>> Store::earlier(const std::string &data) const
 {
-    Statement found(*this, "SELECT change, deleted, " RECORD_COLUMNS " FROM earlier WHERE data=? ORDER BY change");
+    Statement found(*this, "SELECT change, how, " RECORD_COLUMNS " FROM earlier WHERE data=? ORDER BY change");
     found.with(data);
     std::vector<EarlierRecord> all;
     while (found.next())
-        all.push_back({found.number(0), found.record(2), found.number(1) != 0});
+        all.push_back({found.number(0), found.record(2), Change(found.number(1))});
     return found.good() ? std::optional(std::move(all)) : std::nullopt;
 }
 
@@ -437,6 +484,26 @@ bool Store::restore(std::int64_t earlier)
     });
 }
 
+bool Store::bringBack(std::int64_t record)
+{
+    std::int64_t last = 0;
+    {
+        Statement found(*this, "SELECT change FROM earlier WHERE id=? AND id<>0 "
+                               "AND NOT EXISTS(SELECT 1 FROM records r WHERE r.id=earlier.id) ORDER BY change DESC LIMIT 1");
+        if (found.with(record).next())
+            last = found.number(0);
+    }
+    return last ? restore(last) : change([&] { return fail("no such record to bring back"); });
+}
+
+bool Store::takeBack(std::int64_t earlier)
+{
+    return change([&] {
+        return Statement(*this, "UPDATE earlier SET how=? WHERE change=?").with(std::int64_t(Change::Undone)).with(earlier).run()
+            && (sqlite3_changes(m_db) == 1 || fail("no such change"));
+    });
+}
+
 bool Store::save(const StoredProject &project)
 {
     return change([&] {
@@ -450,18 +517,18 @@ bool Store::save(const StoredProject &project)
 
 std::optional<std::vector<StoredProject>> Store::projects(bool deleted) const
 {
-    Statement found(*this, "SELECT id, name, settings FROM projects WHERE deleted=? ORDER BY name COLLATE NOCASE, id");
+    Statement found(*this, "SELECT id, name, settings, deleted FROM projects WHERE (deleted<>'')=? ORDER BY name COLLATE NOCASE, id");
     found.with(std::int64_t(deleted));
     std::vector<StoredProject> all;
     while (found.next())
-        all.push_back({found.text(0), found.text(1), found.json(2)});
+        all.push_back({found.text(0), found.text(1), found.json(2), found.text(3)});
     return found.good() ? std::optional(std::move(all)) : std::nullopt;
 }
 
-bool Store::removeProject(const std::string &project)
+bool Store::removeProject(const std::string &project, const std::string &time)
 {
     return change([&] {
-        return Statement(*this, "UPDATE projects SET deleted=1 WHERE id=?").with(project).run()
+        return Statement(*this, "UPDATE projects SET deleted=? WHERE id=?").with(time).with(project).run()
             && (sqlite3_changes(m_db) == 1 || fail("no such project"));
     });
 }
@@ -469,7 +536,7 @@ bool Store::removeProject(const std::string &project)
 bool Store::restoreProject(const std::string &project)
 {
     return change([&] {
-        return Statement(*this, "UPDATE projects SET deleted=0 WHERE id=?").with(project).run()
+        return Statement(*this, "UPDATE projects SET deleted='' WHERE id=?").with(project).run()
             && (sqlite3_changes(m_db) == 1 || fail("no such project"));
     });
 }

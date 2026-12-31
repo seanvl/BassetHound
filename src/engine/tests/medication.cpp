@@ -8,6 +8,7 @@
 #include "helpers.h"
 #include "medication.h"
 #include "yesno.h"
+#include "wholeproject.h"
 
 using namespace basset;
 
@@ -249,28 +250,24 @@ static void saving()
     reading.medication.byDose = false;
     reading.medication.unmarked = Unmarked::Taken;
     Project project{"p", "Mine", "", "", {{"d", reading, {}, {}, records({"20 mg", "skipped"}), {}}}, {}, {}, false, {}};
-    const std::string text = project.write();
-    // An app from before medications has to be able to open it.
-    SAME((*Json::read(text))["dataSets"].at(0)["kind"].toText(), "category");
-    auto loaded = Project::read(text);
+    const std::string text = writeProject(project);
+    auto loaded = readProject(text);
     CHECK(loaded.has_value());
-    SAME(loaded->write(), text);
+    SAME(writeProject(*loaded), text);
     CHECK(loaded->dataSets[0].reading.kind == Kind::Medication);
     CHECK(loaded->dataSets[0].reading.medication.byDose == false);
     CHECK(loaded->dataSets[0].reading.medication.unmarked == Unmarked::Taken);
     // The choices are still there after it was something else for a while.
     loaded->dataSets[0].reading.kind = Kind::Category;
-    loaded = Project::read(loaded->write());
+    loaded = readProject(writeProject(*loaded));
     CHECK(loaded->dataSets[0].reading.kind == Kind::Category);
     CHECK(loaded->dataSets[0].reading.medication.byDose == false);
 
-    const std::string newer = R"({"is":true,"unmarked":"half","color":"red"})";
-    const auto kept = Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"category","combine":"last",)"
-                                    R"("records":[],"medication":)" + newer + "}]}");
+    const auto kept = readProject(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"medication","combine":"last",)"
+                                    R"("records":[],"unmarked":"half"}]})");
     CHECK(kept.has_value());
-    const Json again = (*Json::read(kept->write()))["dataSets"].at(0)["medication"];
+    const Json again = (*Json::read(writeProject(*kept)))["dataSets"].at(0);
     SAME(again["unmarked"].toText(), "half");
-    SAME(again["color"].toText(), "red");
     CHECK(kept->dataSets[0].reading.kind == Kind::Medication);
 }
 

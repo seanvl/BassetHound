@@ -64,6 +64,7 @@ Window {
             : App.page === "tidy" ? "qml/TidyPage.qml"
             : App.page === "check" ? "qml/CheckPage.qml"
             : App.page === "import" ? "qml/ImportPage.qml"
+            : App.page === "mydata" ? "qml/MyDataPage.qml"
             : "qml/ProjectsPage.qml"
         // Pages scroll, so only their last line has to stay clear of the bottom.
         onLoaded: {
@@ -76,4 +77,5 @@ Window {
     }
 
     ProblemDialog {}
+    DeleteDataDialog {}
 }

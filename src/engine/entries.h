@@ -7,7 +7,8 @@
 #include "project.h"
 
 // Entries made by hand. A value that is corrected or deleted moves to the data set's
-// `replaced` list, so nothing the user had is ever thrown away.
+// `replaced` list, so nothing the user had is ever thrown away. A corrected record is still
+// the same one, so it keeps its id.
 namespace basset {
 
 // Puts it in its place in time. Returns that place.

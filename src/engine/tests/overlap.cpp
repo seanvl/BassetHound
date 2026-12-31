@@ -6,6 +6,7 @@
 
 #include "helpers.h"
 #include "overlap.h"
+#include "wholeproject.h"
 
 using namespace basset;
 using namespace std::string_literals;
@@ -107,7 +108,7 @@ static void joining()
     Project project{"p", "P", "", "", {joined(numbers, fresh, more.readings[1], Join::UseNew)}, {}};
     project.dataSets[0].id = "d";
     addTo(project.dataSets[0], {Record{When{Day(20455)}, "9"}}, more.readings[1], Join::UseNew);
-    const auto saved = Project::read(project.write());
+    const auto saved = readProject(writeProject(project));
     CHECK(saved.has_value());
     SAME(texts(saved->dataSets[0].records), "01=7 02=9 03=5 04=6 ");
     SAME(texts(saved->dataSets[0].replaced), "02=8 02=8.5 ");

@@ -7,6 +7,11 @@
 
     tools/make_projects.py /tmp/basset        a dozen, as in tests/projects
     tools/make_projects.py /tmp/basset 500    and more, up to 500
+
+They are text. The tests have a tool that puts them in a folder for the app:
+
+    build/linux/tests/make_data /tmp/basset /tmp/basset-data
+    build/linux/src/app/bassethound --data /tmp/basset-data
 """
 
 import json
@@ -50,7 +55,7 @@ def main():
                  "low": 0, "high": 10, "decimalComma": False, "source": "made-up.csv",
                  "records": [[f"2026-{d // 31 + 1:02}-{d % 28 + 1:02}", str((d * 7 + n) % 10)] for d in range(days)]}
                 for n, measure in enumerate(data)]
-        project = {"format": 1, "id": key, "name": name, "description": description, "main": "",
+        project = {"id": key, "name": name, "description": description, "main": "",
                    "created": f"{created}T12:00:00Z", "dataSets": sets, "layers": []}
         text = json.dumps(project, ensure_ascii=False, indent=None if round_ else 1)
         (target / "projects" / f"{key}.json").write_text(text + "\n", encoding="utf-8")

@@ -468,10 +468,3 @@ QString ProjectList::place(const QString &project, const QString &folder)
         at->open = true;
     return keep(library);
 }
-
-void ProjectList::forget(const QString &project)
-{
-    m_library.projects.erase(project.toStdString());
-    m_store.saveLibrary(m_library);
-    refresh();
-}

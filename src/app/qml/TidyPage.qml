@@ -136,7 +136,7 @@ Page {
     Repeater {
         model: App.tidy.columns
         ColumnCard {
-            onDeleteAsked: remove.ask(key, name)
+            onTakeOutAsked: remove.ask(key, name)
             onEntriesAsked: App.showEntries(key)
             onCountAsked: count.openFor(key, name)
         }
@@ -174,11 +174,10 @@ Page {
             remove.name = name === "" ? qsTr("(no name)") : name
             open()
         }
-        heading: qsTr("Delete %1?").arg(name)
-        body: qsTr("This deletes its records from this project right away. It cannot be undone. The "
-                 + "file you imported is not touched. To hide it but keep the records, choose "
-                 + "\u201cLeave it out\u201d instead.")
-        action: qsTr("Delete data set")
-        onAgreed: App.deleteDataSet(key)
+        heading: qsTr("Take %1 out of this project?").arg(name)
+        body: qsTr("Nothing is deleted. It stays in My data, and you can use it again with Import data. How this "
+                 + "project shows it now is forgotten.")
+        action: qsTr("Take it out")
+        onAgreed: App.takeOut(key)
     }
 }

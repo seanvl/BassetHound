@@ -152,8 +152,9 @@ static void projectsShareData()
     CHECK(store->setUses("a", {{"defects"}}));
 
     // Deleting a project keeps its data, and the project can come back as it was.
-    CHECK(store->removeProject("a"));
+    CHECK(store->removeProject("a", "2026-12-31"));
     SAME(store->projects()->size(), 1u);
+    SAME(store->projects(true)->at(0).deleted, "2026-12-31");
     SAME(store->allData()->size(), 3u);
     SAME(store->dataFor("b")->size(), 2u); // and still doesn't show it to others
     CHECK(store->restoreProject("a"));
@@ -186,13 +187,37 @@ static void correctionsKeepWhatWasThere()
     CHECK(store->records("mood")->empty());
     const auto earlier = *store->earlier("mood");
     SAME(earlier.size(), 2u);
-    CHECK(!earlier[0].deleted && earlier[1].deleted);
+    CHECK(earlier[0].how == Change::Corrected && earlier[1].how == Change::Deleted);
     CHECK(store->restore(earlier[1].id));
     SAME(store->records("mood")->at(0).value, "Pleasant");
     CHECK(store->restore(earlier[0].id));
     SAME(store->records("mood")->at(0).value, "Neutral");
     SAME(store->records("mood")->at(0).id, changed.id);
     SAME(store->earlier("mood")->size(), 3u); // Pleasant is kept too
+
+    // What the user takes back at once comes back as the same record.
+    CHECK(store->remove(changed.id));
+    CHECK(store->bringBack(changed.id));
+    CHECK(!store->bringBack(changed.id)); // it is there already
+    SAME(store->record(changed.id)->value, "Neutral");
+    CHECK(store->takeBack(store->earlier("mood")->back().id));
+    CHECK(store->earlier("mood")->back().how == Change::Undone);
+
+    // What the user didn't want from the source, and a mark, change no record.
+    CHECK(store->decline("mood", record(20001, "Unpleasant")));
+    CHECK(store->earlier("mood")->back().how == Change::Declined);
+    SAME(store->earlier("mood")->back().was.value, "Unpleasant");
+    SAME(store->earlier("mood")->size(), 5u);
+    Json more = Json::object();
+    more.set("here", true);
+    CHECK(store->mark(changed.id, more));
+    CHECK(store->record(changed.id)->more["here"].toBool());
+    SAME(store->earlier("mood")->size(), 5u);
+    const Summary summary = *store->summary("mood");
+    CHECK(summary.records == 1 && summary.days->first.number() == 20000);
+    CHECK(!store->summary("nothing")->days);
+    CHECK(!store->mark(999, more));
+    CHECK(!store->bringBack(0));
     CHECK(!store->remove(999));
     CHECK(!store->restore(999));
 }

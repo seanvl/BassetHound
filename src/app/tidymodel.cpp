@@ -90,12 +90,17 @@ bool TidyModel::take(const QString &name, ImportDraft draft, const FileError &er
     }
     m_fileName = name;
     m_draft = std::make_unique<ImportDraft>(std::move(draft));
+    m_others.clear();
+    for (const ProjectStore::Held &held : m_store.heldFor(*m_project())) {
+        if (auto set = m_store.read(held.id.toStdString()))
+            m_others.push_back(std::move(*set));
+    }
     findMatches();
     // What the user chose for the same data before is a better guess than a new one.
     for (size_t i = 0; i < m_matches.size(); ++i) {
         if (!m_matches[i] || !m_matches[i]->overlap.fits)
             continue;
-        Reading reading = m_project()->dataSets[m_matches[i]->set].reading;
+        Reading reading = matched(i).reading;
         if (reading.kind == Kind::LeaveOut)
             continue;
         reading.name = m_draft->readings[i].name;
@@ -198,7 +203,7 @@ std::optional<Project> TidyModel::finished()
     if (std::any_of(columns.cbegin(), columns.cend(), [](const ColumnsModel::Column &column) {
             return column.shown && column.isJoined() && column.join == Join::Ask;
         })) {
-        setError(tr("Some new values differ from the ones in the project. Choose which to "
+        setError(tr("Some new values differ from the ones that are there. Choose which to "
                     "keep, above."));
         return std::nullopt;
     }
@@ -216,6 +221,15 @@ std::optional<Project> TidyModel::finished()
         const auto isAdded = [&columns](size_t i) {
             return columns[int(i)].shown && columns[int(i)].isJoined();
         };
+        // What is in My data, and not in this project yet, comes into it.
+        std::vector<size_t> places(m_draft->readings.size());
+        for (size_t i = 0; i < places.size(); ++i) {
+            if (!isAdded(i))
+                continue;
+            places[i] = isElsewhere(i) ? project.dataSets.size() : m_matches[i]->set;
+            if (isElsewhere(i))
+                project.dataSets.push_back(matched(i));
+        }
         for (size_t i = 0; i < m_draft->readings.size(); ++i) {
             m_draft->readings[i] = columns[int(i)].reading;
             if (!isAdded(i))
@@ -223,7 +237,7 @@ std::optional<Project> TidyModel::finished()
             if (m_matches[i]->overlap.nothingNew())
                 m_draft->readings[i].kind = Kind::LeaveOut;
             else
-                m_draft->readings[i] = project.dataSets[m_matches[i]->set].reading;
+                m_draft->readings[i] = project.dataSets[places[i]].reading;
         }
         const auto problems = m_draft->check();
         if (!problems.empty()) {
@@ -233,7 +247,7 @@ std::optional<Project> TidyModel::finished()
         for (size_t i = 0; i < m_draft->readings.size(); ++i) {
             if (!isAdded(i))
                 continue;
-            DataSet &set = project.dataSets[m_matches[i]->set];
+            DataSet &set = project.dataSets[places[i]];
             // From now on it has a source, next to what was logged here before.
             if (set.source.empty() && m_matches[i]->overlap.added > 0) {
                 for (Record &record : set.records)
@@ -276,6 +290,8 @@ std::optional<Project> TidyModel::finished()
 void TidyModel::stop()
 {
     m_draft.reset();
+    m_others.clear();
+    m_matches.clear();
 }
 
 void TidyModel::cancel()
@@ -405,7 +421,7 @@ QString TidyModel::repeats() const
         const auto &column = columns[i];
         if (!column.shown || column.repeat.isEmpty() || (column.isJoined() && !column.repeatIsNew))
             continue;
-        const Reading &reading = column.isJoined() ? m_project()->dataSets[m_matches[size_t(i)]->set].reading : column.reading;
+        const Reading &reading = column.isJoined() ? matched(size_t(i)).reading : column.reading;
         // It only makes a difference for amounts that add up.
         if (reading.kind == Kind::Number && combineOf(reading) == Combine::Total)
             return tr("%1 has the same amount more than once at the same time, such as %2. Are those separate, "
@@ -442,9 +458,12 @@ QVariantList TidyModel::mainChoices() const
         for (const DataSet &set : project->dataSets)
             add(toQt(set.id), set.reading);
     }
-    for (const auto &column : m_columns.columns()) {
-        if (column.shown && !column.isJoined())
-            add(column.key, column.reading);
+    const auto &columns = m_columns.columns();
+    for (int i = 0; i < columns.size(); ++i) {
+        if (columns[i].shown && !columns[i].isJoined())
+            add(columns[i].key, columns[i].reading);
+        else if (columns[i].shown && m_draft && isElsewhere(size_t(i)))
+            add(toQt(matched(size_t(i)).id), matched(size_t(i)).reading);
     }
     return choices;
 }
@@ -579,6 +598,10 @@ QStringList TidyModel::takenNames() const
     if (project && m_draft) {
         for (const DataSet &set : project->dataSets)
             names.append(toQt(set.reading.name));
+        for (size_t i = 0; i < m_matches.size(); ++i) {
+            if (isElsewhere(i))
+                names.append(toQt(matched(i).reading.name));
+        }
     }
     return names;
 }
@@ -587,8 +610,29 @@ void TidyModel::findMatches()
 {
     m_matches.clear();
     // Until the dates are clear, there is nothing to compare.
-    if (m_project() && m_draft->dateColumnIsKnown() && m_draft->dateOrder())
-        m_matches = basset::findMatches(*m_draft, m_project()->dataSets);
+    if (!m_project() || !m_draft->dateColumnIsKnown() || !m_draft->dateOrder())
+        return;
+    m_matches = basset::findMatches(*m_draft, m_project()->dataSets);
+    // What the project has itself comes first.
+    auto others = basset::findMatches(*m_draft, m_others);
+    for (size_t i = 0; i < m_matches.size(); ++i) {
+        if (m_matches[i] || !others[i])
+            continue;
+        m_matches[i] = std::move(others[i]);
+        m_matches[i]->set += m_project()->dataSets.size();
+    }
+}
+
+const DataSet &TidyModel::matched(size_t column) const
+{
+    const auto &own = m_project()->dataSets;
+    const size_t set = m_matches[column]->set;
+    return set < own.size() ? own[set] : m_others[set - own.size()];
+}
+
+bool TidyModel::isElsewhere(size_t column) const
+{
+    return column < m_matches.size() && m_matches[column] && m_matches[column]->set >= m_project()->dataSets.size();
 }
 
 void TidyModel::putMatches(QList<ColumnsModel::Column> &columns) const
@@ -614,10 +658,10 @@ void TidyModel::putMatches(QList<ColumnsModel::Column> &columns) const
         const Match &match = *m_matches[size_t(i)];
         // Whether the project has each of them already, as often as the file does.
         if (!column.repeat.isEmpty())
-            column.repeatIsNew = !compare(m_project()->dataSets[match.set], m_draft->records(size_t(i), true),
+            column.repeatIsNew = !compare(matched(size_t(i)), m_draft->records(size_t(i), true),
                                           m_draft->readings[size_t(i)]).nothingNew();
         column.join = match.join;
-        column.match = ImportText::match(toQt(m_project()->dataSets[match.set].reading.name), match.overlap);
+        column.match = ImportText::match(toQt(matched(size_t(i)).reading.name), match.overlap, isElsewhere(size_t(i)));
     }
 }
 

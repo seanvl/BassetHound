@@ -16,6 +16,7 @@ add_library(app_models STATIC
     ${app}/layertext.cpp ${app}/layertext.h
     ${app}/logmodel.cpp ${app}/logmodel.h
     ${app}/medicationtext.cpp ${app}/medicationtext.h
+    ${app}/mydatamodel.cpp ${app}/mydatamodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
     ${app}/tidymodel.cpp ${app}/tidymodel.h
@@ -24,8 +25,10 @@ add_library(app_models STATIC
     ${app}/yesnotext.cpp ${app}/yesnotext.h
 )
 target_include_directories(app_models PUBLIC ${app})
-target_link_libraries(app_models PUBLIC basset_engine Qt6::Network Qt6::Qml)
-foreach(name projects import layers log medication yesno groups)
+# For projects that are easier to write as text.
+target_include_directories(app_models PUBLIC ${PROJECT_SOURCE_DIR}/src/engine/tests)
+target_link_libraries(app_models PUBLIC basset_engine basset_store Qt6::Network Qt6::Qml)
+foreach(name mydata projects import layers log medication yesno groups)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -121,28 +124,37 @@ add_screen_test(doses_log ${doses} --accept --log "Medication B=skipped" --size 
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 
-# A long list of made-up projects, from tools/make_projects.py. The app works on a
-# copy, because opening one changes when it was last opened.
-function(add_copied_test name from)
+# Made-up projects that are written as text, such as a long list of them from
+# tools/make_projects.py. This turns them into My data for the app.
+qt_add_executable(make_data make_data.cpp)
+target_link_libraries(make_data PRIVATE app_models)
+function(add_data_test name from)
     add_screen_test(${name} ${ARGN})
-    add_test(NAME copy_${name} COMMAND ${CMAKE_COMMAND} -E copy_directory
+    add_test(NAME make_${name} COMMAND make_data
         ${CMAKE_CURRENT_SOURCE_DIR}/${from} ${CMAKE_CURRENT_BINARY_DIR}/data-${name})
-    set_tests_properties(copy_${name} PROPERTIES FIXTURES_SETUP ${name} DEPENDS clear_${name})
+    set_tests_properties(make_${name} PROPERTIES FIXTURES_SETUP ${name} DEPENDS clear_${name})
 endfunction()
-# A made-up mood from Apple Health, as an earlier version saved it: as yes or no.
-add_copied_test(health_over_time health --open health --over-time --size 1210x834)
-add_copied_test(health_over_time_phone health --open health --over-time --size 390x1000 --theme dark)
-add_copied_test(health_yes_no health --open health --size 390x1100)
-add_copied_test(health_log health --open health --log= --size 390x1000)
-add_copied_test(health_warning health --open health --log-into Mood --size 390x844)
-add_copied_test(health_entries health --open health --entries --size 390x844)
+# A made-up mood from Apple Health, shown as yes or no.
+add_data_test(health_over_time health --open health --over-time --size 1210x834)
+add_data_test(health_over_time_phone health --open health --over-time --size 390x1000 --theme dark)
+add_data_test(health_yes_no health --open health --size 390x1100)
+add_data_test(health_log health --open health --log= --size 390x1000)
+add_data_test(health_warning health --open health --log-into Mood --size 390x844)
+add_data_test(health_entries health --open health --entries --size 390x844)
 set(records --health ${CMAKE_CURRENT_SOURCE_DIR}/health/records.json)
-add_copied_test(health_check health --open health ${records} --check --size 390x1200)
-add_copied_test(health_import health --open health ${records} --import-page --size 390x1000)
-add_copied_test(span_new health --open health --log-into span --size 390x844)
-add_copied_test(span_logged health --open health --log-into Trip,2025-12-01,2025-12-08 --yes-no dates --size 390x1000)
-add_copied_test(span_over_time health --open health --log-into Trip,2025-12-01,2025-12-08 --over-time --size 1210x900)
-add_copied_test(health_manage health --open health --edit --size 390x2400)
-add_copied_test(list projects)
-add_copied_test(list_phone projects --size 390x844)
-add_copied_test(search_phone projects --search groceries --size 390x844)
+add_data_test(health_check health --open health ${records} --check --size 390x1200)
+add_data_test(health_import health --open health ${records} --import-page --size 390x1000)
+add_data_test(span_new health --open health --log-into span --size 390x844)
+add_data_test(span_logged health --open health --log-into Trip,2025-12-01,2025-12-08 --yes-no dates --size 390x1000)
+add_data_test(span_over_time health --open health --log-into Trip,2025-12-01,2025-12-08 --over-time --size 1210x900)
+add_data_test(health_manage health --open health --edit --size 390x2400)
+# My data: what a new project can choose from, all of it, and deleting some.
+add_data_test(offered health --new --size 900x1300)
+add_data_test(offered_phone health --new --size 390x1500 --theme dark)
+add_data_test(my_data health --my-data --size 900x900)
+add_data_test(my_data_phone projects --my-data --size 390x844)
+add_data_test(delete_data health --my-data --delete Mood --size 900x900)
+add_data_test(delete_data_phone health --open health --edit --delete Mood --size 390x844 --theme dark)
+add_data_test(list projects)
+add_data_test(list_phone projects --size 390x844)
+add_data_test(search_phone projects --search groceries --size 390x844)

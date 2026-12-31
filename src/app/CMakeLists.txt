@@ -43,7 +43,10 @@ qt_add_qml_module(bassethound
         qml/LogWhen.qml
         qml/LongField.qml
         qml/MedicationAnswer.qml
+        qml/DeleteDataDialog.qml
+        qml/MyDataPage.qml
         qml/NewThingCard.qml
+        qml/OfferedCard.qml
         qml/Page.qml
         qml/ProblemDialog.qml
         qml/ProjectRow.qml
@@ -77,6 +80,7 @@ qt_add_qml_module(bassethound
         logmodel.cpp logmodel.h
         measurechart.cpp measurechart.h
         medicationtext.cpp medicationtext.h
+        mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
         sketch.cpp sketch.h
@@ -102,7 +106,7 @@ qt_add_resources(bassethound cities
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(bassethound PRIVATE BASSETHOUND_VERSION="${PROJECT_VERSION}")
-target_link_libraries(bassethound PRIVATE basset_engine Qt6::Gui Qt6::Network Qt6::Quick)
+target_link_libraries(bassethound PRIVATE basset_engine basset_store Qt6::Gui Qt6::Network Qt6::Quick)
 
 # The health app of the device, where there is one the app can read.
 if(IOS)

@@ -37,6 +37,7 @@ std::vector<std::size_t> entriesAt(const DataSet &set, const When &when)
 
 std::size_t correctEntry(DataSet &set, std::size_t place, Record record)
 {
+    record.id = set.records[place].id;
     deleteEntry(set, place);
     return addEntry(set, std::move(record));
 }
@@ -45,6 +46,7 @@ void deleteEntry(DataSet &set, std::size_t place)
 {
     const auto it = set.records.begin() + static_cast<std::ptrdiff_t>(place);
     set.replaced.push_back(std::move(*it));
+    set.replaced.back().id = 0;
     set.records.erase(it);
 }
 
@@ -146,9 +148,13 @@ void addLogged(DataSet &set, const DataSet &logged)
 {
     for (Record record : logged.records) {
         record.here = true;
+        record.id = 0;
         addEntry(set, std::move(record));
     }
-    set.replaced.insert(set.replaced.end(), logged.replaced.begin(), logged.replaced.end());
+    for (Record record : logged.replaced) {
+        record.id = 0;
+        set.replaced.push_back(std::move(record));
+    }
 }
 
 }

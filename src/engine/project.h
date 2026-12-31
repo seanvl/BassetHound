@@ -15,6 +15,8 @@ namespace basset {
 // of moods.
 enum class View { OverTime, YesNo, Groups };
 
+// Something that was recorded, such as mood, with the way one project shows it. The records
+// and what they mean are there once, in My data, for every project that uses them.
 struct DataSet
 {
     std::string id;
@@ -23,13 +25,25 @@ struct DataSet
     std::string column; // what the file called it; empty in older projects
     std::vector<Record> records; // in order of time
     // Values that an import replaced, oldest replacement first. They are not shown,
-    // but nothing the user had is ever thrown away.
+    // but nothing the user had is ever thrown away. Their ids are those of the changes.
     std::vector<Record> replaced;
     // When the records were made that a health app has as the mood of a whole day, not of a
     // moment. All of them count the same.
     std::vector<When> aboutDay = {};
     Json others = {}; // what a newer app saved about it
+    Json otherUse = {}; // what a newer app saved about how this project shows it
+    std::string onlyIn = {}; // the one project that may use it, or empty if all may
 };
+
+// What My data says about a data set besides its name, source and records, and what a
+// project says about how it shows it. What this app does not know is kept, and written back
+// as it was. `before` is what was saved last: a data set that is left out in one project
+// keeps its kind, and how one project combines a day is only a suggestion for the others.
+Json factsOf(const DataSet &set, const Json &before = {});
+Json useOf(const DataSet &set);
+// And back. The first is false if this app could misread it.
+bool readFacts(DataSet &set, const Json &facts);
+void readUse(DataSet &set, const Json &use);
 
 // How to draw it on its own scale. A mood or number that was only ever logged as yes or no
 // has no place there, so it is drawn as that.
@@ -41,7 +55,7 @@ Reading layerReading(const DataSet &set);
 // id of one of the project's data sets.
 using ChartItem = std::variant<Layer, std::string>;
 
-// The word for it in a project's file and in the screens' code, and back.
+// The word for it where a project is saved and in the screens' code, and back.
 std::string itemKey(const ChartItem &item);
 std::optional<ChartItem> itemFromKey(std::string_view key);
 bool isWeather(const ChartItem &item);
@@ -59,7 +73,7 @@ struct Project
     bool mayAskNasa = false; // whether the user agreed to look up weather
     std::vector<Weather> weather = {}; // looked up so far, one for each place
     std::string description = {}; // in the user's own words
-    std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
+    std::vector<Json> savedLayers = {}; // as saved last, also those of a newer app
     Json others = {}; // what else a newer app saved
     bool showDots = false; // a dot for each day of the main measure, behind its line
     // How the chart is shown. If the user has not chosen, that depends on the main measure.
@@ -87,11 +101,11 @@ struct Project
     // if there is none.
     const DataSet *mainMeasure() const;
 
-    // The text of a project's file, and back. Nothing if the text is damaged or
-    // comes from a newer app that this one could misread. What this app does not
-    // know but can leave alone is kept, and written back as it was.
-    std::string write() const;
-    static std::optional<Project> read(std::string_view text);
+    // Everything about it besides its id, name and data sets, and back. Nothing if this
+    // app could misread it. What it does not know but can leave alone is kept, and written
+    // back as it was.
+    Json settings() const;
+    static std::optional<Project> from(std::string id, std::string name, const Json &settings);
 };
 
 }

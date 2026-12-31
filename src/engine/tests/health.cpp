@@ -127,68 +127,6 @@ void steps()
     SAME(sets[1].records[1].text, "20260105");
 }
 
-// What the first test version saved becomes the same as what is read now.
-void joined()
-{
-    HealthRecords records;
-    records.today = *Day::from(2026, 3, 10);
-    records.moods = {{{at(2026, 3, 3, 9), 0}, -1, false}, {{at(2026, 3, 3, 12), 0}, 0.25, true},
-                     {{at(2026, 3, 3, 20), 0}, 0.5, true}, {{at(2026, 3, 4, 9), 0}, 0.1, false}};
-    const DataSet now = read(records).dataSets()[0];
-
-    Reading reading;
-    reading.kind = Kind::Mood;
-    const auto old = [&](const char *id, const char *name) {
-        DataSet set;
-        set.id = id;
-        set.reading = reading;
-        set.reading.name = set.column = name;
-        set.source = "Apple Health";
-        return set;
-    };
-    const auto time = [](int day, int hour) { return When{*Day::from(2026, 3, day), hour * 3600 * 1000}; };
-    Project project;
-    project.id = "p";
-    project.mainSet = "m";
-    project.dataSets = {old("d", "Daily mood"), old("m", "Momentary mood"), old("s", "Steps")};
-    project.dataSets[2].reading.kind = Kind::Number;
-    project.dataSets[0].records = {{time(3, 12), "0.25"}, {time(3, 20), "0.5"}};
-    project.dataSets[1].records = {{time(3, 9), "-1"}, {time(4, 9), "0.1"}};
-    project.layers = {std::string("s"), std::string("d")};
-
-    // On its own, a kind gets the new name too, so that reading Health again finds it.
-    Project single = project;
-    single.dataSets.erase(single.dataSets.begin() + 1);
-    CHECK(joinHealthMoods(single));
-    SAME(single.dataSets[0].id, "d");
-    SAME(single.dataSets[0].aboutDay.size(), 2u);
-
-    // A name of the user's own stays, and what is not from Health is left alone.
-    Project own = project;
-    own.dataSets[1].reading.name = "How I feel";
-    CHECK(joinHealthMoods(own));
-    SAME(own.dataSets[0].reading.name, "How I feel");
-    own = project;
-    own.dataSets[0].source = own.dataSets[1].source = "moods.csv";
-    CHECK(!joinHealthMoods(own));
-
-    CHECK(joinHealthMoods(project));
-    CHECK(!joinHealthMoods(project));
-    SAME(project.dataSets.size(), 2u);
-    const DataSet &mood = project.dataSets[0];
-    SAME(mood.id, "m");
-    SAME(mood.reading.name, "Mood");
-    CHECK(project.layers == std::vector<ChartItem>{std::string("s")});
-    SAME(mood.records.size(), 4u);
-    CHECK(mood.aboutDay == now.aboutDay);
-    CHECK(Project::read(project.write())->dataSets[0].aboutDay == now.aboutDay);
-    const Overlap overlap = compare(mood, now.records, now.reading);
-    SAME(overlap.same, 4);
-    CHECK(overlap.nothingNew());
-    // Anything above 0 is a yes, also when Neutral is the nearest name.
-    CHECK(yesDays(mood.records, mood.reading).at(*Day::from(2026, 3, 4)));
-}
-
 void nothing()
 {
     FileError error;
@@ -202,7 +140,6 @@ int main()
     moods();
     sleep();
     steps();
-    joined();
     nothing();
     return report();
 }

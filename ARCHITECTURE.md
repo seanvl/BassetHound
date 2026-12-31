@@ -5,18 +5,14 @@ moves through the app, and where to start for common changes.
 [BUILDING.md](BUILDING.md) covers building, and
 [CONTRIBUTING.md](CONTRIBUTING.md) covers sending a change.
 
-## The three layers
+## The layers
 
 | Folder | What is in it | What it may use |
 | --- | --- | --- |
-| `src/engine` | Reading and checking files, the format of saved projects, and all calculations | Standard C++17 |
-| `src/app` | What the screens do, the chart, and reading and writing files on the device | The engine and Qt |
+| `src/engine` | Reading and checking files, the format of what is saved, and all calculations | Standard C++17 |
+| `src/store` | My data: one database with all data and all projects | The engine and SQLite |
+| `src/app` | What the screens do, the chart, and reading and writing files on the device | The engine, the store and Qt |
 | `src/app/qml` | How the screens look | What `src/app` offers |
-
-There is also `src/store`, which is not used by the app yet. It will take the place of the
-project files: one SQLite database with all data, which any number of projects can use. It
-knows the engine, but not Qt. `store.h` says what it promises about keeping data safe, and
-`src/store/tests` checks that by stopping it halfway, filling the disk and damaging files.
 
 Each layer only knows the ones above it in this table. The engine knows nothing
 about screens or where files are kept, so it builds and is tested by itself with
@@ -24,8 +20,9 @@ about screens or where files are kept, so it builds and is tested by itself with
 
 ## Words used in the code
 
-- A **project** holds related data sets, and opens on one of them, its **main
-  measure**.
+- **My data** is everything the user imported or logged. Each data set is there once.
+- A **project** is a view of some of My data, with settings of its own, and opens on one
+  data set, its **main measure**.
 - A **data set** is one thing that was recorded, such as mood or hours of sleep. A
   file with five columns next to the dates becomes up to five data sets.
 - A **record** is one value with its date, and a time if there is one. The value is
@@ -50,7 +47,8 @@ about screens or where files are kept, so it builds and is tested by itself with
    says which line it is and how to fix it.
    Several amounts on one date are no mistake. If the same amount is there twice, the
    user says whether that is one or two (`repeatsCount`).
-4. `overlap` finds columns that match a data set the project already has.
+4. `overlap` finds columns that match a data set the user already has, first in the
+   project and then in the rest of My data. Records are added to it there.
 5. The user can say what they want to find out, which decides what the chart opens on, and
    corrects the guesses on the tidy-up screen (`TidyPage.qml`). `tidymodel`
    runs that screen, with the columns in `columnsmodel`.
@@ -75,13 +73,14 @@ about screens or where files are kept, so it builds and is tested by itself with
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Six
+projects, says which screen shows, and is the only one that saves a project. Seven
 parts are models of their own: `App.list` is the project list (`projectlist`),
 `App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
 can go on the chart (`layerlist`). The question after an import and the panel at the
 top right of the chart both show that last one. `App.log` is logging by hand
 (`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
-where the user groups their moods (`groupsmodel`).
+where the user groups their moods (`groupsmodel`). `App.myData` is everything in My data
+(`mydatamodel`), and what of it a project can still add.
 
 **Logging by hand**
 
@@ -90,7 +89,7 @@ where the user groups their moods (`groupsmodel`).
    from Manage data. Something new is a yes or a no, unless the user picks more. Its
    `sets()` is the one place that says which data sets there are.
 2. `entries` adds, corrects or deletes the record. What was there before moves to
-   `replaced` in the project file, so a correction or a deletion never loses it.
+   `replaced`, so a correction or a deletion of an entry never loses it.
 3. `appmodel` saves the project. If that fails, nothing changes and the app says so.
 
 An amount on a day that already has a figure for the whole day, or for the same minute, is
@@ -178,15 +177,38 @@ back, never changes a record.
    strength as a medication of its own. How much a dose of a liquid was is only known when the
    name says that it is all taken at once, as with a prefilled pen.
 
-In the project file a medication is a `category` that has `medication` next to it, so an older
+In what is saved, a medication is a `category` that has `medication` next to it, so an older
 app shows it as words and loses nothing.
 
 **Saving**
 
-Each project is a JSON file of its own. `project` writes and reads its text, and
-`projectstore` puts it on the device. How the projects are arranged in folders is in
-`library.json`, handled by `library`. [BUILDING.md](BUILDING.md#rules-for-the-code)
-has the rules that keep saved data safe. Read them before you change either file.
+All data and all projects are in one SQLite database, `my-data/my-data.db`. What is saved
+of a data set is in two parts, and `project` writes and reads both as JSON:
+
+| Part | What is in it | Who it counts for |
+| --- | --- | --- |
+| Facts (`factsOf`) | Name, unit, kind, scale, where it came from, what a day without a record means | Every project |
+| Use (`useOf`) | How a day's values are combined, what counts as yes, groups, whether doses are apart, whether it is left out | One project |
+
+1. Each open project has its data sets whole, facts, use and records, so the screens and the
+   calculations need to know nothing about sharing.
+2. `appmodel` changes a copy and gives it to `projectstore`, which compares it with what was
+   there, record by record, and has `store` save the difference. Either all of it is saved
+   or none of it.
+3. `projectstore` then reads the changed data again for every other project that uses it.
+
+Taking data out of a project leaves it in My data, and so does deleting a project. A deleted
+project can come back for 30 days. Only `ProjectStore::erase()` deletes data. It is final,
+also for the app's own copies, so the user has to type a phrase first.
+
+Next to the database are up to five daily copies, in `copies`. If the database can't be
+read, the app says so and offers the newest copy. How the projects are arranged in folders
+is in `library.json`, handled by `library`. Versions before My data had a file for each
+project, in `projects`. The app leaves those alone and says so once.
+
+[BUILDING.md](BUILDING.md#rules-for-the-code) has the rules that keep saved data safe. Read
+them before you change what is saved. `store.h` says what the store promises, and
+`src/store/tests` checks that by stopping it halfway, filling the disk and damaging files.
 
 The `layers` of a project are what is on its chart, from top to bottom. A data set is
 in there as `data:` and its id. An older app keeps such an entry, but does not show it.
@@ -209,7 +231,8 @@ keep all of these without using them.
 | What is read from Apple Health | `src/app/ios/healthreader.mm`, and `src/engine/health.cpp` for how it is tidied up |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
 | When a link counts as a link | `src/engine/link.cpp` |
-| What is saved in a project | `src/engine/project.cpp` |
+| What is saved of a data set and of a project | `src/engine/project.cpp`, and `src/store/store.cpp` for the database |
+| Which data a project uses, and deleting data | `src/app/projectstore.cpp`, and `src/app/mydatamodel.cpp` for the screen |
 | How the chart looks | `src/app/measurechart.cpp` |
 | The project list, its folders and its search | `src/app/projectlist.cpp` |
 | The tidy-up screen and importing | `src/app/tidymodel.cpp` |
@@ -231,8 +254,9 @@ keep all of these without using them.
 
 - `src/engine/tests` checks reading, saving and calculating, without Qt. There is one
   file for each subject.
-- `tests/test_projects.cpp`, `test_import.cpp`, `test_layers.cpp`, `test_log.cpp`,
-  `test_medication.cpp`, `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without
+- `src/store/tests` checks that saved data stays safe.
+- `tests/test_projects.cpp`, `test_mydata.cpp`, `test_import.cpp`, `test_layers.cpp`,
+  `test_log.cpp`, `test_medication.cpp`, `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without
   drawing them.
 - `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
   a screen gives a warning. The pictures are in `build/linux/tests` on Linux.

@@ -182,43 +182,6 @@ private slots:
         QVERIFY(app.finishTidy());
     }
 
-    void healthMoodsBecomeOne()
-    {
-        // As the first test version saved them.
-        const QByteArray old = R"({"format":1,"id":"p","name":"Mine","main":"d","layers":["data:m"],"dataSets":[
-            {"id":"d","name":"Daily mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
-             "source":"Apple Health","column":"Daily mood","records":[["2026-03-03T20:00:00.000","0.5"]]},
-            {"id":"m","name":"Momentary mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
-             "source":"Apple Health","column":"Momentary mood","records":[["2026-03-03T10:00:00.000","-1"],["2026-03-04T10:00:00.000","0.1"]]}]})";
-        QTemporaryDir folder;
-        QDir(folder.path()).mkpath(QStringLiteral("projects"));
-        const QString path = folder.filePath(QStringLiteral("projects/p.json"));
-        const auto save = [](const QString &name, const QByteArray &text) {
-            QFile file(name);
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(text);
-        };
-        const auto textOf = [](const QString &name) {
-            QFile file(name);
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
-        save(path, old);
-        const QString copy = folder.filePath(QStringLiteral("copies/p-before-one-mood.json"));
-        for (int start = 0; start < 2; ++start) {
-            AppModel app(folder.path());
-            app.openProject(QStringLiteral("p"));
-            QCOMPARE(app.measureName(), QStringLiteral("Mood"));
-            QCOMPARE(app.mainMeasure()->records.size(), size_t(3));
-            QCOMPARE(app.projects()[0].toMap()[QStringLiteral("holds")].toString(), QStringLiteral("Mood"));
-            QCOMPARE(app.mainMeasure()->aboutDay.size(), size_t(1));
-            QCOMPARE(textOf(copy), old);
-            if (start == 1) {
-                app.deleteProject(QStringLiteral("p"));
-                QVERIFY(!QFile::exists(copy));
-            }
-        }
-    }
-
     void sameDataIsNotAddedTwice()
     {
         QTemporaryDir folder;
@@ -253,7 +216,7 @@ private slots:
         QVERIFY(app.finishTidy());
         QCOMPARE(holds(), QStringLiteral("Loudness, Note, Noise"));
         app.editData();
-        app.deleteDataSet(app.tidy()->columns()->index(2).data(ColumnsModel::KeyRole).toString());
+        app.takeOut(app.tidy()->columns()->index(2).data(ColumnsModel::KeyRole).toString());
 
         // More records go into the data sets that are there.
         app.importFile(write(file + "2026-01-04,60,c\n"));
@@ -312,7 +275,7 @@ private slots:
         QVERIFY(!app.problem()[QStringLiteral("canAdjust")].toBool());
 
         // The log says where and why, and never holds what was in the file.
-        QFile log(folder.filePath(QStringLiteral("import-log.txt")));
+        QFile log(folder.filePath(QStringLiteral("my-data/import-log.txt")));
         QVERIFY(log.open(QIODevice::ReadOnly));
         const QByteArray text = log.readAll();
         QVERIFY(text.contains("test.csv"));

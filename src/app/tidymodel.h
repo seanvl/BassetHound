@@ -116,8 +116,11 @@ private:
     bool take(const QString &name, basset::ImportDraft draft, const basset::FileError &error);
     QStringList takenNames() const;
     void setError(const QString &error);
-    // Compares the draft with what the project has.
+    // Compares the draft with what the project has, and with the rest of My data.
     void findMatches();
+    // The data set that a column goes with. It can be one that the project does not use yet.
+    const basset::DataSet &matched(size_t column) const;
+    bool isElsewhere(size_t column) const; // in My data, but not in the project
     void putMatches(QList<ColumnsModel::Column> &columns) const;
     // The name of a column of the draft and what its first rows hold.
     QVariantMap preview(size_t column) const;
@@ -135,7 +138,10 @@ private:
     std::function<const basset::Project *()> m_project;
     ColumnsModel m_columns;
     std::unique_ptr<basset::ImportDraft> m_draft;
-    std::vector<std::optional<basset::Match>> m_matches; // for each column of the draft
+    // While importing: what the project can choose from My data, and does not use yet.
+    std::vector<basset::DataSet> m_others;
+    // For each column of the draft. The places of `m_others` come after the project's own.
+    std::vector<std::optional<basset::Match>> m_matches;
     QString m_fileName; // of the draft
     bool m_fromHealth = false; // the draft
     QString m_error;

@@ -190,9 +190,16 @@ void addTo(DataSet &set, const std::vector<Record> &records, const Reading &read
          [&](const Rest &rest) {
              const std::size_t pairs = std::min(rest.old.size(), rest.fresh.size());
              const bool useNew = join == Join::UseNew;
-             for (std::size_t i = 0; i < rest.old.size(); ++i)
-                 (useNew && i < pairs ? replaced : all).push_back(*rest.old[i]);
-             for (std::size_t i = useNew ? 0 : pairs; i < rest.fresh.size(); ++i)
+             for (std::size_t i = 0; i < rest.old.size(); ++i) {
+                 all.push_back(*rest.old[i]);
+                 if (useNew && i < pairs) { // the same record, corrected
+                     replaced.push_back(*rest.old[i]);
+                     replaced.back().id = 0;
+                     all.back() = *rest.fresh[i];
+                     all.back().id = rest.old[i]->id;
+                 }
+             }
+             for (std::size_t i = pairs; i < rest.fresh.size(); ++i)
                  all.push_back(*rest.fresh[i]);
              return true;
          });

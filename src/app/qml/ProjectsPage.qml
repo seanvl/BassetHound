@@ -58,6 +58,11 @@ ListView {
                          + "Everything stays on this device.")
             }
             ErrorText { text: App.notice }
+            PushButton {
+                visible: App.hasCopy
+                text: qsTr("Go on with the copy")
+                onClicked: App.useCopy()
+            }
             Row {
                 spacing: 10
                 PushButton {
@@ -71,6 +76,11 @@ ListView {
                     text: qsTr("New folder")
                     onClicked: edit.openFor(null, true)
                 }
+            }
+            PushButton {
+                visible: App.myData.items.length > 0
+                text: qsTr("My data")
+                onClicked: App.showMyData()
             }
 
             Grid {
@@ -169,14 +179,22 @@ ListView {
 
     footer: Item {
         width: page.width
-        height: sample.height + 2 * page.margin + page.bottomEdge
-        PushButton {
-            id: sample
+        height: last.height + 2 * page.margin + page.bottomEdge
+        Column {
+            id: last
             x: page.side
             y: page.margin
-            look: "link"
-            text: qsTr("Try it with made-up data")
-            onClicked: App.openSample()
+            PushButton {
+                look: "link"
+                text: qsTr("Try it with made-up data")
+                onClicked: App.openSample()
+            }
+            PushButton {
+                visible: App.myData.deletedProjects.length > 0
+                look: "link"
+                text: qsTr("Deleted projects")
+                onClicked: deleted.open()
+            }
         }
     }
 
@@ -191,15 +209,46 @@ ListView {
         body: item.isFolder
             ? (item.count > 0 ? qsTr("No project is deleted. What is in the folder moves up to where the folder was.")
                               : qsTr("There are no projects in it. Any folders in it move up to where it was."))
-            : item.holds ? qsTr("This also deletes the data in it: %1. It cannot be undone. The files "
-                              + "you imported are not touched.").arg(item.holds)
-                         : qsTr("There is no data in it. This cannot be undone.")
+            : (item.holds ? qsTr("Its data stays in My data: %1.").arg(item.holds) + " " : "")
+              + qsTr("You can bring the project back for 30 days, under \u201cDeleted projects\u201d.")
         action: item.isFolder ? qsTr("Delete folder") : qsTr("Delete project")
         onAgreed: {
             if (item.isFolder)
                 App.deleteFolder(item.itemId)
             else
                 App.deleteProject(item.itemId)
+        }
+    }
+    Sheet {
+        id: deleted
+        readonly property var projects: App.myData.deletedProjects
+        onProjectsChanged: {
+            if (projects.length === 0)
+                close()
+        }
+        Words {
+            text: qsTr("Deleted projects")
+            font { pixelSize: 24; weight: Font.ExtraBold }
+        }
+        Words {
+            quiet: true
+            text: qsTr("A deleted project can come back for 30 days, with the way it showed everything.")
+        }
+        Repeater {
+            model: deleted.projects
+            PushButton {
+                required property var modelData
+                width: parent.width
+                text: qsTr("Bring back %1").arg(modelData.name)
+                hint: modelData.when
+                onClicked: App.bringBackProject(modelData.id)
+            }
+        }
+        PushButton {
+            width: parent.width
+            chosen: true
+            text: qsTr("Close")
+            onClicked: deleted.close()
         }
     }
 }

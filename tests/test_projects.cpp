@@ -73,16 +73,10 @@ private slots:
     void keepsWhatNewerAppsSave()
     {
         QTemporaryDir folder;
-        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
-        const QString path = folder.filePath(QStringLiteral("projects/p.json"));
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(R"({"format":1,"id":"p","name":"Newer","main":"d","created":"","dataSets":[)"
-                   R"({"id":"d","name":"Mood","kind":"mood","combine":"average","recipe":"How I felt",)"
-                   R"("records":[["2026-01-01","5"]]}],"city":{"name":"Oslo","latitude":59.5,"longitude":10.5},)"
-                   R"("layers":["moonlight"],"description":"Mine","goal":"Rest"})");
-        file.close();
-
+        saveIn(folder, R"({"id":"p","name":"Newer","main":"d","created":"","dataSets":[)"
+                       R"({"id":"d","name":"Mood","kind":"mood","combine":"average","recipe":"How I felt",)"
+                       R"("records":[["2026-01-01","5"]]}],"city":{"name":"Oslo","latitude":59.5,"longitude":10.5},)"
+                       R"("layers":["moonlight"],"description":"Mine","goal":"Rest"})");
         AppModel app(folder.path());
         app.openProject(QStringLiteral("p"));
         app.addLayer(QStringLiteral("daylight"));
@@ -91,34 +85,18 @@ private slots:
         QVERIFY(app.finishTidy());
         app.importFile(write("Date,Sleep\n2026-01-01,7\n"));
         QVERIFY(app.finishTidy());
-
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QByteArray saved = file.readAll();
+        const std::string saved = writeProject(*ProjectStore(folder.path()).find(QStringLiteral("p")));
         for (const char *kept : {R"("name":"Feeling")", R"("name":"Sleep")", R"("recipe":"How I felt")",
                                  R"("layers":["daylight","moonlight"])", R"("description":"Mine")", R"("goal":"Rest")"})
-            QVERIFY2(saved.contains(kept), kept);
-        file.close();
-
-        // The same goes for the example, when it is opened again after its data was deleted.
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(R"({"format":1,"id":"p","name":"Made-up example","dataSets":[],"layers":["moonlight"],)"
-                   R"("description":"Mine","goal":"Rest"})");
-        file.close();
-        AppModel again(folder.path());
-        again.openSample();
-        QCOMPARE(again.page(), QStringLiteral("chart"));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QByteArray example = file.readAll();
-        for (const char *kept : {R"("layers":["moonlight"])", R"("description":"Mine")", R"("goal":"Rest")", R"("records")"})
-            QVERIFY2(example.contains(kept), kept);
+            QVERIFY2(saved.find(kept) != std::string::npos, kept);
     }
 
-    void deletesOneDataSet()
+    void takesOutOneDataSet()
     {
         QTemporaryDir folder;
-        const auto deleteNamed = [](AppModel &app, const QString &name) {
+        const auto takeOutNamed = [](AppModel &app, const QString &name) {
             const int row = rowNamed(app.tidy()->columns(), name);
-            app.deleteDataSet(app.tidy()->columns()->index(row).data(ColumnsModel::KeyRole).toString());
+            app.takeOut(app.tidy()->columns()->index(row).data(ColumnsModel::KeyRole).toString());
         };
         const auto holds = [](const AppModel &app) {
             return app.projects()[0].toMap()[QStringLiteral("holds")].toString();
@@ -127,15 +105,15 @@ private slots:
             AppModel app(folder.path());
             app.createProject(QStringLiteral("Mine"));
             app.importFile(write("Date,Steps,Mood,Sleep\n2026-01-01,10,5,7\n2026-01-02,20,6,8\n"));
-            deleteNamed(app, QStringLiteral("Steps")); // nothing is saved yet, so nothing happens
+            takeOutNamed(app, QStringLiteral("Steps")); // nothing is saved yet, so nothing happens
             QCOMPARE(app.tidy()->columns()->rowCount(), 3);
             QVERIFY(app.finishTidy());
 
-            // Deleting the main measure moves the chart to another one. What was typed
+            // Taking out the main measure moves the chart to another one. What was typed
             // for the others stays, but is not saved yet.
             app.editData();
             app.tidy()->columns()->setName(rowNamed(app.tidy()->columns(), QStringLiteral("Sleep")), QStringLiteral("Rest"));
-            deleteNamed(app, QStringLiteral("Mood"));
+            takeOutNamed(app, QStringLiteral("Mood"));
             QCOMPARE(app.page(), QStringLiteral("tidy"));
             QCOMPARE(app.measureName(), QStringLiteral("Steps"));
             QCOMPARE(app.tidy()->columns()->rowCount(), 2);
@@ -146,25 +124,21 @@ private slots:
             // The changes still reach the right data set.
             QVERIFY(app.finishTidy());
             QCOMPARE(holds(app), QStringLiteral("Steps, Rest"));
-            app.deleteDataSet(QStringLiteral("no such id"));
+            app.takeOut(QStringLiteral("no such id"));
             QCOMPARE(holds(app), QStringLiteral("Steps, Rest"));
 
             app.editData();
-            deleteNamed(app, QStringLiteral("Steps"));
+            takeOutNamed(app, QStringLiteral("Steps"));
             QCOMPARE(app.mainMeasure()->records[0].text, std::string("7"));
-            deleteNamed(app, QStringLiteral("Rest"));
+            takeOutNamed(app, QStringLiteral("Rest"));
             QCOMPARE(app.page(), QStringLiteral("import"));
             QVERIFY(!app.hasData());
         }
-        // The project is still there, empty, and its file holds none of the records.
+        // The project is still there, empty, and all of the data is in My data.
         AppModel app(folder.path());
         QCOMPARE(app.projects().size(), 1);
         QCOMPARE(holds(app), QString());
-        for (const QFileInfo &info : QDir(folder.filePath(QStringLiteral("projects"))).entryInfoList(QDir::Files)) {
-            QFile file(info.filePath());
-            QVERIFY(file.open(QIODevice::ReadOnly));
-            QVERIFY(!file.readAll().contains("records"));
-        }
+        QCOMPARE(app.myData()->items().size(), 3);
     }
 
     void foldersHoldProjects()
@@ -251,15 +225,11 @@ private slots:
 
     void theListCanBeNarrowed()
     {
-        // Made-up projects in folders, as an older app and this one save them.
         QTemporaryDir folder;
-        QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
         const QDateTime today = QDateTime::currentDateTimeUtc();
         const auto add = [&](const QString &name, int daysAgo) {
-            QFile file(folder.filePath(QStringLiteral("projects/%1.json").arg(name)));
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(QStringLiteral("{\"format\":1,\"id\":\"%1\",\"name\":\"%1\",\"created\":\"%2\"}")
-                           .arg(name, today.addDays(-daysAgo).toString(Qt::ISODate)).toUtf8());
+            saveIn(folder, QStringLiteral("{\"id\":\"%1\",\"name\":\"%1\",\"created\":\"%2\"}")
+                               .arg(name, today.addDays(-daysAgo).toString(Qt::ISODate)).toUtf8());
         };
         add(QStringLiteral("Caf\u00e9"), 500);
         add(QStringLiteral("Bread"), 100);
@@ -311,7 +281,7 @@ private slots:
             AppModel app(folder.path());
             app.createProject(QStringLiteral("Mine"));
         }
-        QFile file(folder.filePath(QStringLiteral("library.json")));
+        QFile file(folder.filePath(QStringLiteral("my-data/library.json")));
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("{\"format\": 1, \"fold");
         file.close();
@@ -321,7 +291,7 @@ private slots:
 
         // The first change keeps a copy of the file, and the next ones have no need to.
         const auto copies = [&] {
-            return QDir(folder.path()).entryInfoList({QStringLiteral("library-*.json")});
+            return QDir(folder.filePath(QStringLiteral("my-data"))).entryInfoList({QStringLiteral("library-*.json")});
         };
         QCOMPARE(copies().size(), 0);
         const QString id = app.list()->index(0).data(ProjectList::IdRole).toString();
@@ -347,7 +317,7 @@ private slots:
         app.openSample();
         app.editData();
         while (app.tidy()->columns()->rowCount())
-            app.deleteDataSet(app.tidy()->columns()->index(0).data(ColumnsModel::KeyRole).toString());
+            app.takeOut(app.tidy()->columns()->index(0).data(ColumnsModel::KeyRole).toString());
         QVERIFY(!app.hasData());
         app.showProjects();
         app.openSample();
@@ -356,18 +326,23 @@ private slots:
         QCOMPARE(AppModel(folder.path()).projects().size(), 1);
     }
 
-    void unreadableProjectsAreLeftAlone()
+    // The files of versions from before My data.
+    void earlierProjectsAreLeftAlone()
     {
         QTemporaryDir folder;
         QVERIFY(QDir(folder.path()).mkpath(QStringLiteral("projects")));
-        QFile newer(folder.filePath(QStringLiteral("projects/x.json")));
-        QVERIFY(newer.open(QIODevice::WriteOnly));
-        newer.write("{\"format\": 99, \"id\": \"x\"}");
-        newer.close();
-        AppModel app(folder.path());
-        QCOMPARE(app.projects().size(), 0);
-        QVERIFY(!app.notice().isEmpty());
-        QVERIFY(newer.exists());
+        QFile old(folder.filePath(QStringLiteral("projects/x.json")));
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        old.write("{\"format\": 1, \"id\": \"x\"}");
+        old.close();
+        {
+            AppModel app(folder.path());
+            QCOMPARE(app.projects().size(), 0);
+            QVERIFY(app.notice().contains(QStringLiteral("starts empty")));
+        }
+        QVERIFY(AppModel(folder.path()).notice().isEmpty()); // it is said once
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("{\"format\": 1, \"id\": \"x\"}"));
     }
 
     void failedSaveIsReported()

@@ -7,6 +7,7 @@
 #include "dates.h"
 #include "json.h"
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -54,7 +55,6 @@ struct MedicationChoices
     // user chose, and then it is taken or not.
     std::optional<bool> byDose = {};
     Unmarked unmarked = Unmarked::Unknown;
-    Json others = {}; // what a newer app saved about it
 };
 
 // Moods that the user puts together under a name of their own. It starts at one of the
@@ -164,6 +164,7 @@ struct Record
     When when;
     std::string text;
     bool here = false; // logged by hand in data that came from somewhere else
+    std::int64_t id = 0; // which one it is in My data, or 0 while it is not saved
 };
 
 // One value for each day that has any. A day without a record is not in it, and

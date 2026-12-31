@@ -7,6 +7,7 @@
 #include "groups.h"
 #include "helpers.h"
 #include "project.h"
+#include "wholeproject.h"
 
 using namespace basset;
 
@@ -71,10 +72,10 @@ static void saving()
     Project project{"p", "Mine", "d", "", {{"d", mood, {}, {}, {}, {}}}, {}, {}, false, {}};
     CHECK(project.shownView() == View::OverTime);
     project.view = View::Groups;
-    const std::string text = project.write();
-    const auto loaded = Project::read(text);
+    const std::string text = writeProject(project);
+    const auto loaded = readProject(text);
     CHECK(loaded.has_value());
-    SAME(loaded->write(), text);
+    SAME(writeProject(*loaded), text);
     SAME(shape(loaded->dataSets[0].reading.groups), "Bright:3..2 The rest:1..-3 ");
     CHECK(loaded->shownView() == View::Groups);
 
@@ -86,10 +87,10 @@ static void saving()
 
     // What this app can't use, and what a newer one adds, is written back.
     const auto again = [](const std::string &groups) {
-        const auto kept = Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"mood","combine":"last",)"
+        const auto kept = readProject(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"mood","combine":"last",)"
                                         R"("records":[],"groups":)" + groups + "}]}");
         CHECK(kept.has_value());
-        const Json json = *Json::read(kept->write());
+        const Json json = *Json::read(writeProject(*kept));
         SAME(json["dataSets"].at(0)["groups"].write(), groups);
         return kept->dataSets[0].reading.groups.size();
     };

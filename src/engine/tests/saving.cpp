@@ -8,6 +8,7 @@
 #include "json.h"
 #include "library.h"
 #include "project.h"
+#include "wholeproject.h"
 
 using namespace basset;
 
@@ -23,9 +24,9 @@ static void projects()
     project.mayAskNasa = true;
     project.weather = {Weather{{59.9, 10.8}, {Day(20454), Day(20456)}, Day(20460), "v2.8",
                               {{Layer::Rain, {{Day(20454), 0.1}, {Day(20456), 7.25}}}, {Layer::Cloud, {}}}}};
-    const auto loaded = Project::read(project.write());
+    const auto loaded = readProject(writeProject(project));
     CHECK(loaded.has_value());
-    SAME(loaded->write(), project.write());
+    SAME(writeProject(*loaded), writeProject(project));
     SAME(loaded->name, project.name);
     SAME(loaded->city->place.latitude, 59.91);
     CHECK(loaded->layers == project.layers);
@@ -33,8 +34,8 @@ static void projects()
     SAME(loaded->weather[0].asked.number(), 20460);
     SAME(loaded->recordedDays()->first.toString(), "2026-01-01");
     SAME(loaded->recordedDays()->last.toString(), "2026-01-02");
-    // A file from before there were cities and layers.
-    const auto older = Project::read(R"({"format": 1, "id": "x", "dataSets": []})");
+    // A project from before there were cities and layers.
+    const auto older = readProject(R"({"format": 1, "id": "x", "dataSets": []})");
     CHECK(older && !older->city && older->layers.empty() && !older->recordedDays());
     SAME(loaded->mainMeasure()->id, "d1");
     // Without a choice, mood comes before what was there first.
@@ -43,8 +44,7 @@ static void projects()
     SAME(several.mainMeasure()->reading.name, "Mood");
     SAME(loaded->dataSets[1].records[0].text, "a, b\nc");
     SAME(loaded->dataSets[0].records[0].when.toString(), "2026-01-01T08:00:00.000");
-    CHECK(!Project::read(project.write().substr(0, 100))); // cut short
-    CHECK(!Project::read(R"({"format": 99, "id": "x"})")); // from a newer app
+    SAME(loaded->dataSets[1].source, "x.csv");
 }
 
 // Saving never drops the weather and layers of a newer app.
@@ -57,9 +57,9 @@ static void newerWeather()
         R"("asked":"2026-01-05","version":"v2","figures":{"temperature":[1.5,null],"wind":[null,{"gust":8}]},)"
         R"("hours":[1,2]},{"latitude":60.5,"longitude":5.5,"first":"2026-01-02","last":"2026-01-02",)"
         R"("asked":"2026-01-05","version":"v2","figures":{"rain":[4]}}])";
-    auto project = Project::read(file(R"(["moonlight","rain",{"new":1},"daylight"])", newer));
+    auto project = readProject(file(R"(["moonlight","rain",{"new":1},"daylight"])", newer));
     CHECK(project.has_value());
-    const auto saved = [&](const char *name) { return (*Json::read(project->write()))[name].write(); };
+    const auto saved = [&](const char *name) { return (*Json::read(writeProject(*project)))[name].write(); };
     SAME(saved("weather"), newer);
     SAME(saved("layers"), R"(["moonlight","rain",{"new":1},"daylight"])");
     project->layers = {Layer::Daylight, Layer::Snow};
@@ -69,19 +69,18 @@ static void newerWeather()
     addWeather(project->weather, {{59.5, 10.5}, {*Day::from(2026, 1, 1), *Day::from(2026, 1, 2)},
                                   *Day::from(2026, 1, 6), "v3", {{Layer::Temperature, {{*Day::from(2026, 1, 1), 9}}}}});
     SAME(project->weather.size(), std::size_t(2)); // the other place is still there
-    const auto grown = *Json::read(project->write());
+    const auto grown = *Json::read(writeProject(*project));
     SAME(grown["weather"].at(0)["figures"].write(),
          R"({"temperature":[9,1.5,null],"wind":[null,null,{"gust":8}]})");
     SAME(grown["weather"].at(0)["hours"].write(), "[1,2]");
 
-    // With something this app can't keep, the file is left alone.
+    // With something this app can't keep, the project is left alone.
     const std::string start = R"([{"first":"2026-01-02","last":"2026-01-03","asked":"2026-01-05","figures":)";
-    CHECK(Project::read(file("[]", start + R"({"rain":[1,2]}}])")).has_value());
-    CHECK(Project::read(file("[]", start.substr(1) + R"({"rain":[1,2]}})"))->weather.size() == 1); // as first saved
+    CHECK(readProject(file("[]", start + R"({"rain":[1,2]}}])")).has_value());
     for (const std::string figures : {R"({"rain":[1,2,3]})", R"({"rain":[1,"wet"]})", R"({"wind":{"a":1}})"})
-        CHECK(!Project::read(file("[]", start + figures + "}]")));
-    CHECK(!Project::read(file("[]", R"([{"first":"?"}])")));
-    CHECK(!Project::read(file("[]", R"({"days":[]})")));
+        CHECK(!readProject(file("[]", start + figures + "}]")));
+    CHECK(!readProject(file("[]", R"([{"first":"?"}])")));
+    CHECK(!readProject(file("[]", R"({"days":[]})")));
 }
 
 // The project's own data as layers.
@@ -96,79 +95,124 @@ static void dataLayers()
     project.layers = {std::string("sleep"), Layer::Rain, std::string("mood"), std::string("note"), std::string("gone")};
     // Only what can be drawn now is shown, but the choice is kept.
     CHECK(project.shownLayers() == std::vector<ChartItem>({std::string("sleep"), Layer::Rain}));
-    auto loaded = Project::read(project.write());
+    auto loaded = readProject(writeProject(project));
     CHECK(loaded && loaded->layers == project.layers);
-    SAME((*Json::read(project.write()))["layers"].write(), R"(["data:sleep","rain","data:mood","data:note","data:gone"])");
+    SAME((*Json::read(writeProject(project)))["layers"].write(), R"(["data:sleep","rain","data:mood","data:note","data:gone"])");
     loaded->mainSet = "sleep";
     CHECK(loaded->shownLayers() == std::vector<ChartItem>({Layer::Rain, std::string("mood")}));
     // The order is the user's, also when it changes.
     loaded->layers = {Layer::Rain, std::string("mood"), std::string("sleep")};
-    CHECK(Project::read(loaded->write())->layers == loaded->layers);
+    CHECK(readProject(writeProject(*loaded))->layers == loaded->layers);
     // Taking one off works, and what a newer app saved keeps its place.
-    auto newer = Project::read(R"({"format":1,"id":"p","dataSets":[],"layers":["data:a","moonlight","data:b","data:"]})");
+    auto newer = readProject(R"({"format":1,"id":"p","dataSets":[],"layers":["data:a","moonlight","data:b","data:"]})");
     newer->layers = {std::string("b")};
-    SAME((*Json::read(newer->write()))["layers"].write(), R"(["moonlight","data:b","data:"])");
+    SAME((*Json::read(writeProject(*newer)))["layers"].write(), R"(["moonlight","data:b","data:"])");
 }
 
 // The dots are off until the user turns them on, and can be turned off again.
 static void dots()
 {
-    auto project = Project::read(R"({"format":1,"id":"p","dataSets":[]})");
+    auto project = readProject(R"({"format":1,"id":"p","dataSets":[]})");
     CHECK(project && !project->showDots);
     project->showDots = true;
-    project = Project::read(project->write());
+    project = readProject(writeProject(*project));
     CHECK(project && project->showDots);
     project->showDots = false;
-    CHECK(!Project::read(project->write())->showDots);
+    CHECK(!readProject(writeProject(*project))->showDots);
 }
 
-// Saving never drops what a newer app added to the file.
+// What goes with the data is apart from how one project shows it.
+static void factsAndUse()
+{
+    DataSet set = readFile("Date,Mood\n2026-01-01,Pleasant\n").dataSets()[0];
+    set.reading.asYesNo = true;
+    set.reading.combine = Combine::Highest;
+    set.reading.unit = "level";
+    set.reading.medication = {true, Unmarked::Taken};
+    const Json facts = factsOf(set);
+    const Json use = useOf(set);
+    for (const char *name : {"asYesNo", "byDose"}) {
+        CHECK(facts[name].type() == Json::Null);
+        CHECK(use[name].toBool());
+    }
+    SAME(use["unit"].toText(), "");
+    DataSet other; // as another project gets it
+    CHECK(readFacts(other, facts));
+    SAME(other.reading.unit, "level");
+    SAME(other.column, "Mood");
+    CHECK(other.reading.medication.unmarked == Unmarked::Taken && !other.reading.medication.byDose);
+    CHECK(other.reading.kind == Kind::Mood && !other.reading.asYesNo);
+    CHECK(other.reading.combine == Combine::Highest); // a start
+
+    // Changing how one project combines a day, or leaving it out there, is for that project.
+    set.reading.combine = Combine::Lowest;
+    set.reading.kind = Kind::LeaveOut;
+    SAME(factsOf(set, facts).write(), facts.write());
+    DataSet left;
+    CHECK(readFacts(left, factsOf(set, facts)));
+    readUse(left, useOf(set));
+    CHECK(left.reading.kind == Kind::LeaveOut && left.reading.combine == Combine::Lowest);
+    // As something else it needs another way to combine.
+    set.reading.kind = Kind::Number;
+    SAME(factsOf(set, facts)["combine"].toText(), "lowest");
+}
+
+// Saving never drops what a newer app added.
 static void newerProjects()
 {
-    const std::string newer = R"({"format":1,"id":"p","name":"Old","description":"Mine","main":"d","created":"2026-01-01T00:00:00",)"
-        R"("dataSets":[{"id":"d","name":"Mood","unit":"","kind":"mood","combine":"average","low":1,"high":7,)"
-        R"("decimalComma":false,"source":"a.csv","records":[["2026-01-01","5"]],"recipe":"How I felt"}],)"
+    const std::string newer = R"({"description":"Mine","main":"d","created":"2026-01-01T00:00:00",)"
         R"("city":{"name":"Oslo","latitude":59.5,"longitude":10.5,"zone":"Europe/Oslo"},)"
         R"("layers":["moonlight","daylight","tides"],"mayAskNasa":false,"weather":[],"goal":"Rest","plan":{"days":[1,null,2.5]}})";
-    auto project = Project::read(newer);
+    auto project = Project::from("p", "Old", *Json::read(newer));
     CHECK(project.has_value());
-    SAME(project->write(), newer);
+    SAME(project->settings().write(), newer);
 
     // What this app changes itself leaves the rest alone.
-    project->name = "New";
     project->layers.clear();
-    project->dataSets[0].reading.name = "Feeling";
-    auto changed = Json::read(project->write());
-    SAME((*changed)["name"].toText(), "New");
-    SAME((*changed)["layers"].write(), R"(["moonlight","tides"])");
-    SAME((*changed)["description"].toText(), "Mine");
-    SAME((*changed)["goal"].toText(), "Rest");
-    SAME((*changed)["plan"].write(), R"({"days":[1,null,2.5]})");
-    SAME((*changed)["dataSets"].at(0)["name"].toText(), "Feeling");
-    SAME((*changed)["dataSets"].at(0)["recipe"].toText(), "How I felt");
-    SAME((*changed)["city"]["zone"].toText(), "Europe/Oslo");
+    const Json changed = project->settings();
+    SAME(changed["layers"].write(), R"(["moonlight","tides"])");
+    SAME(changed["description"].toText(), "Mine");
+    SAME(changed["goal"].toText(), "Rest");
+    SAME(changed["plan"].write(), R"({"days":[1,null,2.5]})");
+    SAME(changed["city"]["zone"].toText(), "Europe/Oslo");
     project->layers = {Layer::Daylight};
-    SAME((*Json::read(project->write()))["layers"].write(), R"(["moonlight","daylight","tides"])");
+    SAME(project->settings()["layers"].write(), R"(["moonlight","daylight","tides"])");
     // Another city does not get what was said about the old one.
     project->city = City{"Bergen", {60.5, 5.5}};
-    SAME((*Json::read(project->write()))["city"]["zone"].type(), Json::Null);
+    SAME(project->settings()["city"]["zone"].type(), Json::Null);
+
+    // The same goes for data, and for how it is shown.
+    const std::string facts = R"({"unit":"","kind":"mood","combine":"average","low":1,"high":7,"decimalComma":false,)"
+        R"("entry":"wheel","unmarked":"half","recipe":"How I felt"})";
+    const std::string use = R"({"combine":"middle","yes":{"no":"Bad","hue":3},"groups":{"by":"month"},"color":"red"})";
+    DataSet set;
+    const Json savedFacts = *Json::read(facts);
+    const Json savedUse = *Json::read(use);
+    CHECK(readFacts(set, savedFacts));
+    readUse(set, savedUse);
+    const Json again = factsOf(set, savedFacts);
+    for (const auto &name : savedFacts.names())
+        SAME(again[name].write(), savedFacts[name].write());
+    for (const char *name : {"yes", "groups", "color"})
+        SAME(useOf(set)[name].write(), savedUse[name].write());
+    // Something this app could misread is left alone.
+    CHECK(!readFacts(set, *Json::read(R"({"kind":"picture","combine":"last"})")));
 
     // Everything this app writes is on its own lists of names.
     Project full{"p", "Full", "d1", "", readFile("Date,Mood\n2026-01-01,5\n").dataSets(),
                  City{"Oslo", {59.5, 10.5}}, {Layer::Daylight, Layer::Rain}, true,
                  {Weather{{59.5, 10.5}, {Day(1), Day(2)}, Day(3), "v2", {{Layer::Rain, {{Day(1), 4}}}}}}};
-    full.dataSets[0].id = "d1";
-    const auto own = Project::read(full.write());
+    const auto own = Project::from("p", "Full", full.settings());
     CHECK(own.has_value());
     SAME(own->others.items().size(), std::size_t(0));
-    SAME(own->dataSets[0].others.items().size(), std::size_t(0));
     SAME(own->city->others.items().size(), std::size_t(0));
     SAME(own->weather[0].others.items().size(), std::size_t(0));
     SAME(own->weather[0].otherFigures.size(), std::size_t(0));
-
-    // A record with more in it than this app can keep: the file is left alone.
-    CHECK(!Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","kind":"mood","combine":"average",)"
-                         R"("records":[["2026-01-01","5","more"]]}]})"));
+    DataSet mine;
+    CHECK(readFacts(mine, factsOf(full.dataSets[0])));
+    readUse(mine, useOf(full.dataSets[0]));
+    SAME(mine.others.items().size(), std::size_t(0));
+    SAME(mine.otherUse.items().size(), std::size_t(0));
 }
 
 static void library()
@@ -239,6 +283,7 @@ int main()
     dataLayers();
     dots();
     newerWeather();
+    factsAndUse();
     newerProjects();
     library();
     return report();

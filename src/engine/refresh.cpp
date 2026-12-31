@@ -197,6 +197,16 @@ bool takeOut(DataSet &set, const Record &record)
     return false;
 }
 
+// The same record, with what the source says.
+void takeTheirs(DataSet &set, const Question::Item &item)
+{
+    if (!takeOut(set, item.ours))
+        return;
+    Record theirs = item.theirs;
+    theirs.id = item.ours.id;
+    addEntry(set, std::move(theirs));
+}
+
 void keepOurs(DataSet &set, const Record &record)
 {
     for (const std::size_t place : entriesAt(set, record.when)) {
@@ -237,10 +247,8 @@ void apply(const Refresh &refresh, Project &project)
         DataSet &set = project.dataSets[news.set];
         for (const Record &record : news.added)
             addEntry(set, record);
-        for (const Question::Item &item : news.updated) {
-            if (takeOut(set, item.ours))
-                addEntry(set, item.theirs);
-        }
+        for (const Question::Item &item : news.updated)
+            takeTheirs(set, item);
     }
     for (const Question &question : refresh.questions) {
         if (!question.answer)
@@ -252,8 +260,8 @@ void apply(const Refresh &refresh, Project &project)
                 if (!*question.answer) {
                     keepOurs(set, item.ours);
                     set.replaced.push_back(item.theirs);
-                } else if (takeOut(set, item.ours)) {
-                    addEntry(set, item.theirs);
+                } else {
+                    takeTheirs(set, item);
                 }
                 break;
             case Question::Gone:

@@ -45,33 +45,44 @@ static std::vector<std::string> changedSets(const Project &before, const Project
 AppModel::AppModel(const QString &folder, QObject *parent)
     : QObject(parent)
     , m_store(folder)
-    , m_list(m_store, m_projects)
-    , m_tidy(m_store, [this] { return std::as_const(*this).current(); })
-    , m_layerList([this] { return std::as_const(*this).current(); })
-    , m_log([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); },
+    , m_list(m_store, m_store.projects())
+    , m_myData(m_store, [this] { return current(); })
+    , m_tidy(m_store, [this] { return current(); })
+    , m_layerList([this] { return current(); })
+    , m_log([this] { return current(); }, [this](const Project &project) { return keep(project); },
             [this]() -> const Library & { return m_list.library(); },
             [this](const Library &library) {
                 const QString error = m_list.setLibrary(library);
                 reportNotSaved(error);
                 return error.isEmpty();
+            },
+            [this](const QString &name) {
+                const auto offered = current() ? m_store.heldFor(*current()) : QList<ProjectStore::Held>();
+                return std::any_of(offered.begin(), offered.end(), [&](const ProjectStore::Held &held) {
+                    return held.name.compare(name, Qt::CaseInsensitive) == 0;
+                });
+            },
+            [this](const QString &id) {
+                const auto held = m_store.held(id.toStdString());
+                QStringList left;
+                if (held && held->summary.records <= 1 && held->projects.isEmpty() && held->deletedProjects.isEmpty())
+                    m_store.erase(id, &left);
+                m_myData.refresh();
             })
-    , m_check([this] { return std::as_const(*this).current(); })
-    , m_yesNo([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
-    , m_groups([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
+    , m_check([this] { return current(); })
+    , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
+    , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
 {
     theApp = this;
-    int unreadable = 0;
-    m_projects = m_store.loadAll(&unreadable);
-    if (unreadable)
-        m_notice = tr("%n project file(s) could not be opened, and were left as they are. A newer "
-                      "version of the app may have made them. They are in %1.", nullptr, unreadable)
-                       .arg(QDir::toNativeSeparators(folder));
+    m_notice = m_store.notice();
     connect(&m_lookup, &WeatherLookup::finished, this, &AppModel::takeWeather);
     setHealth(HealthReader::create());
     const QString problem = m_list.load();
     if (!problem.isEmpty())
         m_notice += (m_notice.isEmpty() ? QString() : QStringLiteral("\n")) + problem;
     connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
+    connect(this, &AppModel::projectsChanged, &m_myData, &MyDataModel::refresh);
+    connect(this, &AppModel::projectChanged, &m_myData, &MyDataModel::refresh);
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
@@ -105,16 +116,9 @@ int AppModel::windowFlags()
 #endif
 }
 
-Project *AppModel::current()
-{
-    const auto it = std::find_if(m_projects.begin(), m_projects.end(),
-                                 [this](const Project &project) { return toQt(project.id) == m_current; });
-    return it == m_projects.end() ? nullptr : &*it;
-}
-
 const Project *AppModel::current() const
 {
-    return const_cast<AppModel *>(this)->current();
+    return m_store.find(m_current);
 }
 
 void AppModel::setPage(const QString &page)
@@ -134,7 +138,7 @@ void AppModel::setNotice(const QString &notice)
 QVariantList AppModel::projects() const
 {
     QVariantList list;
-    for (const Project &project : m_projects) {
+    for (const Project &project : m_store.projects()) {
         QStringList names;
         for (const DataSet &set : project.dataSets)
             names.append(toQt(set.reading.name));
@@ -459,30 +463,41 @@ void AppModel::reportNotSaved(const QString &error)
     emit problemChanged();
 }
 
-bool AppModel::keep(const Project &project)
+bool AppModel::keepJoined(const Project &project, const std::string &kept, const std::string &joined)
 {
-    const QString error = m_store.save(project);
+    const QString error = m_store.saveJoined(project, kept, joined);
+    reportNotSaved(error);
+    if (error.isEmpty())
+        allChanged();
+    return error.isEmpty();
+}
+
+bool AppModel::keep(const Project &project, const QString &imported)
+{
+    const std::string id = project.id;
+    const QString error = m_store.save(project, imported);
     if (!error.isEmpty()) {
         reportNotSaved(error);
         return false;
     }
-    if (Project *old = current())
-        *old = project;
-    else
-        m_projects.append(project);
-    m_current = toQt(project.id);
+    m_current = toQt(id);
+    allChanged();
+    return true;
+}
+
+void AppModel::allChanged()
+{
     emit projectsChanged();
     emit projectChanged();
     emit measureChanged();
     lookUpWeather();
-    return true;
 }
 
 QString AppModel::nameProblem(const QString &wanted, const QString &self) const
 {
     if (wanted.isEmpty())
         return tr("Type a name for the project, such as My mood.");
-    for (const Project &project : m_projects) {
+    for (const Project &project : m_store.projects()) {
         if (toQt(project.id) != self && toQt(project.name).compare(wanted, Qt::CaseInsensitive) == 0)
             return tr("You already have a project called %1. Type a different name.")
                 .arg(toQt(project.name));
@@ -518,16 +533,13 @@ QString AppModel::editProject(const QString &id, const QString &name, const QStr
     const QString problem = nameProblem(wanted, id);
     if (!problem.isEmpty())
         return problem;
-    for (Project &project : m_projects) {
-        if (toQt(project.id) != id)
-            continue;
-        Project edited = project;
+    if (const Project *project = m_store.find(id)) {
+        Project edited = *project;
         edited.name = wanted.toStdString();
         edited.description = description.trimmed().toStdString();
         const QString error = m_store.save(edited);
         if (!error.isEmpty())
             return error;
-        project = std::move(edited);
     }
     emit projectsChanged();
     emit projectChanged();
@@ -552,11 +564,39 @@ void AppModel::deleteProject(const QString &id)
         return;
     if (m_current == id)
         m_current.clear();
-    m_projects.removeIf([&](const Project &project) { return toQt(project.id) == id; });
     lookUpWeather(); // stops one for the deleted project
-    m_list.forget(id);
     emit projectsChanged();
     emit projectChanged();
+}
+
+void AppModel::bringBackProject(const QString &id)
+{
+    for (const ProjectStore::Deleted &project : m_store.deletedProjects()) {
+        if (project.id != id)
+            continue;
+        // Another project can have its name by now.
+        QString name = project.name;
+        for (int n = 2; !nameProblem(name, id).isEmpty(); ++n)
+            name = project.name + u' ' + QString::number(n);
+        reportNotSaved(m_store.bringBack(id, name));
+        allChanged();
+        return;
+    }
+}
+
+void AppModel::useCopy()
+{
+    const QString error = m_store.useCopy();
+    reportNotSaved(error);
+    if (error.isEmpty())
+        setNotice(m_store.notice());
+    allChanged();
+}
+
+void AppModel::showMyData()
+{
+    setNotice({});
+    setPage(QStringLiteral("mydata"));
 }
 
 void AppModel::setFavorite(const QString &id, bool favorite)
@@ -573,12 +613,32 @@ void AppModel::openSample()
 {
     const QString name = tr("Made-up example");
     const Project *old = nullptr; // the example, if everything in it was deleted
-    for (const Project &project : m_projects) {
+    for (const Project &project : m_store.projects()) {
         if (toQt(project.name) != name)
             continue;
         if (!project.dataSets.empty())
             return openProject(toQt(project.id));
         old = &project;
+    }
+    for (const ProjectStore::Deleted &project : m_store.deletedProjects()) {
+        if (!old && project.name == name) { // no need for a second one
+            bringBackProject(project.id);
+            return openSample();
+        }
+    }
+    if (old) {
+        // What was only taken out is still in My data.
+        QStringList own;
+        for (const ProjectStore::Held &held : m_store.heldFor(*old)) {
+            if (held.onlyIn == toQt(old->id))
+                own.append(held.id);
+        }
+        m_current = toQt(old->id);
+        if (!own.isEmpty() && useData(own).isEmpty()) {
+            m_layerList.clear();
+            m_list.opened(m_current);
+            return setPage(QStringLiteral("chart"));
+        }
     }
     FileError error;
     QFile file(QStringLiteral(":/samples/mood-and-sleep.csv"));
@@ -603,8 +663,10 @@ void AppModel::openSample()
         project.weather = old->weather;
         project.others = old->others;
     }
-    m_current = old ? toQt(old->id) : QString();
-    if (keep(project)) {
+    // Nobody wants made-up data among their own.
+    for (DataSet &set : project.dataSets)
+        set.onlyIn = project.id;
+    if (keep(project, QFileInfo(file).fileName())) {
         m_list.opened(m_current);
         setPage(QStringLiteral("chart"));
     }
@@ -701,7 +763,7 @@ void AppModel::readHealth(HealthReader::Kinds kinds)
 void AppModel::finishCheck()
 {
     const auto project = m_check.finished();
-    if (project && keep(*project))
+    if (project && keep(*project, tr("Apple Health")))
         setPage(QStringLiteral("chart"));
 }
 
@@ -729,7 +791,112 @@ void AppModel::editData()
     setPage(QStringLiteral("tidy"));
 }
 
-void AppModel::deleteDataSet(const QString &id)
+QString AppModel::useData(const QStringList &ids)
+{
+    if (!current() || ids.isEmpty())
+        return {};
+    Project project = *current();
+    for (const QString &id : ids) {
+        const auto set = m_store.read(id.toStdString());
+        if (!set || project.find(set->id))
+            continue;
+        const auto named = std::find_if(project.dataSets.begin(), project.dataSets.end(), [&](const DataSet &other) {
+            return toQt(other.reading.name).compare(toQt(set->reading.name), Qt::CaseInsensitive) == 0;
+        });
+        if (named != project.dataSets.end())
+            return tr("Two of them would be called %1, and you could not tell them apart. Choose one of them, or "
+                      "change the name of the other one first, with Manage data in a project that has it.")
+                .arg(toQt(named->reading.name));
+        project.dataSets.push_back(*set);
+    }
+    if (const DataSet *main = project.mainMeasure())
+        project.mainSet = main->id;
+    const Project before = *current();
+    if (!keep(project))
+        return tr("This was not saved, and nothing has changed.");
+    const bool asks = m_layerList.ask(tr("My data"), changedSets(before, project), {});
+    setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));
+    return {};
+}
+
+void AppModel::leaveData(const QString &id)
+{
+    if (!m_tidy.isImporting())
+        m_tidy.columns()->remove(id);
+    if (m_page == QStringLiteral("tidy") && !hasData())
+        setPage(QStringLiteral("import"));
+}
+
+void AppModel::setOnlyHere(const QString &id, bool only)
+{
+    if (!current())
+        return;
+    Project project = *current();
+    for (DataSet &set : project.dataSets) {
+        if (toQt(set.id) == id)
+            set.onlyIn = only ? project.id : std::string();
+    }
+    keep(project);
+}
+
+void AppModel::shareWithAll(const QString &id)
+{
+    reportNotSaved(m_store.shareWithAll(id));
+    allChanged();
+}
+
+void AppModel::askToDelete(const QString &id)
+{
+    m_deleting = id;
+    emit deletingChanged();
+}
+
+void AppModel::keepData()
+{
+    askToDelete({});
+}
+
+QVariantMap AppModel::deleting() const
+{
+    const auto held = m_deleting.isEmpty() ? std::nullopt : m_store.held(m_deleting.toStdString());
+    if (!held)
+        return {};
+    const QString used = MyDataModel::usedIn(*held);
+    return {{QStringLiteral("name"), held->name},
+            {QStringLiteral("records"), held->summary.records == 1 ? tr("its one entry")
+                                            : tr("all %1 entries").arg(QLocale().toString(qlonglong(held->summary.records)))},
+            {QStringLiteral("used"), used.isEmpty() ? tr("No project uses it now.") : tr("It goes away in %1.").arg(used)},
+            {QStringLiteral("words"), tr("delete this data")}};
+}
+
+bool AppModel::isRightToDelete(const QString &typed) const
+{
+    const QString words = deleting()[QStringLiteral("words")].toString();
+    return !words.isEmpty() && typed.simplified().compare(words, Qt::CaseInsensitive) == 0;
+}
+
+void AppModel::deleteData(const QString &typed)
+{
+    if (!isRightToDelete(typed))
+        return;
+    const QString id = m_deleting;
+    const QString name = deleting()[QStringLiteral("name")].toString();
+    keepData();
+    QStringList left;
+    const QString error = m_store.erase(id, &left);
+    if (!error.isEmpty())
+        return reportNotSaved(error);
+    allChanged();
+    leaveData(id);
+    if (!left.isEmpty()) {
+        m_problem = {{QStringLiteral("title"), tr("%1 was deleted, but a damaged file may still have it").arg(name)},
+                     {QStringLiteral("text"), tr("The app could not take it out of these files. Delete them yourself if "
+                                                 "you don't need them: %1").arg(left.join(u'\n'))}};
+        emit problemChanged();
+    }
+}
+
+void AppModel::takeOut(const QString &id)
 {
     if (!current() || m_tidy.isImporting())
         return;
@@ -745,11 +912,8 @@ void AppModel::deleteDataSet(const QString &id)
         const DataSet *next = project.mainMeasure();
         project.mainSet = next ? next->id : std::string();
     }
-    if (!keep(project))
-        return;
-    m_tidy.columns()->remove(id);
-    if (!hasData())
-        setPage(QStringLiteral("import"));
+    if (keep(project))
+        leaveData(id);
 }
 
 static const DataSet *loggedAs(const Project *project, const QString &id, const QString &name)
@@ -795,6 +959,16 @@ QString AppModel::countDoses(const QString &id, const QString &name, int togethe
     Project project = *current();
     const auto set = std::find_if(project.dataSets.begin(), project.dataSets.end(),
                                   [&](const DataSet &other) { return toQt(other.id) == id; });
+    if (logged && set != project.dataSets.end()) {
+        // Together they are one, which has to be there for every project that uses either.
+        const QString others = MyDataModel::usedIn(*m_store.held(logged->id), toQt(project.name));
+        if (!set->onlyIn.empty() && !others.isEmpty())
+            return tr("%1 is also used in %2, and this is only in this project. Let every project use this first, "
+                      "or type a different name.").arg(toQt(logged->reading.name), others);
+        if (set->onlyIn.empty() && !logged->onlyIn.empty())
+            return tr("%1 is only in this project, and this is not. Let every project use it first, or type a "
+                      "different name.").arg(toQt(logged->reading.name));
+    }
     if (set == project.dataSets.end() || set->reading.kind != Kind::Medication)
         return {};
     basset::countDoses(*set);
@@ -820,7 +994,7 @@ QString AppModel::countDoses(const QString &id, const QString &name, int togethe
         project.dataSets.erase(std::find_if(project.dataSets.begin(), project.dataSets.end(),
                                             [&](const DataSet &other) { return other.id == joined; }));
     }
-    if (!keep(project))
+    if (joined.empty() ? !keep(project) : !keepJoined(project, kept, joined))
         return tr("This was not saved, and nothing has changed.");
     if (!joined.empty()) {
         // What was one tap away still is.
@@ -884,7 +1058,7 @@ bool AppModel::finishTidy()
     if (!project)
         return false;
     const Project before = *current();
-    if (!keep(*project))
+    if (!keep(*project, m_tidy.isImporting() ? m_tidy.fileName() : QString()))
         return false;
     const bool imported = m_tidy.isImporting();
     const QString file = m_tidy.fileName();

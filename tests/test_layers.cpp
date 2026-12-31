@@ -102,7 +102,7 @@ private slots:
         // The answer moves to the measure that takes over.
         app.editData();
         const int mood = rowNamed(app.tidy()->columns(), QStringLiteral("Mood"));
-        app.deleteDataSet(app.tidy()->columns()->index(mood).data(ColumnsModel::KeyRole).toString());
+        app.takeOut(app.tidy()->columns()->index(mood).data(ColumnsModel::KeyRole).toString());
         QVERIFY(shows(app, Layer::Daylight));
         QVERIFY(app.measureName() != QStringLiteral("Mood"));
         QVERIFY(!sentence(app).isEmpty());
@@ -110,12 +110,13 @@ private slots:
 
         // With nothing left there is no answer, and the city stays for the next file.
         while (app.tidy()->columns()->rowCount())
-            app.deleteDataSet(app.tidy()->columns()->index(0).data(ColumnsModel::KeyRole).toString());
+            app.takeOut(app.tidy()->columns()->index(0).data(ColumnsModel::KeyRole).toString());
         QVERIFY(app.layerAnswer(QStringLiteral("daylight"), 0).isEmpty());
         AppModel again(folder.path());
         again.openProject(again.projects()[0].toMap()[QStringLiteral("id")].toString());
         QCOMPARE(again.cityName(), QStringLiteral("Oslo, Norway"));
         again.importFile(write("Date,Mood\n2026-02-01,7\n"));
+        again.tidy()->columns()->setJoin(0, int(Join::Separate)); // not with the mood that is in My data
         QVERIFY(again.finishTidy());
         QCOMPARE(again.layerAnswer(QStringLiteral("daylight"), 0)[QStringLiteral("verdict")].toString(),
                  QStringLiteral("Not enough data"));
@@ -308,16 +309,13 @@ private slots:
             QVERIFY(!app.weatherLoading()); // at most once a day
         }
         // As if the weather was looked up yesterday.
-        QFile file(folder.filePath(QStringLiteral("projects/%1.json").arg(id)));
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QByteArray saved = file.readAll();
-        file.close();
-        const auto asked = [](QDate date) { return "\"asked\":\"" + date.toString(Qt::ISODate).toUtf8() + '"'; };
-        QVERIFY(saved.contains(asked(today)));
-        saved.replace(asked(today), asked(today.addDays(-1)));
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(saved);
-        file.close();
+        {
+            ProjectStore store(folder.path());
+            Project project = *store.find(id);
+            QVERIFY(toQt(project.weather.at(0).asked) == today);
+            project.weather[0].asked = fromQt(today.addDays(-1));
+            QCOMPARE(store.save(project), QString());
+        }
 
         nasa.missingFrom = {};
         nasa.warmth = 12; // the first figures are improved too
@@ -431,7 +429,7 @@ private slots:
 
         // Deleting data takes it off the chart too.
         app.editData();
-        app.deleteDataSet(keyOf(app, QStringLiteral("room")).section(u':', 1));
+        app.takeOut(keyOf(app, QStringLiteral("room")).section(u':', 1));
         QCOMPARE(names(app), QStringList(QStringLiteral("noise")));
 
         // When a layer becomes the main measure it is not drawn twice, and comes back later.

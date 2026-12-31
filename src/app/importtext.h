@@ -21,5 +21,5 @@ public:
                                 const std::vector<basset::Problem> &problems);
     // How a column of the file compares with the data set called `name`, and what
     // the user can do about it.
-    static QVariantMap match(const QString &name, const basset::Overlap &overlap);
+    static QVariantMap match(const QString &name, const basset::Overlap &overlap, bool isElsewhere);
 };

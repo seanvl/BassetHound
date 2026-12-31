@@ -67,9 +67,4 @@ struct HealthRecords
 // `error` if there is nothing to import.
 ImportDraft readHealth(const HealthRecords &records, FileError &error);
 
-// The first test version kept moods about a day and about a moment as two data sets. This
-// makes them the one that readHealth() gives now, with every record. False if there was
-// nothing to change.
-bool joinHealthMoods(Project &project);
-
 }

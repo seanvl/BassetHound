@@ -26,12 +26,6 @@ constexpr bool isWeather(Layer layer) { return layer != Layer::Daylight; }
 std::string_view layerKey(Layer layer);
 std::optional<Layer> layerFromKey(std::string_view key);
 
-struct DayRange
-{
-    Day first;
-    Day last;
-};
-
 // Weather that was looked up for one place. Temperature is in °C, rain in mm of
 // water (with melted snow), snow in cm lying on the ground, cloud in % of the
 // sky and pressure in kPa, each for a whole day.

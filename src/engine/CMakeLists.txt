@@ -49,7 +49,7 @@ if(NOT BUILD_TESTING OR IOS OR ANDROID)
     return()
 endif()
 foreach(name files dates import groups health medication overlap refresh spans saving link daylight weather yesno)
-    add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h)
+    add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h tests/wholeproject.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)
     target_compile_definitions(engine_${name} PRIVATE
         SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../../samples/"

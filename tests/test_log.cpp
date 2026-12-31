@@ -78,19 +78,15 @@ private slots:
         QVERIFY(!app.asYesNo());
     }
 
-    // A mood from Apple Health, with an entry that an earlier version saved as happy or not.
+    // A mood from Apple Health, with an entry that was logged here as happy or not.
     void healthMoodKeepsItsScale()
     {
-        const QByteArray old = R"({"format":1,"id":"p","name":"Mine","main":"d","layers":[],"dataSets":[
-            {"id":"d","name":"Mood","unit":"","kind":"yes-no","detail":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
+        const QByteArray old = R"({"id":"p","name":"Mine","main":"d","layers":[],"dataSets":[
+            {"id":"d","name":"Mood","unit":"","kind":"mood","asYesNo":true,"combine":"average","low":-1,"high":1,"decimalComma":false,
              "source":"Apple Health","column":"Mood","records":[["2025-12-01T20:00:00.000","0.5"],["2025-12-02T20:00:00.000","-0.4"],
-             ["2025-12-03T08:00:00.000","yes"]]}]})";
+             ["2025-12-03T08:00:00.000","yes","here"]]}]})";
         QTemporaryDir folder;
-        QDir(folder.path()).mkpath(QStringLiteral("projects"));
-        QFile file(folder.filePath(QStringLiteral("projects/p.json")));
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(old);
-        file.close();
+        saveIn(folder, old);
         AppModel app(folder.path());
         stopClock(app);
         app.openProject(QStringLiteral("p"));
@@ -232,19 +228,15 @@ private slots:
 
     void notMedication()
     {
-        const QByteArray saved = R"({"format":1,"id":"p","name":"Mine","main":"m","layers":["data:b","data:a"],"dataSets":[
+        const QByteArray saved = R"({"id":"p","name":"Mine","main":"m","layers":["data:b","data:a"],"dataSets":[
             {"id":"m","name":"Mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,"records":[["2026-03-01","0.5"]]},
-            {"id":"a","name":"Stretch pill","unit":"","kind":"category","medication":{"is":true},"combine":"average","low":-1,"high":1,
+            {"id":"a","name":"Stretch pill","unit":"","kind":"medication","combine":"average","low":-1,"high":1,
              "decimalComma":false,"source":"Apple Health","column":"Stretch pill",
              "records":[["2026-03-01T08:00:00.000","taken"],["2026-03-01T18:00:00.000","taken"],["2026-03-02T08:00:00.000","skipped"]]},
             {"id":"b","name":"Stretching","unit":"","kind":"yes-no","combine":"last","low":-1,"high":1,"decimalComma":false,
              "records":[["2026-03-03","yes"]]}]})";
         QTemporaryDir folder;
-        QDir(folder.path()).mkpath(QStringLiteral("projects"));
-        QFile file(folder.filePath(QStringLiteral("projects/p.json")));
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(saved);
-        file.close();
+        saveIn(folder, saved);
         AppModel app(folder.path());
         app.openProject(QStringLiteral("p"));
         app.log()->setOneTap(QStringLiteral("b"), true);
