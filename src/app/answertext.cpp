@@ -100,7 +100,7 @@ static QString howCombined(const Reading &reading)
 QVariantMap AnswerText::of(const Project &project, const DataSet &set, const ChartLayer &shown, const Series &series,
                            bool asGroups)
 {
-    const Reading reading = asGroups ? set.reading.asMood() : set.reading;
+    const Reading reading = asGroups ? set.reading.asMood() : chartReading(set);
     const auto *lookedUp = std::get_if<Layer>(&shown.item);
     const DataSet *data = lookedUp ? nullptr : project.find(std::get<std::string>(shown.item));
     const bool inWordsOnly = shown.form == ChartLayer::Form::Words;
@@ -112,7 +112,7 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
     const Answer result = inWordsOnly ? answer(matched.pairs, categories)
                                       : answer(matched.pairs);
     const LayerWords layerWords = lookedUp ? wordsFor(*lookedUp)
-        : wordsFor(data->reading, inWordsOnly && present ? shown.words[qsizetype(mostIn(categories))].toStdString() : std::string());
+        : wordsFor(layerReading(*data), inWordsOnly && present ? shown.words[qsizetype(mostIn(categories))].toStdString() : std::string());
     const AnswerWords words = inWords(result, reading, layerWords);
 
     const bool isMood = reading.kind == Kind::Mood && !asGroups;
@@ -154,14 +154,14 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
             }
         } else if (shown.form == ChartLayer::Form::YesNo) {
             split = halves(pairs, 0.5);
-            names = groupNames(data->reading);
+            names = groupNames(layerReading(*data));
         } else if (lookedUp) {
             const bool inHalves = *lookedUp == Layer::Rain || *lookedUp == Layer::Snow;
             split = inHalves ? halves(pairs, LayerText::shownAs(*lookedUp).factor) : thirds(pairs);
             names = groupNames(*lookedUp);
         } else {
             split = thirds(pairs);
-            names = groupNames(data->reading);
+            names = groupNames(layerReading(*data));
         }
         double largest = isMood || isYesNo || asGroups ? 1 : 0;
         for (const Group &group : split)
@@ -207,12 +207,12 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
                             : tr("Also left out: %1 with a record but nothing for %2.").arg(inDays(waiting), shown.name));
     }
     how.append(tr("When %1 was recorded several times in a day, the app used %2.")
-                   .arg(name, howCombined(set.reading)));
+                   .arg(name, howCombined(reading)));
     if (inWordsOnly)
         how.append(tr("When %1 was recorded several times in a day, the app used the last one.").arg(shown.name));
     else if (data)
         how.append(tr("When %1 was recorded several times in a day, the app used %2.")
-                       .arg(shown.name, howCombined(data->reading)));
+                       .arg(shown.name, howCombined(layerReading(*data))));
     if (isMood)
         how.append(tr("The exact values were compared, not the seven names."));
     if (asGroups)

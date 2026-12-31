@@ -77,6 +77,105 @@ private slots:
         QVERIFY(!app.asYesNo());
     }
 
+    // A mood from Apple Health, with an entry that an earlier version saved as happy or not.
+    void healthMoodKeepsItsScale()
+    {
+        const QByteArray old = R"({"format":1,"id":"p","name":"Mine","main":"d","layers":[],"dataSets":[
+            {"id":"d","name":"Mood","unit":"","kind":"yes-no","detail":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
+             "source":"Apple Health","column":"Mood","records":[["2025-12-01T20:00:00.000","0.5"],["2025-12-02T20:00:00.000","-0.4"],
+             ["2025-12-03T08:00:00.000","yes"]]}]})";
+        QTemporaryDir folder;
+        QDir(folder.path()).mkpath(QStringLiteral("projects"));
+        QFile file(folder.filePath(QStringLiteral("projects/p.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(old);
+        file.close();
+        AppModel app(folder.path());
+        stopClock(app);
+        app.openProject(QStringLiteral("p"));
+        const auto days = [&] { return daily(app.mainMeasure()->records, app.measureReading()).size(); };
+        QVERIFY(app.asYesNo());
+        QVERIFY(app.measureReading().kind == Kind::Mood);
+        QCOMPARE(days(), size_t(2)); // the answer has no level, and gets none
+
+        // There and back, as often as the user likes.
+        for (const bool yesNo : {false, true, false, true}) {
+            app.editData();
+            app.tidy()->columns()->setAsYesNo(0, yesNo);
+            QVERIFY(app.finishTidy());
+            QCOMPARE(app.asYesNo(), yesNo);
+            QCOMPARE(days(), size_t(2));
+            QCOMPARE(app.mainMeasure()->records[0].text, std::string("0.5"));
+        }
+
+        // Entries are on the same seven levels, with a reminder that can be turned off for good.
+        QVariantMap mood = thing(app, QStringLiteral("Mood"));
+        QCOMPARE(of(mood, "way").toString(), QStringLiteral("levels"));
+        QVERIFY(of(mood, "ways").toList().size() < 3);
+        QVERIFY(of(mood, "warns").toBool());
+        app.log()->setReminds(QStringLiteral("Apple Health"), false);
+        QVERIFY(!of(thing(app, QStringLiteral("Mood")), "warns").toBool());
+        QVERIFY(app.log()->log(QStringLiteral("d"), QStringLiteral("Pleasant")));
+
+        app.showEntries(QStringLiteral("d"));
+        const auto entry = [&](int row, const char *name) { return of(app.log()->entries()[row].toMap(), name).toString(); };
+        QCOMPARE(entry(0, "from"), QStringLiteral("Logged here"));
+        QCOMPARE(entry(1, "from"), QStringLiteral("Logged here as yes or no"));
+        QCOMPARE(entry(1, "value"), QStringLiteral("Happy"));
+        QCOMPARE(entry(2, "from"), QStringLiteral("Apple Health"));
+        QCOMPARE(entry(2, "value"), QStringLiteral("Slightly Unpleasant"));
+
+        // Saving without a change keeps the exact mood, and only the user gives an answer a level.
+        const QVariantMap exact = app.log()->entry(1);
+        QVERIFY(app.log()->correct(1, of(exact, "date").toString(), of(exact, "time").toString(), of(exact, "value").toString()).isEmpty());
+        QCOMPARE(app.mainMeasure()->records[1].text, std::string("-0.4"));
+        const QVariantMap answer = app.log()->entry(2);
+        QVERIFY(of(answer, "lacksLevel").toBool());
+        QVERIFY(app.log()->correct(2, of(answer, "date").toString(), of(answer, "time").toString(), QStringLiteral("Very Pleasant")).isEmpty());
+        QCOMPARE(days(), size_t(4));
+        QCOMPARE(app.mainMeasure()->replaced[0].text, std::string("yes"));
+
+        // Adding from the entries goes back there, and all of it is there after a restart.
+        app.logInto(QStringLiteral("d"));
+        QVERIFY(app.log()->fromEntries() && app.page() == QStringLiteral("log"));
+        AppModel again(folder.path());
+        again.openProject(QStringLiteral("p"));
+        QVERIFY(!of(thing(again, QStringLiteral("Mood")), "warns").toBool());
+        again.showEntries(QStringLiteral("d"));
+        QCOMPARE(of(again.log()->entries()[0].toMap(), "from").toString(), QStringLiteral("Logged here"));
+        QCOMPARE(of(again.log()->entries()[3].toMap(), "from").toString(), QStringLiteral("Apple Health"));
+    }
+
+    void countsAndOneTapItems()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        QVERIFY(app.log()->create(QStringLiteral("Stretching"), QStringLiteral("count"), {}, QStringLiteral("1")));
+        const QString key = keyOf(app, QStringLiteral("Stretching"));
+        QVERIFY(app.log()->log(key, QStringLiteral("1"))); // in the same minute, and still one more
+        QVERIFY(app.log()->conflict().isEmpty());
+        QCOMPARE(of(thing(app, QStringLiteral("Stretching")), "today").toString(), QStringLiteral("2 times today"));
+        QCOMPARE(daily(app.mainMeasure()->records, app.measureReading()).begin()->second, 2.0);
+        app.log()->undo();
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(1));
+
+        app.log()->create(QStringLiteral("Slept well"), QStringLiteral("yesno"), {}, QStringLiteral("yes"));
+        const auto isTap = [&](const char *name) { return of(thing(app, QLatin1String(name)), "oneTap").toBool(); };
+        QVERIFY(isTap("Stretching") && isTap("Slept well"));
+        app.log()->setOneTap(key, false);
+        QVERIFY(!isTap("Stretching") && isTap("Slept well"));
+        app.log()->create(QStringLiteral("Coffee"), QStringLiteral("yesno"), {}, QStringLiteral("no"));
+        QVERIFY(isTap("Coffee")); // there is room
+        AppModel again(folder.path());
+        stopClock(again);
+        again.openProject(of(again.projects()[0].toMap(), "id").toString());
+        QVERIFY(!of(thing(again, QStringLiteral("Stretching")), "oneTap").toBool());
+        QCOMPARE(of(thing(again, QStringLiteral("Stretching")), "way").toString(), QStringLiteral("count"));
+    }
+
     void undoAndConflicts()
     {
         QTemporaryDir folder;

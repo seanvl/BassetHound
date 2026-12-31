@@ -14,30 +14,22 @@ Card {
     readonly property bool addsUp: addUp ?? App.log.addsUp(name.text, unit.text)
     readonly property var answers: App.log.answersFor(name.text)
 
-    function reset() {
-        name.text = ""
-        unit.text = ""
-        input.put("")
-        way = "yesno"
-        addUp = null
-    }
-
     Words {
-        text: App.log.things.length === 0 ? qsTr("What do you want to log?") : qsTr("Log something new")
+        text: qsTr("What is it?")
         font { pixelSize: 21; weight: Font.ExtraBold }
     }
     Field {
         id: name
         width: parent.width
         label: qsTr("Name")
-        placeholder: qsTr("Such as Mood, Coffee or Walk")
+        placeholder: qsTr("Such as Slept well, Coffee or Walk")
         error: App.log.newNameError
     }
     Flow {
         width: parent.width
         spacing: 8
         Repeater {
-            model: [["yesno", qsTr("Yes or no")], ["scale", qsTr("1 to 10")], ["number", qsTr("A number")], ["note", qsTr("A note")]]
+            model: [["yesno", qsTr("Yes or no")], ["count", qsTr("Count it")], ["scale", qsTr("1 to 10")], ["number", qsTr("A number")], ["note", qsTr("A note")]]
             PushButton {
                 required property var modelData
                 text: modelData[1]
@@ -53,6 +45,7 @@ Card {
         quiet: true
         font.pixelSize: 14
         text: card.way === "yesno" ? qsTr("One tap is all it takes. You can add more detail later.")
+            : card.way === "count" ? qsTr("Tap once each time it happens. The app counts them for each day.")
             : card.way === "scale" ? qsTr("For when yes or no says too little.")
             : card.way === "number" ? qsTr("For what you measure or count, such as hours or steps.")
                                     : qsTr("For words. Notes are kept with the project, but not drawn on the chart.")
@@ -93,7 +86,7 @@ Card {
         error: App.log.newValueError
         onGiven: value => {
             if (App.log.create(name.text, card.way, unit.text, value, card.addsUp))
-                card.reset()
+                App.log.showing = ""
         }
     }
 }

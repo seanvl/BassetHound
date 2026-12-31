@@ -56,7 +56,7 @@ public:
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, CombinesRole, SeveralRole, LowRole, HighRole,
                 WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole,
-                DosesRole, ByDoseRole, UnmarkedRole };
+                DosesRole, ByDoseRole, UnmarkedRole, AsYesNoRole };
 
     using QAbstractListModel::QAbstractListModel;
 
@@ -67,6 +67,8 @@ public:
     Q_INVOKABLE void setName(int row, const QString &name);
     Q_INVOKABLE void setUnit(int row, const QString &unit);
     Q_INVOKABLE void setKind(int row, int kind);
+    // Whether a mood or a number is shown as yes or no. Its records and scale stay.
+    Q_INVOKABLE void setAsYesNo(int row, bool asYesNo);
     // Each dose of a medication apart, or all together.
     Q_INVOKABLE void setByDose(int row, bool byDose);
     Q_INVOKABLE void setUnmarked(int row, int unmarked);

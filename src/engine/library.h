@@ -39,6 +39,10 @@ struct Library
     std::vector<Folder> folders;
     std::map<std::string, Entry> projects; // by id. One that is missing is at the top.
     std::string sort;
+    // The data sets that can be logged with one tap, by id. Nothing until the user chose any.
+    std::optional<std::vector<std::string>> oneTap = {};
+    // Where data came from that needs no reminder that new entries stay in this app.
+    std::vector<std::string> quietSources = {};
     Json others = {}; // what else a newer app saved
 
     const Folder *find(const std::string &id) const;

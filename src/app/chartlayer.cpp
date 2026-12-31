@@ -77,7 +77,7 @@ void fillLookedUp(ChartLayer &layer, Layer kind, const Project &project, Day fro
         value = value * shown.factor + shown.offset;
 }
 
-void fillFrom(ChartLayer &layer, const DataSet &set, Day from, Day to)
+void fillFrom(ChartLayer &layer, const DataSet &set, const Reading &reading, Day from, Day to)
 {
     layer.name = toQt(set.reading.name);
     if (set.reading.kind == Kind::Medication) {
@@ -93,31 +93,34 @@ void fillFrom(ChartLayer &layer, const DataSet &set, Day from, Day to)
         return;
     }
     DailyValues all;
-    if (set.reading.kind == Kind::Category) {
+    if (reading.kind == Kind::Category) {
         layer.form = ChartLayer::Form::Words;
         std::vector<std::string> words;
         all = dailyWords(set.records, words);
         for (const std::string &word : words)
             layer.words.append(toQt(word));
+    } else if (reading.kind == Kind::YesNo && reading.detail && set.reading.asYesNo) {
+        for (const auto &[day, isYes] : yesDays(set.records, set.reading))
+            all.emplace_hint(all.end(), day, isYes ? 1 : 0);
     } else {
-        all = daily(set.records, set.reading);
+        all = daily(set.records, reading);
     }
     layer.values = between(all, from, to);
     const int gap = Series::from(all).usualGap();
     layer.longestGap = std::max(3, 2 * gap);
-    if (set.reading.kind == Kind::YesNo) {
+    if (reading.kind == Kind::YesNo) {
         layer.form = ChartLayer::Form::YesNo;
-        if (!set.reading.yes.yes.empty() || set.reading.isAboutMood()) {
-            layer.yes = YesNoText::yesAnswer(set.reading);
-            layer.no = YesNoText::noAnswer(set.reading);
+        if (!reading.yes.yes.empty() || reading.isAboutMood()) {
+            layer.yes = YesNoText::yesAnswer(reading);
+            layer.no = YesNoText::noAnswer(reading);
         }
-    } else if (set.reading.kind == Kind::Mood) {
+    } else if (reading.kind == Kind::Mood) {
         layer.isMood = true;
         layer.bottom = -1;
         layer.top = 1;
         layer.smoothed = gap <= 2;
-    } else if (set.reading.kind == Kind::Number) {
-        layer.unit = toQt(set.reading.unit);
+    } else if (reading.kind == Kind::Number) {
+        layer.unit = toQt(reading.unit);
         layer.decimals = decimalsOf(layer.values);
         layer.smoothed = gap <= 2;
     }
@@ -155,6 +158,18 @@ std::optional<ChartLayer> ChartLayer::of(const Project &project, const ChartItem
     const DataSet *set = project.find(std::get<std::string>(item));
     if (!set)
         return std::nullopt;
-    fillFrom(layer, *set, from, to);
+    fillFrom(layer, *set, layerReading(*set), from, to);
+    return layer;
+}
+
+std::optional<ChartLayer> ChartLayer::onItsScale(const Project &project, const ChartItem &item, Day from, Day to)
+{
+    auto layer = of(project, item, from, to);
+    const auto *id = std::get_if<std::string>(&item);
+    if (const DataSet *set = id ? project.find(*id) : nullptr; set && set->reading.asYesNo) {
+        layer = ChartLayer();
+        layer->item = item;
+        fillFrom(*layer, *set, chartReading(*set), from, to);
+    }
     return layer;
 }

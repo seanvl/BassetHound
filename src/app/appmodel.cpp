@@ -45,7 +45,13 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     , m_list(m_store, m_projects)
     , m_tidy(m_store, [this] { return std::as_const(*this).current(); })
     , m_layerList([this] { return std::as_const(*this).current(); })
-    , m_log([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
+    , m_log([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); },
+            [this]() -> const Library & { return m_list.library(); },
+            [this](const Library &library) {
+                const QString error = m_list.setLibrary(library);
+                reportNotSaved(error);
+                return error.isEmpty();
+            })
     , m_yesNo([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
 {
@@ -162,7 +168,7 @@ QString AppModel::measureName() const
 Reading AppModel::measureReading() const
 {
     const DataSet *set = mainMeasure();
-    return !set ? Reading() : asGroups() ? set->reading.asMood() : set->reading;
+    return !set ? Reading() : asGroups() ? set->reading.asMood() : chartReading(*set);
 }
 
 Series AppModel::measureSeries(int days) const
@@ -631,6 +637,23 @@ void AppModel::showEntries(const QString &id)
 {
     if (m_log.list(id))
         setPage(QStringLiteral("entries"));
+}
+
+void AppModel::logInto(const QString &id)
+{
+    m_log.clear();
+    m_log.setShowing(id);
+    m_log.setFromEntries(true);
+    setPage(QStringLiteral("log"));
+}
+
+void AppModel::backToData()
+{
+    // What was changed on that screen and not saved yet is still there.
+    if (current() && !m_tidy.isImporting() && m_tidy.columns()->columns().size() == qsizetype(current()->dataSets.size()))
+        setPage(QStringLiteral("tidy"));
+    else
+        editData();
 }
 
 void AppModel::importFile(const QUrl &file)

@@ -22,7 +22,8 @@ void deleteEntry(DataSet &set, std::size_t place);
 // another. Its records stay as they were written.
 enum class Detail { YesNo, Levels, Scale };
 // How it is logged now. Nothing if it is something else, such as hours or a note.
-std::optional<Detail> detailOf(const Reading &reading);
+// What came from an app or a file is logged on its own scale, however it is shown.
+std::optional<Detail> detailOf(const DataSet &set);
 // Whether it can change to that. A yes or no that was written as 1 and 0 can't become a
 // scale, because its answers would turn into numbers.
 bool canChangeTo(const DataSet &set, Detail detail);

@@ -43,12 +43,6 @@ Page {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: 8
             PushButton {
-                visible: !logs.visible
-                text: qsTr("+ Log")
-                Accessible.name: qsTr("Log something")
-                onClicked: App.showLog()
-            }
-            PushButton {
                 id: yours
                 visible: !page.empty
                 text: App.layerListName
@@ -73,9 +67,11 @@ Page {
     }
     Words {
         visible: page.empty
-        text: qsTr("The chart needs something measured, such as mood or any set of numbers. Import a file "
+        text: qsTr("The chart needs something measured, such as mood or any set of numbers. Import data "
                  + "that has one, or change how your data is read.")
     }
+
+    DataButtons { visible: page.empty }
 
     Grid {
         id: split
@@ -117,14 +113,6 @@ Page {
                     visible: App.asGroups
                     text: qsTr("Edit groups")
                     onClicked: page.openGroups()
-                }
-                // On a phone the name of the measure needs the space at the top.
-                PushButton {
-                    id: logs
-                    visible: page.width < 520 && !page.empty
-                    text: qsTr("+ Log")
-                    Accessible.name: qsTr("Log something")
-                    onClicked: App.showLog()
                 }
             }
             Row {
@@ -192,6 +180,7 @@ Page {
                 text: chart.key
                 font.pixelSize: 14
             }
+            DataButtons {}
         }
         AnswerPanel {
             id: answers
@@ -206,19 +195,6 @@ Page {
             visible: App.asYesNo
             width: answers.width
             onAddLayer: page.openList()
-        }
-    }
-    Flow {
-        width: parent.width
-        spacing: 10
-        topPadding: 6
-        PushButton {
-            text: qsTr("Import a file")
-            onClicked: App.showImport()
-        }
-        PushButton {
-            text: qsTr("Edit data")
-            onClicked: App.editData()
         }
     }
 

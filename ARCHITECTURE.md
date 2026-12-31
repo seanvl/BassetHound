@@ -80,8 +80,10 @@ where the user groups their moods (`groupsmodel`).
 
 **Logging by hand**
 
-1. `logmodel` runs the screen (`LogPage.qml`) and the list of entries
-   (`EntriesPage.qml`). Something new is a yes or a no, unless the user picks more.
+1. `logmodel` runs the screen (`LogPage.qml`, with `LogTaps.qml` for the one-tap items and
+   `LogThing.qml` for one thing) and the list of entries (`EntriesPage.qml`), which opens
+   from Manage data. Something new is a yes or a no, unless the user picks more. Its
+   `sets()` is the one place that says which data sets there are.
 2. `entries` adds, corrects or deletes the record. What was there before moves to
    `replaced` in the project file, so a correction or a deletion never loses it.
 3. `appmodel` saves the project. If that fails, nothing changes and the app says so.
@@ -89,7 +91,16 @@ where the user groups their moods (`groupsmodel`).
 An amount on a day that already has a figure for the whole day, or for the same minute, is
 a question: add it, or replace what is there.
 
-Going from yes or no to a scale, or back, changes the reading and never a record.
+Data that was imported is logged on its own scale, and `here` in a record says that it was
+logged by hand. The source never gets such an entry, so the screen says so first, unless
+the user turned that reminder off. That choice and the one-tap items are in `library.json`.
+
+**A scale shown as yes or no**
+
+`asYesNo` in a reading is only a way to look at the data. `kind` stays what the records
+are, so the chart over time always has the scale: `chartReading()` is for that chart, and
+`layerReading()` for everything that shows yes or no. Going from yes or no to a scale, or
+back, never changes a record.
 
 **Showing the chart**
 
@@ -156,7 +167,8 @@ in there as `data:` and its id. An older app keeps such an entry, but does not s
 `view` is how the chart was last shown, `groups` in a data set are the user's own groups
 of moods, and `yesRules` what counts as yes for daylight
 and weather. For a data set that rule is `yes` in its reading, next to `entry`, which
-says how it is logged, and `detail`, the scale behind a yes or no. Older apps keep all of
+says how it is logged. A scale shown as yes or no is saved with the kind `yes-no` and the
+scale as `detail`. `loggedHere` lists the entries made by hand in imported data. Older apps keep all of
 these without using them.
 
 ## Where to start for a change

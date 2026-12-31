@@ -60,6 +60,10 @@ public:
     // such data set. Without a city, daylight and weather have no figures.
     static std::optional<ChartLayer> of(const basset::Project &project, const basset::ChartItem &item,
                                         basset::Day from, basset::Day to);
+    // The same, but what is shown as yes or no comes on its own scale, for choosing where
+    // yes starts.
+    static std::optional<ChartLayer> onItsScale(const basset::Project &project, const basset::ChartItem &item,
+                                                basset::Day from, basset::Day to);
     // The name alone, which needs no calculation.
     static QString nameOf(const basset::Project &project, const basset::ChartItem &item);
 };

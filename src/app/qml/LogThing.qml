@@ -1,0 +1,159 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import QtQuick
+import BassetHound
+
+// An entry for something that is already there.
+Column {
+    id: card
+
+    required property var thing
+    property bool choosing: false // how it is logged
+    property bool elsewhere: false // whether the user wants to log it where the data comes from
+    property bool agreed: !thing.warns // to adding it here
+    signal done()
+    readonly property bool fromHealth: thing.source === "Apple Health"
+
+    spacing: 14
+
+    Rectangle {
+        visible: !card.agreed && !card.elsewhere
+        width: parent.width
+        height: warning.height + 36
+        radius: 20
+        color: "transparent"
+        border { width: 2; color: Theme.up }
+        Column {
+            id: warning
+            x: 18
+            y: 18
+            width: parent.width - 36
+            spacing: 10
+            Words {
+                text: qsTr("%1 comes from %2").arg(card.thing.name).arg(card.thing.source)
+                font { pixelSize: 21; weight: Font.ExtraBold }
+            }
+            Words {
+                text: card.fromHealth
+                    ? qsTr("An entry you add here stays in this app. Apple Health and your other apps won't have it.")
+                    : qsTr("An entry you add here stays in this app. The file won't have it.")
+            }
+            Words {
+                text: card.fromHealth ? qsTr("If you log it in Apple Health instead, this app can read it from there.")
+                                      : qsTr("If you add it to the file instead, you can import the file again.")
+            }
+            Tick {
+                id: never
+                text: qsTr("Do not remind me again")
+            }
+            Flow {
+                width: parent.width
+                spacing: 10
+                PushButton {
+                    look: "main"
+                    width: Math.min(implicitWidth, parent.width)
+                    text: card.fromHealth ? qsTr("Log it in Apple Health") : qsTr("Add it to the file")
+                    onClicked: {
+                        card.elsewhere = true
+                        if (never.checked)
+                            App.log.setReminds(card.thing.source, false)
+                    }
+                }
+                PushButton {
+                    height: 54
+                    width: Math.min(implicitWidth, parent.width)
+                    text: qsTr("Add it here anyway")
+                    onClicked: {
+                        card.agreed = true
+                        if (never.checked)
+                            App.log.setReminds(card.thing.source, false)
+                    }
+                }
+            }
+        }
+    }
+    Card {
+        visible: card.elsewhere
+        Words {
+            text: card.fromHealth ? qsTr("Log it in the Health app, as you usually do. Then come back here, choose Import data "
+                                       + "and read from Apple Health. Only what is new is added.")
+                                  : qsTr("Add it to %1. Then choose Import data and pick the file again. Only what is new is "
+                                       + "added.").arg(card.thing.source)
+        }
+        PushButton {
+            text: qsTr("Import data")
+            onClicked: App.showImport()
+        }
+    }
+
+    Words {
+        visible: input.visible && card.thing.source !== ""
+        quiet: true
+        text: card.fromHealth ? qsTr("Stays in this app. Apple Health won't have it.")
+                              : qsTr("Stays in this app. The file won't have it.")
+    }
+    LogWhen {
+        visible: input.visible
+        width: parent.width
+    }
+    Card {
+        id: input
+        visible: card.agreed && !card.elsewhere
+        EntryInput {
+            width: parent.width
+            name: card.thing.name
+            way: card.thing.way
+            yes: card.thing.yes
+            no: card.thing.no
+            options: card.thing.options
+            unit: card.thing.unit
+            error: card.thing.error
+            onGiven: value => {
+                if (App.log.log(card.thing.key, value))
+                    card.done()
+            }
+        }
+        Words {
+            visible: text !== ""
+            quiet: true
+            font.pixelSize: 14
+            text: card.thing.last
+        }
+        Flow {
+            visible: card.thing.ways.length > 0
+            width: parent.width
+            spacing: 18
+            PushButton {
+                look: "link"
+                text: card.thing.way === "yesno" ? qsTr("Add more detail") : qsTr("Change the detail")
+                Accessible.name: text + ", " + card.thing.name
+                onClicked: card.choosing = !card.choosing
+            }
+        }
+        Column {
+            visible: card.choosing && card.thing.ways.length > 0
+            width: parent.width
+            spacing: 10
+            Flow {
+                width: parent.width
+                spacing: 8
+                Repeater {
+                    model: card.thing.ways
+                    PushButton {
+                        required property var modelData
+                        text: modelData.name
+                        chosen: modelData.chosen
+                        onClicked: App.log.setWay(card.thing.key, modelData.way)
+                    }
+                }
+            }
+            Words {
+                quiet: true
+                font.pixelSize: 14
+                text: qsTr("What you logged before stays as it was, and you can switch back at any time.")
+            }
+        }
+    }
+}

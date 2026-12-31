@@ -16,6 +16,7 @@ qt_add_qml_module(bassethound
         qml/ChartPage.qml
         qml/Choice.qml
         qml/ChoosePage.qml
+        qml/DataButtons.qml
         qml/DateCard.qml
         qml/DoseChoice.qml
         qml/PreviewColumn.qml
@@ -34,8 +35,10 @@ qt_add_qml_module(bassethound
         qml/LayerPopup.qml
         qml/LayerRow.qml
         qml/LayerRows.qml
-        qml/LogCard.qml
         qml/LogPage.qml
+        qml/LogTaps.qml
+        qml/LogThing.qml
+        qml/LogWhen.qml
         qml/LongField.qml
         qml/MedicationAnswer.qml
         qml/NewThingCard.qml
@@ -46,6 +49,7 @@ qt_add_qml_module(bassethound
         qml/PushButton.qml
         qml/Sheet.qml
         qml/Theme.qml
+        qml/Tick.qml
         qml/TidyPage.qml
         qml/Title.qml
         qml/TopBar.qml

@@ -84,6 +84,9 @@ public:
     // Puts a new project in a folder, and shows it there. Returns what went wrong.
     QString place(const QString &project, const QString &folder);
     void forget(const QString &project);
+    // What the user chose for the whole app is kept in the same place.
+    const basset::Library &library() const { return m_library; }
+    QString setLibrary(const basset::Library &library) { return keep(library); }
 
 signals:
     void viewChanged();

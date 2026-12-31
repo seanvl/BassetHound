@@ -19,11 +19,11 @@ static QString shown(double value)
 static QString why(const ColumnFacts &facts, const Reading &reading)
 {
     // The numbers behind a mood say little to a person, unless they picked them on a scale.
-    const bool isExact = facts.numbers == facts.filled && !facts.wholeNumbers && reading.low == -1 && reading.high == 1;
+    const bool isExact = facts.numbers * 2 > facts.filled && !facts.wholeNumbers && reading.low == -1 && reading.high == 1;
     if (reading.isAboutMood() && isExact) {
         const auto level = [](double mood) { return toQt(moodLevelName(moodLevel(mood))); };
         const QString range = ColumnsModel::tr("Moods from %1 to %2.").arg(level(facts.lowest), level(facts.highest));
-        return reading.kind == Kind::Mood ? range
+        return !reading.asYesNo ? range
             : range + u' ' + ColumnsModel::tr("Anything above Neutral counts as happy. The exact moods are kept.");
     }
     if (facts.filled == 0)
@@ -59,7 +59,7 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
             {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
             {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"},
-            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}};
+            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}, {AsYesNoRole, "asYesNo"}};
 }
 
 QVariant ColumnsModel::data(const QModelIndex &index, int role) const
@@ -119,6 +119,8 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.reading.kind == Kind::Medication ? column.doses : QVariantMap();
     case ByDoseRole: // -1 while the user has not chosen
         return column.reading.medication.byDose ? int(*column.reading.medication.byDose) : -1;
+    case AsYesNoRole:
+        return column.reading.asYesNo;
     case UnmarkedRole:
         return int(column.reading.medication.unmarked);
     }
@@ -160,6 +162,14 @@ void ColumnsModel::setKind(int row, int kind)
         column->reading.kind = Kind(kind);
         column->scaleError.clear();
         column->nameError.clear();
+        changed(row);
+    }
+}
+
+void ColumnsModel::setAsYesNo(int row, bool asYesNo)
+{
+    if (Column *column = at(row)) {
+        column->reading.asYesNo = asYesNo;
         changed(row);
     }
 }

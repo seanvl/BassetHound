@@ -186,7 +186,7 @@ QString LayerList::hint(const ChartItem &item) const
     if (const auto *layer = std::get_if<Layer>(&item))
         return LayerText::hint(*layer);
     const DataSet &set = *m_project()->find(std::get<std::string>(item));
-    switch (set.reading.kind) {
+    switch (layerReading(set).kind) {
     case Kind::Mood:
         return tr("Mood");
     case Kind::YesNo:

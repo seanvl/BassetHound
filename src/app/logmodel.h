@@ -5,6 +5,7 @@
 #pragma once
 
 #include "entries.h"
+#include "library.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -29,22 +30,36 @@ class LogModel : public QObject
     Q_PROPERTY(QString timeError READ timeError NOTIFY whenChanged)
     Q_PROPERTY(bool isNow READ isNow NOTIFY whenChanged)
 
+    // What the screen shows: empty for the list, the key of a thing, "new" for something new,
+    // or "tap" for choosing what can be logged with one tap.
+    Q_PROPERTY(QString showing READ showing WRITE setShowing NOTIFY showingChanged)
+    // Whether the thing was opened from its list of entries, to go back there.
+    Q_PROPERTY(bool fromEntries READ fromEntries NOTIFY showingChanged)
+
     // One for each thing that can be logged: key, name, way, yes, no, options, unit, last,
-    // error, saved and ways. `way` is yesno, levels, scale, number, words or note.
+    // error, saved and ways. `way` is yesno, levels, scale, count, number, words or note.
+    // `source` is where it came from, and `warns` whether to say that a new entry stays in
+    // this app. `oneTap` is whether it is among those, and `today` how often it was counted.
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
+    // The entry that was just saved: text and canUndo.
+    Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
+    // Where data came from, for turning the reminder on and off: name and reminds.
+    Q_PROPERTY(QVariantList sources READ sources NOTIFY changed)
     // What is there already: name, when, old and new. `adds` says whether the new one can be
     // added to it, and `together` is what the day then comes to.
     Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY changed)
     Q_PROPERTY(QString newNameError READ newNameError NOTIFY changed)
     Q_PROPERTY(QString newValueError READ newValueError NOTIFY changed)
 
-    // The entries of one data set, newest first: place, when and value.
+    // The entries of one data set, newest first: place, when, value and from.
     Q_PROPERTY(QString listed READ listed NOTIFY changed) // the name of the data set
+    Q_PROPERTY(QString listedKey READ listedKey NOTIFY changed)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(int moreEntries READ moreEntries NOTIFY changed) // that are not in the list yet
 
 public:
     LogModel(std::function<const basset::Project *()> project, std::function<bool(const basset::Project &)> save,
+             std::function<const basset::Library &()> library, std::function<bool(const basset::Library &)> saveLibrary,
              QObject *parent = nullptr);
 
     QString date() const;
@@ -52,11 +67,18 @@ public:
     QString dateError() const { return m_dateError; }
     QString timeError() const { return m_timeError; }
     bool isNow() const { return !m_when; }
+    QString showing() const { return m_showing; }
+    void setShowing(const QString &showing);
+    bool fromEntries() const { return m_fromEntries; }
+    void setFromEntries(bool from) { m_fromEntries = from; }
     QVariantList things() const;
+    QVariantMap saved() const;
+    QVariantList sources() const;
     QVariantMap conflict() const;
     QString newNameError() const { return m_newNameError; }
     QString newValueError() const { return m_newValueError; }
     QString listed() const;
+    QString listedKey() const { return m_listed; }
     QVariantList entries() const;
     int moreEntries() const;
 
@@ -73,7 +95,7 @@ public:
     Q_INVOKABLE void addToDay();
     // Takes back the entry that was just saved.
     Q_INVOKABLE void undo();
-    // Starts something new with its first entry. `way` is yesno, scale, number or note.
+    // Starts something new with its first entry. `way` is yesno, scale, count, number or note.
     // Several of a number on one day are added up if `addUp` says so, or averaged.
     Q_INVOKABLE bool create(const QString &name, const QString &way, const QString &unit, const QString &value,
                             bool addUp = false);
@@ -81,13 +103,17 @@ public:
     Q_INVOKABLE static bool addsUp(const QString &name, const QString &unit);
     // What yes and no would be called for something with that name.
     Q_INVOKABLE static QStringList answersFor(const QString &name);
+    Q_INVOKABLE void setOneTap(const QString &key, bool oneTap);
+    // Whether to say that an entry added to data from there stays in this app.
+    Q_INVOKABLE void setReminds(const QString &source, bool reminds);
     // Changes how a thing is logged, to yesno, levels or scale.
     Q_INVOKABLE void setWay(const QString &key, const QString &way);
 
     // Lists the entries of a data set. Returns whether there is one.
     bool list(const QString &key);
     Q_INVOKABLE void showMore();
-    // An entry in the list, for correcting: way, options, yes, no, date, time and value.
+    // An entry in the list, for correcting: way, options, yes, no, date, time and
+    // value. `lacksLevel` says that it was logged as yes or no in data with levels.
     Q_INVOKABLE QVariantMap entry(int place) const;
     // Returns what is wrong, as date, time or value. Nothing if it was saved.
     Q_INVOKABLE QVariantMap correct(int place, const QString &date, const QString &time, const QString &value);
@@ -101,15 +127,20 @@ public:
 signals:
     void changed();
     void whenChanged();
+    void showingChanged();
 
 private:
+    // Everything that can be logged, in the order of the screen. Only this has to know where
+    // data sets are kept.
+    std::vector<const basset::DataSet *> sets() const;
+    bool isOneTap(const basset::DataSet &set) const;
     const basset::DataSet *find(const QString &key) const;
     basset::When now() const;
     // Reads what was typed. Nothing if something is wrong, which the errors then say.
     std::optional<basset::When> readWhen(const QString &date, const QString &time, QString &dateError,
                                          QString &timeError) const;
     // The text to keep for a value, or nothing and what is wrong with it.
-    static std::optional<std::string> textFor(const basset::Reading &reading, const QString &value, QString &error);
+    static std::optional<std::string> textFor(const basset::DataSet &set, const QString &value, QString &error);
     static QString shown(const basset::Reading &reading, const std::string &text);
     QString shown(const basset::When &when) const;
     enum class Put { Next, Instead, AddUp };
@@ -128,7 +159,11 @@ private:
 
     std::function<const basset::Project *()> m_project;
     std::function<bool(const basset::Project &)> m_save;
+    std::function<const basset::Library &()> m_library;
+    std::function<bool(const basset::Library &)> m_saveLibrary;
     std::function<QDateTime()> m_clock;
+    QString m_showing;
+    bool m_fromEntries = false;
     std::optional<basset::When> m_when; // nothing while it follows the clock
     QString m_date; // as typed
     QString m_time;

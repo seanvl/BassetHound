@@ -105,9 +105,11 @@ static void mixes()
 // of it can still be compared as yes or no.
 static void addingDetail()
 {
-    DataSet set{"d", readingOf(Kind::YesNo, "Mood"), {}, {}, records({"yes", "no"}), {}};
-    set.reading.detail = Kind::Mood;
-    CHECK(detailOf(set.reading) == Detail::YesNo);
+    DataSet set{"d", readingOf(Kind::Mood, "Mood"), {}, {}, records({"yes", "no"}), {}};
+    set.reading.asYesNo = true;
+    set.reading.entry = Entry::YesNo;
+    CHECK(chartReading(set).kind == Kind::YesNo); // no level to draw yet
+    CHECK(detailOf(set) == Detail::YesNo);
     CHECK(canChangeTo(set, Detail::Levels));
     changeTo(set, Detail::Scale);
     CHECK(set.reading.kind == Kind::Mood && set.reading.low == 1 && set.reading.high == 10);
@@ -121,6 +123,17 @@ static void addingDetail()
     changeTo(set, Detail::YesNo);
     SAME(answers(yesDays(set.records, set.reading)), "ynyny"); // 1 is the lowest here, not yes
     SAME(set.records[2].text, "9");
+    CHECK(set.reading.kind == Kind::Mood && set.reading.asYesNo);
+    CHECK(chartReading(set).kind == Kind::Mood); // over time it stays on its own scale
+    SAME(daily(set.records, chartReading(set)).size(), 3u); // the answers have no place there
+    CHECK(layerReading(set).kind == Kind::YesNo);
+
+    // What came from somewhere else is logged on its own scale, also while shown as yes or no.
+    DataSet health{"h", readingOf(Kind::Mood, "Mood"), "Apple Health", {}, records({"0.5", "-0.2"}), {}};
+    health.reading.asYesNo = true;
+    CHECK(detailOf(health) == Detail::Levels);
+    CHECK(!canChangeTo(health, Detail::YesNo));
+    SAME(answers(yesDays(health.records, health.reading)), "yn");
 
     // A day with both kinds of answers counts all of them.
     changeTo(set, Detail::Scale);
@@ -140,7 +153,7 @@ static void addingDetail()
     addEntry(pain, {{Day(1), When::WholeDay}, "5"});
     addEntry(pain, {{Day(2), When::WholeDay}, "6"});
     SAME(answers(yesDays(pain.records, pain.reading)), "yny");
-    CHECK(!detailOf(readingOf(Kind::Number))); // hours of sleep are not a scale
+    CHECK(!detailOf({"n", readingOf(Kind::Number), {}, {}, {}, {}})); // hours of sleep are not a scale
 }
 
 static void entriesKeepTheirOrder()
@@ -161,8 +174,9 @@ static void entriesKeepTheirOrder()
 static void saving()
 {
     Project project{"p", "Mine", "d", "", {}, {}, {}, false, {}};
-    DataSet set{"d", readingOf(Kind::YesNo, "Mood"), {}, {}, records({"yes"}), {}};
-    set.reading.detail = Kind::Mood;
+    DataSet set{"d", readingOf(Kind::Mood, "Mood"), {}, {}, records({"yes"}), {}};
+    set.reading.asYesNo = true;
+    set.reading.entry = Entry::YesNo;
     set.reading.yes.yes = "Happy";
     set.reading.yes.from = 2;
     project.dataSets = {set, {"n", readingOf(Kind::Number), {}, {}, {}, {}}, {"c", readingOf(Kind::Category), {}, {}, {}, {}}};
@@ -171,15 +185,18 @@ static void saving()
     SAME(project.mainMeasure()->id, "d"); // chosen, though there is a number
     CHECK(project.opensAsYesNo());
     project.mainSet.clear();
-    SAME(project.mainMeasure()->id, "n"); // not chosen, so a number comes first
+    SAME(project.mainMeasure()->id, "d"); // not chosen, so a mood comes first
+    project.mainSet = "n";
     CHECK(!project.opensAsYesNo());
+    project.mainSet = "d";
     project.view = View::YesNo;
     project.yesRules[Layer::Rain].from = 2.5;
     const std::string text = project.write();
     const auto loaded = Project::read(text);
     CHECK(loaded.has_value());
     SAME(loaded->write(), text);
-    CHECK(loaded->dataSets[0].reading.detail == Kind::Mood && loaded->opensAsYesNo());
+    CHECK(loaded->dataSets[0].reading.kind == Kind::Mood && loaded->dataSets[0].reading.asYesNo && loaded->opensAsYesNo());
+    CHECK(loaded->dataSets[0].reading.entry == Entry::YesNo);
     SAME(loaded->dataSets[0].reading.yes.yes, "Happy");
     SAME(*loaded->dataSets[0].reading.yes.from, 2.0);
     CHECK(loaded->dataSets[1].reading.entry == Entry::Scale);
@@ -200,6 +217,35 @@ static void saving()
     SAME(again["dataSets"].at(0)["yes"].write(), R"({"no":"Bad","hue":3})");
 }
 
+// Projects from before showing as yes or no was only a way to look at it.
+static void olderProjects()
+{
+    const auto load = [](const std::string &more, const std::string &records) {
+        const auto project = Project::read(R"({"format":1,"id":"p","dataSets":[{"id":"d","name":"Mood","kind":"yes-no",)"
+                                           R"("combine":"average","low":-1,"high":1,"detail":"mood",)" + more
+                                           + R"("records":[)" + records + "]}]}");
+        CHECK(project.has_value());
+        return *project;
+    };
+    const Project health = load(R"("source":"Apple Health",)",
+                                R"(["2026-03-01T20:00:00.000","0.5"],["2026-03-02T20:00:00.000","-0.4"],["2026-03-03T08:00:00.000","yes"])");
+    const DataSet &set = health.dataSets[0];
+    CHECK(set.reading.kind == Kind::Mood && set.reading.asYesNo && health.opensAsYesNo());
+    CHECK(!set.records[0].here && !set.records[1].here && set.records[2].here);
+    const DailyValues days = daily(set.records, chartReading(set));
+    SAME(days.size(), 2u);
+    NEAR(days.begin()->second, 0.5, 1e-12);
+    SAME(answers(yesDays(set.records, set.reading)), "yny"); // and all of them as yes or no
+    CHECK(detailOf(set) == Detail::Levels);
+    const Json again = *Json::read(health.write());
+    SAME(again["dataSets"].at(0)["kind"].toText(), "yes-no"); // an older app still reads it
+    SAME(again["dataSets"].at(0)["records"].items().size(), 3u);
+    SAME(again["dataSets"].at(0)["loggedHere"].items().size(), 1u);
+
+    const Project own = load("", R"(["2026-03-01T20:00:00.000","yes"])");
+    CHECK(detailOf(own.dataSets[0]) == Detail::YesNo); // logged here as yes or no, and it stays that way
+}
+
 static void sentences()
 {
     Reading mood = readingOf(Kind::YesNo, "Mood");
@@ -218,6 +264,7 @@ int main()
     addingDetail();
     entriesKeepTheirOrder();
     saving();
+    olderProjects();
     sentences();
     return report();
 }

@@ -114,7 +114,7 @@ QVariantList barsOf(const std::vector<Group> &groups, const QStringList &names, 
 QVariantMap MedicationText::of(const Project &project, const DataSet &set, const ChartLayer &layer, const Series &series)
 {
     const Course &course = layer.course;
-    const Reading &reading = set.reading;
+    const Reading reading = chartReading(set);
     const DataSet &data = *project.find(std::get<std::string>(layer.item));
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);

@@ -190,8 +190,8 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
         reading.name = Names[columns[i]];
         if (columns[i] == Mood) {
             // Happy or not, until the user wants more detail. The exact moods stay.
-            reading.kind = Kind::YesNo;
-            reading.detail = Kind::Mood;
+            reading.kind = Kind::Mood;
+            reading.asYesNo = true;
             draft.aboutDay[i + 1] = std::move(aboutDay);
         }
         if (columns[i] == Sleep)

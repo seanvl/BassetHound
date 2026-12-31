@@ -223,6 +223,13 @@ std::optional<Project> TidyModel::finished()
             if (!isAdded(i))
                 continue;
             DataSet &set = project.dataSets[m_matches[i]->set];
+            // From now on it has a source, next to what was logged here before.
+            if (set.source.empty() && m_matches[i]->overlap.added > 0) {
+                for (Record &record : set.records)
+                    record.here = true;
+                set.source = m_fileName.toStdString();
+                set.column = m_draft->columnNames()[i];
+            }
             addTo(set, m_draft->records(i, set.reading), columns[int(i)].reading, columns[int(i)].join);
             if (const auto it = m_draft->aboutDay.find(i); it != m_draft->aboutDay.end())
                 addAboutDay(set, it->second);
@@ -243,8 +250,13 @@ std::optional<Project> TidyModel::finished()
             }
         }
     } else {
-        for (int i = 0; i < columns.size(); ++i)
-            project.dataSets[size_t(i)].reading = columns[i].reading;
+        for (int i = 0; i < columns.size(); ++i) {
+            Reading &reading = project.dataSets[size_t(i)].reading;
+            // The chart opens the way that was just chosen for it.
+            if (columns[i].key == main && reading.asYesNo != columns[i].reading.asYesNo && project.view != View::Groups)
+                project.view.reset();
+            reading = columns[i].reading;
+        }
         project.mainSet = main.toStdString();
     }
     return project;
