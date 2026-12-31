@@ -12,8 +12,8 @@
 #include <QQuickPaintedItem>
 #include <QtQml/qqmlregistration.h>
 
-// Basset Hound's own chart of the main measure, drawn with QPainter: a dot for
-// each day and a line. Mood sits on its seven named levels, and any other number
+// Basset Hound's own chart of the main measure, drawn with QPainter: a line, and
+// a dot for each day if the user wants them. Mood sits on its seven named levels, and any other number
 // has a plain scale. Each layer gets a strip of its own below, with its own scale.
 // Touch, hover or use the left and right arrow keys to read a day.
 class MeasureChart : public QQuickPaintedItem

@@ -38,6 +38,8 @@ int main(int argc, char *argv[])
                        "looked up from NASA."), QStringLiteral("names"));
     const QCommandLineOption weather(QStringLiteral("weather"),
         QStringLiteral("Read NASA's answer from <file> instead of the internet."), QStringLiteral("file"));
+    const QCommandLineOption dots(QStringLiteral("dots"),
+        QStringLiteral("Show a dot for each day behind the line of the chart."));
     const QCommandLineOption import(QStringLiteral("import"),
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
     const QCommandLineOption accept(QStringLiteral("accept"),
@@ -54,7 +56,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, then, until, showList, edit});
+                       import, accept, then, until, dots, showList, edit});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -87,6 +89,8 @@ int main(int argc, char *argv[])
         if (parser.value(until) == QStringLiteral("chart"))
             model.finishChoosing();
     }
+    if (parser.isSet(dots))
+        model.setShowDots(true);
     if (parser.isSet(search))
         model.list()->setSearch(parser.value(search));
     if (parser.isSet(edit))

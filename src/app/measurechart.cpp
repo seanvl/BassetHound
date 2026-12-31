@@ -238,9 +238,17 @@ QString MeasureChart::key() const
 {
     const auto has = [this](auto test) { return std::any_of(m_strips.begin(), m_strips.end(), test); };
     const bool lines = has([](const Strip &strip) { return strip.smoothed; });
-    QString key = !isSmoothed() ? tr("Each dot is a day with a record.")
-        : lines ? tr("Each dot is a day. The lines are 7-day averages.")
-                : tr("Each dot is a day. The line is the 7-day average.");
+    const bool dots = m_source && m_source->showDots();
+    QString key;
+    if (dots)
+        key = isSmoothed() ? tr("Each dot is a day.") : tr("Each dot is a day with a record.");
+    else if (!isSmoothed())
+        key = tr("The line joins the days with a record.");
+    if (isSmoothed()) {
+        if (dots)
+            key += u' ';
+        key += lines ? tr("The lines are 7-day averages.") : tr("The line is the 7-day average.");
+    }
     if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
         key += u' ' + tr("Shaded days have no weather yet.");
     return key;
@@ -416,25 +424,41 @@ void MeasureChart::paintDays(QPainter *painter) const
     QPainterPath line;
     qsizetype previous = -1;
 
+    const auto paintDot = [&](qsizetype day) {
+        const double value = *valueAt(day);
+        painter->setBrush(dotColor(value));
+        painter->drawEllipse(QPointF(xOf(day), yOf(dotValue(value))), radius, radius);
+    };
+    const bool dots = m_source && m_source->showDots();
+    bool joined = true; // whether the line reaches the previous day
+
     painter->setPen(Qt::NoPen);
-    painter->setOpacity(smoothed ? 0.5 : 1);
+    painter->setOpacity(smoothed && dots ? 0.5 : 1);
     for (qsizetype day = 0; day < count; ++day) {
         const auto value = valueAt(day);
         if (!value)
             continue;
-        painter->setBrush(dotColor(*value));
-        painter->drawEllipse(QPointF(xOf(day), yOf(dotValue(*value))), radius, radius);
+        if (dots)
+            paintDot(day);
 
         double height = smoothed ? *m_trend.values[size_t(day)] : dotValue(*value);
         if (smoothed && m_isMood)
             height = std::clamp(height * 3.5, -3.4, 3.4);
         const QPointF point(xOf(day), yOf(height));
-        if (previous < 0 || day - previous > longest)
+        if (previous < 0 || day - previous > longest) {
+            // A day that is too far from the others for a line always has its dot.
+            if (!joined && !dots)
+                paintDot(previous);
             line.moveTo(point);
-        else
+            joined = false;
+        } else {
             line.lineTo(point);
+            joined = true;
+        }
         previous = day;
     }
+    if (!joined && !dots)
+        paintDot(previous);
     painter->setOpacity(1);
     painter->setBrush(Qt::NoBrush);
     painter->setPen(QPen(m_ink, smoothed ? 2.5 : 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));

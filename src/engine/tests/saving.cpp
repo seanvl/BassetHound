@@ -110,6 +110,18 @@ static void dataLayers()
     SAME((*Json::read(newer->write()))["layers"].write(), R"(["moonlight","data:b","data:"])");
 }
 
+// The dots are off until the user turns them on, and can be turned off again.
+static void dots()
+{
+    auto project = Project::read(R"({"format":1,"id":"p","dataSets":[]})");
+    CHECK(project && !project->showDots);
+    project->showDots = true;
+    project = Project::read(project->write());
+    CHECK(project && project->showDots);
+    project->showDots = false;
+    CHECK(!Project::read(project->write())->showDots);
+}
+
 // Saving never drops what a newer app added to the file.
 static void newerProjects()
 {
@@ -225,6 +237,7 @@ int main()
 {
     projects();
     dataLayers();
+    dots();
     newerWeather();
     newerProjects();
     library();

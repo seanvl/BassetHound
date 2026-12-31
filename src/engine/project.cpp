@@ -28,7 +28,7 @@ constexpr std::string_view DataPrefix = "data:";
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
 const std::vector<std::string_view> ProjectNames{"format", "id", "name", "description", "main",
-                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather"};
+                                                 "created", "dataSets", "city", "layers", "mayAskNasa", "weather", "showDots"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
                                                  "replaced"};
@@ -314,6 +314,8 @@ std::string Project::write() const
     for (const Weather &saved : weather)
         places.add(toJson(saved));
     json.set("weather", std::move(places));
+    if (showDots)
+        json.set("showDots", true);
     json.addMissing(others);
     return json.write();
 }
@@ -330,6 +332,7 @@ std::optional<Project> Project::read(std::string_view text)
     project.mainSet = (*json)["main"].toText();
     project.created = (*json)["created"].toText();
     project.mayAskNasa = (*json)["mayAskNasa"].toBool();
+    project.showDots = (*json)["showDots"].toBool();
     if (format < 1 || format > FileFormat || project.id.empty())
         return std::nullopt;
     for (const Json &item : (*json)["dataSets"].items()) {

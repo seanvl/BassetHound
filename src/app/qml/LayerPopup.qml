@@ -16,7 +16,7 @@ Popup {
     y: parent.height + 10
     x: parent.width - width
     width: 370
-    height: Math.min(highest, content.y + rows.height + 14)
+    height: Math.min(highest, content.y + rows.height + 14 + dots.height)
     margins: 8
     padding: 0
     focus: true
@@ -71,7 +71,7 @@ Popup {
         }
         Flickable {
             id: content
-            anchors { left: parent.left; right: parent.right; top: top.bottom; bottom: parent.bottom; margins: 2 }
+            anchors { left: parent.left; right: parent.right; top: top.bottom; bottom: dots.top; margins: 2 }
             contentHeight: rows.height + 12
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -82,6 +82,14 @@ Popup {
                 width: parent.width - 28
                 onWanted: row => popup.wanted(row)
             }
+        }
+        // How the chart is drawn, so it stays in view below what is on it.
+        LayerRow {
+            id: dots
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 16; rightMargin: 16; bottomMargin: 4 }
+            name: qsTr("Dots for exact values")
+            on: App.showDots
+            onClicked: App.showDots = !App.showDots
         }
     }
 }

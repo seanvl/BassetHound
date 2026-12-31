@@ -48,6 +48,7 @@ struct Project
     std::string description = {}; // in the user's own words
     std::vector<Json> savedLayers = {}; // as in the file, also those of a newer app
     Json others = {}; // what else a newer app saved
+    bool showDots = false; // a dot for each day of the main measure, behind its line
 
     // Whether it is among the layers, also when canShow() says no for now.
     bool shows(const ChartItem &item) const;

@@ -49,6 +49,8 @@ class AppModel : public QObject
     Q_PROPERTY(QString measureName READ measureName NOTIFY measureChanged)
     // What is on the chart under the measure: key, name, delay, weather and lookedUp.
     Q_PROPERTY(QVariantList layers READ layers NOTIFY measureChanged)
+    // Whether the chart has a dot for each day of the measure, behind the line.
+    Q_PROPERTY(bool showDots READ showDots WRITE setShowDots NOTIFY measureChanged)
     Q_PROPERTY(QString cityName READ cityName NOTIFY measureChanged)
     Q_PROPERTY(bool weatherAllowed READ weatherAllowed NOTIFY measureChanged)
     // The rounded place that is sent to NASA, in words.
@@ -74,6 +76,8 @@ public:
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
     QVariantList layers() const;
+    bool showDots() const;
+    void setShowDots(bool show); // saved with the project
     QString cityName() const;
     bool weatherAllowed() const;
     QString weatherPlace() const;

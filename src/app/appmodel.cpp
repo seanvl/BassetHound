@@ -196,6 +196,21 @@ QString AppModel::cityName() const
     return project && project->city ? toQt(project->city->name) : QString();
 }
 
+bool AppModel::showDots() const
+{
+    const Project *project = current();
+    return project && project->showDots;
+}
+
+void AppModel::setShowDots(bool show)
+{
+    if (!current() || current()->showDots == show)
+        return;
+    Project project = *current();
+    project.showDots = show;
+    keep(project);
+}
+
 bool AppModel::weatherAllowed() const
 {
     const Project *project = current();
@@ -494,6 +509,7 @@ void AppModel::openSample()
         project.layers = old->layers;
         project.savedLayers = old->savedLayers;
         project.mayAskNasa = old->mayAskNasa;
+        project.showDots = old->showDots;
         project.weather = old->weather;
         project.others = old->others;
     }

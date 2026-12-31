@@ -74,6 +74,7 @@ add_screen_test(choose_many_phone ${second} ${samples}/home-sensors.csv --until 
 add_screen_test(chosen ${second} ${samples}/house-log.csv --until chart --size 1200x900)
 add_screen_test(chosen_phone ${second} ${samples}/house-log.csv --until chart --size 390x844)
 add_screen_test(your_data ${second} ${samples}/house-log.csv --until chart --list --size 1200x900)
+add_screen_test(dots ${second} ${samples}/house-log.csv --until chart --dots --list --size 1200x900)
 add_screen_test(your_data_phone ${second} ${samples}/home-sensors.csv --until chart --list --size 390x844)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)

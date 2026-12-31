@@ -121,6 +121,29 @@ private slots:
                  QStringLiteral("Not enough data"));
     }
 
+    void dotsStayTheWayTheUserWantsThem()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.setShowDots(true); // no project is open, so nothing happens
+        QVERIFY(!app.showDots());
+        app.openSample();
+        const QString id = app.projects()[0].toMap()[QStringLiteral("id")].toString();
+        QVERIFY(!app.showDots());
+        app.setShowDots(true);
+        app.importFile(write("Date,Noise\n2026-02-01,7\n"));
+        QVERIFY(app.finishTidy());
+        QVERIFY(app.showDots());
+
+        AppModel again(folder.path());
+        again.openProject(id);
+        QVERIFY(again.showDots());
+        again.setShowDots(false);
+        AppModel last(folder.path());
+        last.openProject(id);
+        QVERIFY(!last.showDots());
+    }
+
     void daylightIsOneLayer()
     {
         QTemporaryDir folder;
