@@ -53,10 +53,20 @@ int main(int argc, char *argv[])
         QStringLiteral("Open the list of what can go on the chart."));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
+    const QCommandLineOption yesNo(QStringLiteral("yes-no"),
+        QStringLiteral("Show everything as yes or no: alike, dates, or main or the name of a layer to "
+                       "change what counts as yes for it."), QStringLiteral("way"));
+    const QCommandLineOption newProject(QStringLiteral("new"),
+        QStringLiteral("Start an empty project."));
+    const QCommandLineOption logs(QStringLiteral("log"),
+        QStringLiteral("Log something, such as Mood=yes,Coffee=no, and show the screen for that. Something new is "
+                       "a yes or no."), QStringLiteral("entries"));
+    const QCommandLineOption entries(QStringLiteral("entries"),
+        QStringLiteral("Show the entries of the main measure."));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({search, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, then, until, dots, showList, edit});
+                       import, accept, then, until, dots, showList, edit, yesNo, newProject, logs, entries});
     parser.process(app);
 
     AppModel model(parser.isSet(folder)
@@ -95,6 +105,36 @@ int main(int argc, char *argv[])
         model.list()->setSearch(parser.value(search));
     if (parser.isSet(edit))
         model.editData();
+    if (parser.isSet(newProject))
+        model.createProject(QStringLiteral("My days"));
+    if (parser.isSet(logs)) {
+        model.showLog();
+        for (const QString &entry : parser.value(logs).split(u',', Qt::SkipEmptyParts)) {
+            const QString name = entry.section(u'=', 0, 0);
+            const QString value = entry.section(u'=', 1);
+            QString key;
+            for (const QVariant &thing : model.log()->things()) {
+                if (thing.toMap()[QStringLiteral("name")] == name)
+                    key = thing.toMap()[QStringLiteral("key")].toString();
+            }
+            if (key.isEmpty() ? !model.log()->create(name, QStringLiteral("yesno"), {}, value) : !model.log()->log(key, value)) {
+                qCritical("Could not log %s", qPrintable(entry));
+                return 1;
+            }
+        }
+    }
+    if (parser.isSet(entries) && model.mainMeasure())
+        model.showEntries(QString::fromStdString(model.mainMeasure()->id));
+    if (parser.isSet(yesNo)) {
+        model.showChart();
+        model.setAsYesNo(true);
+        const QString way = parser.value(yesNo);
+        model.yesNo()->setGrouped(way != QStringLiteral("dates"));
+        if (way == QStringLiteral("main") && model.mainMeasure())
+            model.yesNo()->setEditing(QStringLiteral("data:") + QString::fromStdString(model.mainMeasure()->id));
+        else if (way != QStringLiteral("dates") && way != QStringLiteral("alike"))
+            model.yesNo()->setEditing(way);
+    }
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)},

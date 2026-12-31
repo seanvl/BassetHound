@@ -26,32 +26,42 @@ Page {
     }
     Item {
         width: parent.width
-        height: Math.max(title.height, yours.height)
+        height: Math.max(title.height, buttons.height)
         Title {
             id: title
-            width: parent.width - (yours.visible ? yours.width + 12 : 0)
+            width: parent.width - buttons.width - 12
             anchors.verticalCenter: parent.verticalCenter
             text: page.empty ? qsTr("Nothing to chart yet") : App.measureName
         }
-        PushButton {
-            id: yours
-            visible: !page.empty
+        Row {
+            id: buttons
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            text: App.layerListName
-            badge: App.layerList.offCount > 0 ? qsTr("%1 more").arg(App.layerList.offCount) : ""
-            chosen: list.opened
-            Accessible.name: qsTr("%1: choose what is on the chart").arg(App.layerListName)
-            onClicked: list.opened ? list.close() : page.openList()
+            spacing: 8
+            PushButton {
+                visible: !logs.visible
+                text: qsTr("+ Log")
+                Accessible.name: qsTr("Log something")
+                onClicked: App.showLog()
+            }
+            PushButton {
+                id: yours
+                visible: !page.empty
+                text: App.layerListName
+                badge: App.layerList.offCount > 0 ? qsTr("%1 more").arg(App.layerList.offCount) : ""
+                chosen: list.opened
+                Accessible.name: qsTr("%1: choose what is on the chart").arg(App.layerListName)
+                onClicked: list.opened ? list.close() : page.openList()
 
-            LayerPopup {
-                id: list
-                highest: Math.max(240, Math.min(page.width < 700 ? 360 : 480, page.height - 130))
-                width: Math.min(370, page.width - 2 * page.margin)
-                onWanted: row => {
-                    if (row.on)
-                        App.removeLayer(row.key)
-                    else
-                        layers.ask(row)
+                LayerPopup {
+                    id: list
+                    highest: Math.max(240, Math.min(page.width < 700 ? 360 : 480, page.height - 130))
+                    width: Math.min(370, page.width - 2 * page.margin)
+                    onWanted: row => {
+                        if (row.on)
+                            App.removeLayer(row.key)
+                        else
+                            layers.ask(row)
+                    }
                 }
             }
         }
@@ -76,6 +86,26 @@ Page {
             spacing: 14
 
             Row {
+                spacing: 6
+                Repeater {
+                    model: [[false, qsTr("Over time")], [true, qsTr("Yes or no")]]
+                    PushButton {
+                        required property var modelData
+                        text: modelData[1]
+                        chosen: App.asYesNo === modelData[0]
+                        onClicked: App.asYesNo = modelData[0]
+                    }
+                }
+                // On a phone the name of the measure needs the space at the top.
+                PushButton {
+                    id: logs
+                    visible: page.width < 520 && !page.empty
+                    text: qsTr("+ Log")
+                    Accessible.name: qsTr("Log something")
+                    onClicked: App.showLog()
+                }
+            }
+            Row {
                 id: ranges
                 property int days: 182
                 spacing: 6
@@ -92,7 +122,19 @@ Page {
                     }
                 }
             }
+            YesNoRows {
+                visible: App.asYesNo
+                width: parent.width
+                onEdit: key => {
+                    App.yesNo.editing = App.yesNo.editing === key ? "" : key
+                    // On a phone the answers to that are further down.
+                    if (App.yesNo.editing !== "" && split.columns === 1)
+                        Qt.callLater(() => page.contentY = Math.max(0, Math.min(page.contentHeight - page.height,
+                            yesNo.mapToItem(page.contentItem, 0, 0).y - page.height * 0.45)))
+                }
+            }
             Column {
+                visible: !App.asYesNo
                 width: parent.width
                 Words {
                     text: chart.heading
@@ -106,6 +148,7 @@ Page {
             }
             MeasureChart {
                 id: chart
+                visible: !App.asYesNo
                 width: parent.width
                 height: Math.max(290, Math.min(440, page.height - 390)) + layersHeight
                 source: App
@@ -122,6 +165,7 @@ Page {
                 Accessible.name: App.measureName + ". " + chart.spoken
             }
             Words {
+                visible: !App.asYesNo
                 quiet: true
                 text: chart.key
                 font.pixelSize: 14
@@ -129,10 +173,17 @@ Page {
         }
         AnswerPanel {
             id: answers
+            visible: !App.asYesNo
             width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
             days: ranges.days
             onAddLayer: page.openList()
             onChangeCity: layers.askCity()
+        }
+        YesNoPanel {
+            id: yesNo
+            visible: App.asYesNo
+            width: answers.width
+            onAddLayer: page.openList()
         }
     }
     Flow {
@@ -147,6 +198,12 @@ Page {
             text: qsTr("Edit data")
             onClicked: App.editData()
         }
+    }
+
+    Binding {
+        target: App.yesNo
+        property: "days"
+        value: ranges.days
     }
 
     LayerDialog {

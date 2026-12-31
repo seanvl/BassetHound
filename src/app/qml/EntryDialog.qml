@@ -1,0 +1,98 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+import QtQuick
+import BassetHound
+
+// Corrects or deletes one entry.
+Sheet {
+    id: dialog
+
+    property int place: -1
+    property var entry: ({})
+    property var errors: ({})
+    property bool sure: false
+
+    function openFor(place) {
+        dialog.place = place
+        entry = App.log.entry(place)
+        errors = {}
+        sure = false
+        date.text = entry.date
+        time.text = entry.time
+        value.put(entry.value)
+        open()
+    }
+
+    Words {
+        text: dialog.sure ? qsTr("Delete this entry?") : qsTr("Correct this entry")
+        font { pixelSize: 24; weight: Font.ExtraBold }
+    }
+    Words {
+        visible: dialog.sure
+        text: qsTr("%1 leaves the chart and the results. The app keeps a copy in the project's file, so it is not lost, "
+                 + "but it can't be brought back in the app yet.").arg(dialog.entry.shown ?? "")
+    }
+    EntryInput {
+        id: value
+        visible: !dialog.sure
+        width: parent.width
+        typedOnly: true
+        shows: true
+        // Any value can be typed here, also one from before the way of logging changed.
+        way: dialog.entry.way === "yesno" || dialog.entry.way === "note" ? dialog.entry.way : "number"
+        name: App.log.listed
+        yes: dialog.entry.yes ?? ""
+        no: dialog.entry.no ?? ""
+        unit: dialog.entry.unit ?? ""
+        error: dialog.errors.value ?? ""
+    }
+    Row {
+        visible: !dialog.sure
+        width: parent.width
+        spacing: 12
+        Field {
+            id: date
+            width: (parent.width - 12) / 2
+            label: qsTr("Date")
+            error: dialog.errors.date ?? ""
+        }
+        Field {
+            id: time
+            width: (parent.width - 12) / 2
+            label: qsTr("Time")
+            placeholder: qsTr("The whole day")
+            error: dialog.errors.time ?? ""
+        }
+    }
+    PushButton {
+        visible: !dialog.sure
+        look: "main"
+        width: parent.width
+        text: qsTr("Save")
+        onClicked: {
+            dialog.errors = App.log.correct(dialog.place, date.text, time.text, value.value)
+            if (Object.keys(dialog.errors).length === 0)
+                dialog.close()
+        }
+    }
+    PushButton {
+        width: parent.width
+        text: dialog.sure ? qsTr("Keep it") : qsTr("Cancel")
+        onClicked: dialog.sure ? dialog.sure = false : dialog.close()
+    }
+    PushButton {
+        width: parent.width
+        look: dialog.sure ? "plain" : "link"
+        text: dialog.sure ? qsTr("Delete it") : qsTr("Delete this entry")
+        onClicked: {
+            if (!dialog.sure) {
+                dialog.sure = true
+                return
+            }
+            dialog.close()
+            App.log.remove(dialog.place)
+        }
+    }
+}

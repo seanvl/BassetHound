@@ -8,6 +8,7 @@
 #include "layertext.h"
 #include "link.h"
 #include "words.h"
+#include "yesnotext.h"
 
 #include <QLocale>
 #include <QStringList>
@@ -41,7 +42,7 @@ std::vector<QString> AnswerText::groupNames(Layer layer)
 std::vector<QString> AnswerText::groupNames(const Reading &reading)
 {
     if (reading.kind == Kind::YesNo)
-        return {tr("No"), tr("Yes")};
+        return {YesNoText::noAnswer(reading), YesNoText::yesAnswer(reading)};
     if (reading.kind == Kind::Mood)
         return {tr("Worst mood"), tr("In between"), tr("Best mood")};
     return {tr("Lowest"), tr("In between"), tr("Highest")};
@@ -135,14 +136,16 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
             split = thirds(matched.pairs);
             names = groupNames(data->reading);
         }
-        double largest = isMood ? 1 : 0;
+        double largest = isMood || set.reading.kind == Kind::YesNo ? 1 : 0;
         for (const Group &group : split)
             largest = std::max(largest, std::abs(group.average));
         for (size_t i = split.size(); i-- > 0;) {
             const Group &group = split[i];
             if (group.days == 0)
                 continue;
-            const QString number = locale.toString(group.average, 'g', 3);
+            const bool isYesNo = set.reading.kind == Kind::YesNo;
+            const QString number = isYesNo ? tr("%1% %2").arg(std::lround(group.average * 100)).arg(YesNoText::yesAnswer(set.reading))
+                                           : locale.toString(group.average, 'g', 3);
             const QString unit = toQt(set.reading.unit);
             groups.append(QVariantMap{
                 {QStringLiteral("name"), names[i]},

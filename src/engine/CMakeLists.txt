@@ -18,6 +18,7 @@ add_library(basset_engine STATIC
     dates.cpp dates.h
     daylight.cpp daylight.h
     importer.cpp importer.h
+    entries.cpp entries.h
     json.cpp json.h
     library.cpp library.h
     link.cpp link.h
@@ -27,6 +28,7 @@ add_library(basset_engine STATIC
     text.cpp text.h
     weather.cpp weather.h
     words.cpp words.h
+    yesno.cpp yesno.h
 )
 target_include_directories(basset_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(MSVC)
@@ -41,7 +43,7 @@ include(CTest)
 if(NOT BUILD_TESTING OR IOS OR ANDROID)
     return()
 endif()
-foreach(name files dates import overlap saving link daylight weather)
+foreach(name files dates import overlap saving link daylight weather yesno)
     add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)
     target_compile_definitions(engine_${name} PRIVATE

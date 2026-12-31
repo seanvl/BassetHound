@@ -44,6 +44,8 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     , m_list(m_store, m_projects)
     , m_tidy(m_store, [this] { return std::as_const(*this).current(); })
     , m_layerList([this] { return std::as_const(*this).current(); })
+    , m_log([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
+    , m_yesNo([this] { return std::as_const(*this).current(); }, [this](const Project &project) { return keep(project); })
 {
     theApp = this;
     int unreadable = 0;
@@ -58,6 +60,8 @@ AppModel::AppModel(const QString &folder, QObject *parent)
         m_notice += (m_notice.isEmpty() ? QString() : QStringLiteral("\n")) + problem;
     connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
+    connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
+    connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
     connect(&m_tidy, &TidyModel::rejected, this, [this](const QVariantMap &problem) {
         m_problem = problem;
         emit problemChanged();
@@ -208,6 +212,21 @@ void AppModel::setShowDots(bool show)
         return;
     Project project = *current();
     project.showDots = show;
+    keep(project);
+}
+
+bool AppModel::asYesNo() const
+{
+    const Project *project = current();
+    return project && project->opensAsYesNo();
+}
+
+void AppModel::setAsYesNo(bool yesNo)
+{
+    if (!current() || asYesNo() == yesNo)
+        return;
+    Project project = *current();
+    project.asYesNo = yesNo;
     keep(project);
 }
 
@@ -510,6 +529,9 @@ void AppModel::openSample()
         project.savedLayers = old->savedLayers;
         project.mayAskNasa = old->mayAskNasa;
         project.showDots = old->showDots;
+        project.asYesNo = old->asYesNo;
+        project.yesRules = old->yesRules;
+        project.otherRules = old->otherRules;
         project.weather = old->weather;
         project.others = old->others;
     }
@@ -537,6 +559,20 @@ void AppModel::showChart()
 {
     if (hasData())
         setPage(QStringLiteral("chart"));
+}
+
+void AppModel::showLog()
+{
+    if (!current())
+        return;
+    m_log.clear();
+    setPage(QStringLiteral("log"));
+}
+
+void AppModel::showEntries(const QString &id)
+{
+    if (m_log.list(id))
+        setPage(QStringLiteral("entries"));
 }
 
 void AppModel::importFile(const QUrl &file)

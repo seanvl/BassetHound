@@ -5,6 +5,7 @@
 #include "column.h"
 
 #include "text.h"
+#include "yesno.h"
 
 #include <algorithm>
 #include <array>
@@ -66,6 +67,7 @@ void guessMoodScale(Reading &reading, const ColumnFacts &facts)
         }
     }
 }
+}
 
 double combined(const std::vector<double> &values, Combine how)
 {
@@ -86,7 +88,6 @@ double combined(const std::vector<double> &values, Combine how)
     for (const double value : values)
         sum += value;
     return how == Combine::Total ? sum : sum / static_cast<double>(values.size());
-}
 }
 
 std::optional<double> Reading::number(std::string_view text) const
@@ -120,9 +121,22 @@ std::optional<double> Reading::value(std::string_view text) const
         return mood(text);
     if (kind == Kind::Number)
         return number(text);
-    if (const auto answer = kind == Kind::YesNo ? readYesNo(text) : std::nullopt)
+    if (kind != Kind::YesNo)
+        return std::nullopt;
+    if (!detail) {
+        const auto answer = readYesNo(text);
+        return answer ? std::optional(*answer ? 1.0 : 0.0) : std::nullopt;
+    }
+    if (const auto answer = readYesNoWord(text))
         return *answer ? 1.0 : 0.0;
-    return std::nullopt;
+    // Logged on a scale before or after this was a yes or no.
+    Reading scale = *this;
+    scale.kind = *detail;
+    const auto number = scale.value(text);
+    if (!number)
+        return std::nullopt;
+    const YesRule rule = settled(scale, {});
+    return rule.allows(scale.kind == Kind::Mood ? moodLevel(*number) : *number) ? 1.0 : 0.0;
 }
 
 std::optional<bool> readYesNo(std::string_view text)
@@ -133,6 +147,12 @@ std::optional<bool> readYesNo(std::string_view text)
     if (word == "no" || word == "n" || word == "false" || word == "0")
         return false;
     return std::nullopt;
+}
+
+std::optional<bool> readYesNoWord(std::string_view text)
+{
+    const std::string_view word = trimmed(text);
+    return word == "1" || word == "0" ? std::nullopt : readYesNo(word);
 }
 
 std::optional<int> moodLevelFromName(std::string_view name)
