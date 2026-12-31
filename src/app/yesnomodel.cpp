@@ -65,6 +65,16 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
             row.rule = settled(set.reading, set.records);
             row.days = yesDays(set.records, set.reading);
         }
+        // A medication is a yes on days when it was taken, and there is no line to move.
+        if (set.reading.kind == Kind::Medication) {
+            row.layer.form = ChartLayer::Form::YesNo;
+            row.reading->kind = Kind::YesNo;
+            if (row.rule.yes.empty()) {
+                row.rule.yes = tr("%1 taken").arg(row.layer.name).toStdString();
+                row.rule.no = tr("%1 skipped").arg(row.layer.name).toStdString();
+                row.reading->yes = row.rule;
+            }
+        }
         return row;
     }
     // Weather is saved in NASA's units, and shown in those of the user's country.

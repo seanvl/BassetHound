@@ -1,0 +1,91 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+#pragma once
+
+#include "column.h"
+
+// Doses of a medication: which were taken and which were skipped, and how much was taken for
+// how long. A skipped dose is never mixed up with a day that has no record.
+namespace basset {
+
+// One record of a medication, such as "20 mg", "taken" or "skipped".
+struct Dose
+{
+    bool skipped = false;
+    std::optional<double> amount; // unknown when it only says that it was taken
+    std::string unit;
+};
+// Nothing if it is not a dose. A number without a unit is in the unit of the reading, and 0
+// is a skipped dose.
+std::optional<Dose> readDose(std::string_view text, const Reading &reading);
+// Whether the text itself says that it is about a medication, as "skipped" and "20 mg" do and
+// 20 does not.
+bool isClearlyDose(std::string_view text);
+
+// How much, for each unit. Empty when it is not known.
+using Amounts = std::map<std::string, double>;
+std::string inWords(const Amounts &amounts); // such as "20 mg"
+
+struct DoseDay
+{
+    int taken = 0;
+    int skipped = 0;
+    Amounts amounts; // all doses of the day together
+};
+
+// The same dose for a while. It runs up to the day before the dose changes, also on days
+// between doses.
+struct DoseSpan
+{
+    Day first;
+    Day last;
+    Amounts amounts;
+};
+
+struct Course
+{
+    std::map<Day, DoseDay> days; // with a dose that was taken or skipped
+    std::vector<Day> unmarked; // for a daily medication, days without a record
+    std::vector<DoseSpan> spans;
+    std::vector<Amounts> doses; // the different ones, smallest first
+    int usualGap = 1; // days from one dose to the next: 1 for a daily one, 7 for a weekly one
+
+    bool isDaily() const { return usualGap == 1; }
+    // The place in `doses` of the dose on that day. Nothing before the first dose, after
+    // the last one, and in a long break.
+    std::optional<std::size_t> doseOn(Day day) const;
+    // Days since the last dose that was taken, or skipped. Nothing if there was none.
+    std::optional<int> sinceTaken(Day day) const;
+    std::optional<int> sinceSkipped(Day day) const;
+};
+
+// With `reading.medication.unmarked`, the user can say what the days without a record were.
+Course courseOf(const std::vector<Record> &records, const Reading &reading);
+
+// Splits a name such as "Example 20 mg Oral Tablet", because a health app keeps each strength
+// as a medication of its own. The strength is empty if there is not exactly one.
+struct NameParts
+{
+    std::string name;
+    std::optional<double> strength;
+    std::string unit;
+};
+NameParts splitMedicationName(std::string_view name);
+
+// How the measure was on days of different kinds. Each day has the place of its kind.
+struct DayKinds
+{
+    DailyValues places;
+    std::size_t count = 0;
+};
+// 0 is before the first dose, then the doses, and last the other days without one. With
+// `together`, all doses are one.
+DayKinds byDose(const Course &course, bool together, Day from, Day to);
+// 0 is the day of a skipped dose, 1 to 3 the days after it, and 4 any other day of the course.
+DayKinds bySkip(const Course &course, Day from, Day to);
+// 0 is the day of a dose, up to 6 days after it, and 7 for longer.
+DayKinds byDaysSince(const Course &course, Day from, Day to);
+
+}

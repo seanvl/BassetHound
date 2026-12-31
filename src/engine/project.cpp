@@ -19,6 +19,10 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 constexpr std::array<std::string_view, 6> KindWords{"mood", "number", "yes-no", "category", "note",
                                                     "leave-out"};
 constexpr std::array<std::string_view, 3> EntryWords{"", "levels", "scale"};
+// A medication is saved as a category with choices of its own, so that an app from before
+// medications shows its doses as words instead of refusing the project.
+constexpr std::string_view CategoryWord = "category";
+constexpr std::array<std::string_view, 3> UnmarkedWords{"", "taken", "skipped"};
 constexpr std::string_view TimeView = "time";
 constexpr std::string_view YesNoView = "yes-no";
 constexpr std::array<std::string_view, 6> CombineWords{"average", "total", "first", "last", "highest",
@@ -35,7 +39,8 @@ const std::vector<std::string_view> ProjectNames{"format", "id", "name", "descri
                                                  "yesRules"};
 const std::vector<std::string_view> DataSetNames{"id", "name", "unit", "kind", "combine", "low", "high",
                                                  "decimalComma", "source", "column", "records",
-                                                 "replaced", "aboutDay", "entry", "detail", "yes"};
+                                                 "replaced", "medication", "aboutDay", "entry", "detail", "yes"};
+const std::vector<std::string_view> MedicationNames{"is", "byDose", "unmarked"};
 const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
 const std::vector<std::string_view> WeatherNames{"latitude", "longitude", "first", "last", "asked",
@@ -95,6 +100,23 @@ YesRule ruleFrom(const Json &json)
     return rule;
 }
 
+// Nothing for something that is no medication, and never was.
+std::optional<Json> medicationJson(const Reading &reading)
+{
+    const MedicationChoices &choices = reading.medication;
+    const bool is = reading.kind == Kind::Medication;
+    if (!is && !choices.byDose && choices.unmarked == Unmarked::Unknown && choices.others.items().empty())
+        return std::nullopt;
+    Json json = Json::object();
+    json.set("is", is);
+    if (choices.byDose)
+        json.set("byDose", *choices.byDose);
+    if (choices.unmarked != Unmarked::Unknown)
+        json.set("unmarked", std::string(UnmarkedWords[static_cast<std::size_t>(choices.unmarked)]));
+    json.addMissing(choices.others);
+    return json;
+}
+
 // Keeps a word that only a newer app knows. It is written back unless this app has a
 // word of its own to put there.
 void keepUnknown(Json &others, const Json &json, const char *name)
@@ -112,7 +134,10 @@ Json toJson(const DataSet &set)
     json.set("id", set.id);
     json.set("name", set.reading.name);
     json.set("unit", set.reading.unit);
-    json.set("kind", std::string(KindWords[static_cast<std::size_t>(set.reading.kind)]));
+    json.set("kind", std::string(set.reading.kind == Kind::Medication ? CategoryWord
+                                     : KindWords[static_cast<std::size_t>(set.reading.kind)]));
+    if (auto medication = medicationJson(set.reading))
+        json.set("medication", std::move(*medication));
     json.set("combine", std::string(CombineWords[static_cast<std::size_t>(set.reading.combine)]));
     json.set("low", set.reading.low);
     json.set("high", set.reading.high);
@@ -177,6 +202,20 @@ std::optional<DataSet> dataSetFrom(const Json &json)
         if (when.result != WhenReading::Read)
             return std::nullopt;
         set.aboutDay.push_back(when.when);
+    }
+    if (const Json &medication = json["medication"]; medication.type() == Json::Object) {
+        if (medication["is"].toBool() && set.reading.kind == Kind::Category)
+            set.reading.kind = Kind::Medication;
+        MedicationChoices &choices = set.reading.medication;
+        choices.others = medication.except(MedicationNames);
+        if (medication["byDose"].type() == Json::Bool)
+            choices.byDose = medication["byDose"].toBool();
+        if (const int unmarked = indexOf(UnmarkedWords, medication["unmarked"].toText()); unmarked >= 0)
+            choices.unmarked = static_cast<Unmarked>(unmarked);
+        else
+            keepUnknown(choices.others, medication, "unmarked");
+    } else {
+        keepUnknown(set.others, json, "medication");
     }
     if (const int entry = indexOf(EntryWords, json["entry"].toText()); entry >= 0)
         set.reading.entry = static_cast<Entry>(entry);

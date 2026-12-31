@@ -4,6 +4,8 @@
 
 #include "yesno.h"
 
+#include "medication.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -82,6 +84,10 @@ YesDays yesDays(const std::vector<Record> &records, const Reading &reading)
             const std::string &text = words[static_cast<std::size_t>(word)];
             days[day] = std::find(rule.words.begin(), rule.words.end(), text) != rule.words.end();
         }
+    } else if (reading.kind == Kind::Medication) {
+        // A skipped dose shows, also on a day when another one was taken.
+        for (const auto &[day, dose] : courseOf(records, reading).days)
+            days[day] = dose.skipped == 0;
     } else if (reading.kind == Kind::YesNo) {
         for (const auto &[day, value] : daily(records, reading))
             days[day] = value >= 0.5;

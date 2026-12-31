@@ -10,6 +10,11 @@
 
 #import <HealthKit/HealthKit.h>
 
+// Older versions of Xcode do not know about medications.
+#if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
+#define BASSET_HAS_MEDICATIONS
+#endif
+
 using basset::HealthRecords;
 
 namespace {
@@ -52,7 +57,7 @@ public:
         if (kinds.mood) {
             if (@available(iOS 18.0, *)) {
                 [types addObject:HKObjectType.stateOfMindType];
-            } else if (!kinds.sleep && !kinds.steps) {
+            } else if (!kinds.sleep && !kinds.steps && !kinds.medications) {
                 fail(tr("Reading mood from Apple Health needs iOS 18 or newer."));
                 return;
             }
@@ -61,6 +66,10 @@ public:
             [types addObject:[HKObjectType categoryTypeForIdentifier:HKCategoryTypeIdentifierSleepAnalysis]];
         if (kinds.steps)
             [types addObject:[HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierStepCount]];
+        if (types.count == 0 && kinds.medications) {
+            askForMedications(kinds);
+            return;
+        }
         if (types.count == 0) {
             fail(tr("Choose at least one thing to bring in."));
             return;
@@ -70,7 +79,9 @@ public:
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!self)
                     return;
-                if (asked)
+                if (asked && kinds.medications)
+                    self->askForMedications(kinds);
+                else if (asked)
                     self->query(kinds);
                 else
                     self->fail(QString::fromNSString(error.localizedDescription ?: @""));
@@ -84,6 +95,83 @@ private:
         const QString error = reason.isEmpty() ? tr("Apple Health did not answer.") : reason;
         QMetaObject::invokeMethod(this, [this, error] { emit finished({}, error); }, Qt::QueuedConnection);
     }
+
+    // The user picks the medications one by one, so Health has a question of its own for them.
+    void askForMedications(Kinds kinds)
+    {
+#ifdef BASSET_HAS_MEDICATIONS
+        if (@available(iOS 26.0, *)) {
+            QPointer<AppleHealth> self(this);
+            [m_store requestPerObjectReadAuthorizationForType:HKObjectType.userAnnotatedMedicationType
+                                                    predicate:nil
+                                                   completion:^(BOOL asked, NSError *error) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!self)
+                        return;
+                    if (asked)
+                        self->query(kinds);
+                    else
+                        self->fail(QString::fromNSString(error.localizedDescription ?: @""));
+                });
+            }];
+            return;
+        }
+#endif
+        fail(tr("Reading medications from Apple Health needs iOS or iPadOS 26 or newer. Switch off Medications to "
+                "bring in the rest."));
+    }
+
+#ifdef BASSET_HAS_MEDICATIONS
+    // A dose only has the code of its medication, so the names come first.
+    API_AVAILABLE(ios(26.0))
+    void medications(dispatch_group_t group, const std::shared_ptr<Answers> &shared)
+    {
+        const std::shared_ptr<Answers> answers = shared; // the block needs a copy of its own
+        NSMutableArray<HKUserAnnotatedMedication *> *all = [NSMutableArray array];
+        QPointer<AppleHealth> self(this);
+        dispatch_group_enter(group);
+        HKUserAnnotatedMedicationQuery *query = [[HKUserAnnotatedMedicationQuery alloc]
+            initWithPredicate:nil
+                        limit:HKObjectQueryNoLimit
+               resultsHandler:^(HKUserAnnotatedMedicationQuery *, HKUserAnnotatedMedication *found, BOOL done,
+                                NSError *error) {
+            // This is called once for each medication.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (found)
+                    [all addObject:found];
+                keepError(answers, error);
+                if (!done && !error)
+                    return;
+                if (self && !error)
+                    self->doses(all, group, answers);
+                dispatch_group_leave(group);
+            });
+        }];
+        [m_store executeQuery:query];
+    }
+
+    API_AVAILABLE(ios(26.0))
+    void doses(NSArray<HKUserAnnotatedMedication *> *medications, dispatch_group_t group,
+               const std::shared_ptr<Answers> &shared)
+    {
+        const std::shared_ptr<Answers> answers = shared;
+        samples(HKObjectType.medicationDoseEventType, group, answers, ^(HKSample *sample) {
+            HKMedicationDoseEvent *dose = static_cast<HKMedicationDoseEvent *>(sample);
+            // Any other status means that the user never marked it.
+            const bool skipped = dose.logStatus == HKMedicationDoseEventLogStatusSkipped;
+            if (!skipped && dose.logStatus != HKMedicationDoseEventLogStatusTaken)
+                return;
+            for (HKUserAnnotatedMedication *medication in medications) {
+                if ([medication.medication.identifier isEqual:dose.medicationConceptIdentifier]) {
+                    answers->records.doses.push_back({moment(dose.startDate, dose),
+                                                      medication.medication.displayText.UTF8String ?: "",
+                                                      dose.doseQuantity ? dose.doseQuantity.doubleValue : 1, skipped});
+                    return;
+                }
+            }
+        });
+    }
+#endif
 
     void query(Kinds kinds)
     {
@@ -134,6 +222,13 @@ private:
             };
             [m_store executeQuery:query];
         }
+
+#ifdef BASSET_HAS_MEDICATIONS
+        if (kinds.medications) {
+            if (@available(iOS 26.0, *))
+                medications(group, answers);
+        }
+#endif
 
         QPointer<AppleHealth> self(this);
         dispatch_group_notify(group, dispatch_get_main_queue(), ^{

@@ -40,17 +40,29 @@ struct HealthRecords
         double count = 0;
     };
 
+    // One dose of a medication that the user marked. Those that were never marked are left out,
+    // because they are neither taken nor skipped.
+    struct Dose
+    {
+        Moment when;
+        std::string medication; // its name, usually with the strength in it
+        double quantity = 1; // such as 2 tablets
+        bool skipped = false;
+    };
+
     std::vector<Mood> moods;
     std::vector<Asleep> sleep; // may overlap, as a watch and a phone both record it
     std::vector<Steps> steps; // one for each day
+    std::vector<Dose> doses = {};
     Day today; // not over yet, so its sleep and steps are left out
 
-    bool isEmpty() const { return moods.empty() && sleep.empty() && steps.empty(); }
+    bool isEmpty() const { return moods.empty() && sleep.empty() && steps.empty() && doses.empty(); }
 };
 
 // The same draft that a file with these records would give, with a column for each kind.
 // Moods about a day and about a moment are one column, as people often log without noticing
 // which it is. Which one each was is in `aboutDay`.
+// A medication is one column, whatever its strengths, with how much was taken each time.
 // Sleep belongs to the day the user woke up: a night runs from 6 PM to 6 PM. Fills in
 // `error` if there is nothing to import.
 ImportDraft readHealth(const HealthRecords &records, FileError &error);

@@ -40,6 +40,11 @@ class TidyModel : public QObject
     Q_PROPERTY(int dateOrder READ dateOrder WRITE setDateOrder NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList mainChoices READ mainChoices NOTIFY changed)
+    // What the user can say they want to find out: key and text. It decides what the chart
+    // opens on, and what is on it.
+    Q_PROPERTY(QVariantList goals READ goals NOTIFY changed)
+    Q_PROPERTY(QString goal READ goal WRITE setGoal NOTIFY changed)
+    Q_PROPERTY(QString goalText READ goalText NOTIFY changed)
     Q_PROPERTY(QString mainKey READ mainKey WRITE setMainKey NOTIFY changed)
 
 public:
@@ -69,6 +74,12 @@ public:
     QVariantList mainChoices() const;
     QString mainKey() const;
     void setMainKey(const QString &key);
+    QVariantList goals() const;
+    QString goal() const { return m_goal; }
+    void setGoal(const QString &key);
+    QString goalText() const; // what the choice does
+    // After finished(): what to put on the chart for it, as the key of a layer, or nothing.
+    QString goalLayer() const { return m_goalLayer; }
 
     // Reads a file to import. Returns false if something in it is wrong.
     bool read(const QUrl &file);
@@ -101,6 +112,8 @@ private:
     void putMatches(QList<ColumnsModel::Column> &columns) const;
     // The name of a column of the draft and what its first rows hold.
     QVariantMap preview(size_t column) const;
+    // What there is to know about the doses in a column, if it can be a medication.
+    static QVariantMap dosesIn(const std::vector<basset::Record> &records, const ColumnsModel::Column &column);
     // What the health app gave for a column of the draft, in plain words.
     QString aboutHealth(size_t column) const;
     // Whether a column of the draft gets a panel of its own.
@@ -117,4 +130,6 @@ private:
     bool m_fromHealth = false; // the draft
     QString m_error;
     QString m_mainKey;
+    QString m_goal;
+    QString m_goalLayer;
 };

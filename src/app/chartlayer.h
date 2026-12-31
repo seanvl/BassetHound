@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "medication.h"
 #include "project.h"
 
 #include <QCoreApplication>
@@ -23,6 +24,7 @@ public:
         Line,
         Bars, // a total for each day
         YesNo, // 1 and 0
+        Doses, // of a medication: `course` says when and how much
         Words, // a category, where each value is a place in `words`
     };
 
@@ -40,6 +42,15 @@ public:
     std::optional<double> top;
     QStringList words;
     basset::DailyValues values;
+    // For a medication. Its values are 1 on a day when the dose was taken, and 0 when one
+    // was skipped.
+    basset::Course course;
+    std::optional<bool> byDose; // nothing while the user still has to choose
+
+    // Whether there are several doses, so that there is something to choose.
+    bool hasSeveralDoses() const { return course.doses.size() > 1; }
+    bool isTogether() const { return !hasSeveralDoses() || !byDose.value_or(false); }
+    bool mustChoose() const { return hasSeveralDoses() && !byDose; }
 
     bool isWeather() const { return basset::isWeather(item); }
     // A value in words, such as "8.5 h", "yes" or "Slightly Pleasant".

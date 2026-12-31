@@ -16,7 +16,7 @@
 namespace basset {
 
 // What a column of values is.
-enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut };
+enum class Kind { Mood, Number, YesNo, Category, Note, LeaveOut, Medication };
 
 // How several values on one day become one.
 enum class Combine { Average, Total, First, Last, Highest, Lowest };
@@ -42,6 +42,18 @@ struct YesRule
     bool allows(double value) const { return below ? value <= *from : value >= *from; }
 };
 
+// What the days without a record were, for a medication that is taken every day.
+enum class Unmarked { Unknown, Taken, Skipped };
+
+// How a medication is shown.
+struct MedicationChoices
+{
+    // Whether each dose is shown apart. Nothing until the user chose, as the app never assumes it.
+    std::optional<bool> byDose = {};
+    Unmarked unmarked = Unmarked::Unknown;
+    Json others = {}; // what a newer app saved about it
+};
+
 // The choices that say how a data set is read and shown. They can change at any
 // time, because the records keep the values as they were written.
 struct Reading
@@ -58,6 +70,7 @@ struct Reading
     // they were written. For a yes or no, this says what numbers among them are.
     std::optional<Kind> detail = {};
     YesRule yes = {};
+    MedicationChoices medication = {};
 
     bool canBeCharted() const { return kind == Kind::Mood || kind == Kind::Number; }
     // Whether the chart can open on it. The one with the lowest rank comes first when
@@ -94,6 +107,8 @@ struct ColumnFacts
     int numbers = 0;
     int levels = 0; // names of moods, such as "Slightly Pleasant"
     int yesNos = 0;
+    int doses = 0; // that can be read as a dose, also plain numbers
+    int clearDoses = 0; // such as "20 mg" or "skipped"
     bool wholeNumbers = true;
     double lowest = 0;
     double highest = 0;

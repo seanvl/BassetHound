@@ -17,6 +17,7 @@ qt_add_qml_module(bassethound
         qml/Choice.qml
         qml/ChoosePage.qml
         qml/DateCard.qml
+        qml/DoseChoice.qml
         qml/PreviewColumn.qml
         qml/ColumnCard.qml
         qml/EditDialog.qml
@@ -25,6 +26,7 @@ qt_add_qml_module(bassethound
         qml/EntryInput.qml
         qml/ErrorText.qml
         qml/Field.qml
+        qml/GroupBar.qml
         qml/ImportPage.qml
         qml/LayerDialog.qml
         qml/LayerPopup.qml
@@ -33,6 +35,7 @@ qt_add_qml_module(bassethound
         qml/LogCard.qml
         qml/LogPage.qml
         qml/LongField.qml
+        qml/MedicationAnswer.qml
         qml/NewThingCard.qml
         qml/Page.qml
         qml/ProblemDialog.qml
@@ -61,6 +64,7 @@ qt_add_qml_module(bassethound
         layertext.cpp layertext.h
         logmodel.cpp logmodel.h
         measurechart.cpp measurechart.h
+        medicationtext.cpp medicationtext.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
         sketch.cpp sketch.h
@@ -120,7 +124,7 @@ if(APPLE)
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
             XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription
-                "Basset Hound shows your mood, sleep and steps on a chart, next to your other records. They stay on this device."
+                "Basset Hound shows your mood, sleep, steps and medications on a chart, next to your other records. They stay on this device."
         )
     endif()
 elseif(WIN32)

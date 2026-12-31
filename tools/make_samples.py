@@ -127,6 +127,22 @@ def main():
         rows.append([f"{month:02}/{(month * 5) % 12 + 1:02}/2025", f"{72 + rng.gauss(0, 0.7):.1f}"])
     write("unclear-dates.csv", rows)
 
+    # A weekly medication at three strengths and a daily one. Mood goes up with the dose of the
+    # first, and drops for some days when it is skipped. Days of the second without a record
+    # stay empty.
+    doses = random.Random(14)
+    skips = {105, 154, 196, 245, 301}
+    rows = [["Date", "Mood", "Medication A", "Medication B"]]
+    for i, day in enumerate(days):
+        strength = 0 if i < 70 else 10 if i < 140 else 20 if i < 231 else 30
+        weekly = "" if not strength or i % 7 else "skipped" if i in skips else f"{strength} mg"
+        chance = doses.random()
+        daily = "" if i < 30 or chance < 0.03 else "skipped" if chance < 0.09 else "taken"
+        low = 1.8 if any(0 <= i - skip <= 3 for skip in skips) else 0
+        mood = 4.4 + 0.07 * strength - low + doses.gauss(0, 1)
+        rows.append([day.isoformat(), min(10, max(1, round(mood))), weekly, daily])
+    write("medication.csv", rows)
+
     write_weather(days)
 
 

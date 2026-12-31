@@ -8,6 +8,7 @@
 #include "convert.h"
 #include "importfile.h"
 #include "layertext.h"
+#include "medicationtext.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -381,7 +382,36 @@ QVariantMap AppModel::layerAnswer(const QString &key, int days) const
     // dates gets the answer that there is not enough.
     if (!layer || (layer->values.empty() && std::holds_alternative<Layer>(*item)))
         return {};
+    if (layer->form == ChartLayer::Form::Doses)
+        return MedicationText::of(*project, *set, *layer, series);
     return AnswerText::of(*project, *set, *layer, series);
+}
+
+void AppModel::changeMedication(const QString &key, const std::function<void(MedicationChoices &)> &change)
+{
+    const auto item = itemFromKey(key.toStdString());
+    const auto *id = item ? std::get_if<std::string>(&*item) : nullptr;
+    if (!id || !current())
+        return;
+    Project project = *current();
+    for (DataSet &set : project.dataSets) {
+        if (set.id != *id || set.reading.kind != Kind::Medication)
+            continue;
+        change(set.reading.medication);
+        keep(project);
+        return;
+    }
+}
+
+void AppModel::setByDose(const QString &key, bool byDose)
+{
+    changeMedication(key, [byDose](MedicationChoices &choices) { choices.byDose = byDose; });
+}
+
+void AppModel::setUnmarked(const QString &key, int unmarked)
+{
+    if (unmarked >= int(Unmarked::Unknown) && unmarked <= int(Unmarked::Skipped))
+        changeMedication(key, [unmarked](MedicationChoices &choices) { choices.unmarked = Unmarked(unmarked); });
 }
 
 void AppModel::reportNotSaved(const QString &error)
@@ -589,13 +619,13 @@ void AppModel::setHealth(std::unique_ptr<HealthReader> reader)
         connect(m_health.get(), &HealthReader::finished, this, &AppModel::takeHealth);
 }
 
-void AppModel::importHealth(bool mood, bool sleep, bool steps)
+void AppModel::importHealth(bool mood, bool sleep, bool steps, bool medications)
 {
     if (!m_health || healthLoading() || !current())
         return;
     m_healthProject = m_current;
     emit healthChanged();
-    m_health->start({mood, sleep, steps});
+    m_health->start({mood, sleep, steps, medications});
 }
 
 void AppModel::takeHealth(const HealthRecords &records, const QString &error)
@@ -674,7 +704,7 @@ bool AppModel::finishTidy()
     const bool imported = m_tidy.isImporting();
     const QString file = m_tidy.fileName();
     m_tidy.stop();
-    const bool asks = imported && m_layerList.ask(file, changedSets(before, *project));
+    const bool asks = imported && m_layerList.ask(file, changedSets(before, *project), m_tidy.goalLayer());
     setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));
     return true;
 }

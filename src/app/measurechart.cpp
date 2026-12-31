@@ -55,7 +55,7 @@ int decimalsFor(double step)
 // The end of a strip's scale, with just enough decimals and the layer's unit.
 QString endText(const ChartLayer &layer, double value, double range)
 {
-    if (layer.form == ChartLayer::Form::Words)
+    if (layer.form == ChartLayer::Form::Words || layer.form == ChartLayer::Form::Doses)
         return {};
     if (layer.form == ChartLayer::Form::YesNo || layer.isMood)
         return layer.figure(value);
@@ -267,13 +267,42 @@ QString MeasureChart::key() const
             key += u' ';
         key += lines ? tr("The lines are 7-day averages.") : tr("The line is the 7-day average.");
     }
+    if (has([this](const Strip &strip) {
+            const auto &days = strip.layer.course.days;
+            return std::any_of(days.begin(), days.end(), [&](const auto &day) { return day.second.skipped > 0 && !(day.first < m_series.firstDay); });
+        }))
+        key += u' ' + tr("\u00d7 is a skipped dose.");
+    if (has([this](const Strip &strip) {
+            const auto &days = strip.layer.course.unmarked;
+            return !days.empty() && !(days.back() < m_series.firstDay);
+        }))
+        key += u' ' + tr("\u25cb is a day without a record.");
     if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
         key += u' ' + tr("Shaded days have no weather yet.");
     return key;
 }
 
+// What happened with a medication on one day. A day between two doses says how long it was.
+static QString doseText(const Course &course, Day day)
+{
+    if (const auto it = course.days.find(day); it != course.days.end()) {
+        const DoseDay &dose = it->second;
+        const QString taken = dose.amounts.empty() ? MeasureChart::tr("Taken") : toQt(inWords(dose.amounts));
+        return dose.taken == 0 ? MeasureChart::tr("Skipped")
+            : dose.skipped == 0 ? taken : MeasureChart::tr("%1, and %2 skipped").arg(taken).arg(dose.skipped);
+    }
+    if (!course.doseOn(day))
+        return MeasureChart::tr("No dose");
+    const auto since = course.sinceTaken(day);
+    if (course.isDaily() || !since)
+        return MeasureChart::tr("No record");
+    return *since == 1 ? MeasureChart::tr("1 day after a dose") : MeasureChart::tr("%1 days after a dose").arg(*since);
+}
+
 QString MeasureChart::stripText(const Strip &strip, qsizetype day) const
 {
+    if (strip.layer.form == ChartLayer::Form::Doses)
+        return doseText(strip.layer.course, m_series.dayAt(size_t(day)));
     if (const auto value = strip.values[size_t(day)])
         return strip.layer.figure(*value);
     if (!std::holds_alternative<Layer>(strip.layer.item))
@@ -336,6 +365,16 @@ double MeasureChart::xOf(qsizetype day) const
     return plot.left() + (day + 0.5) * plot.width() / count();
 }
 
+std::optional<std::pair<double, double>> MeasureChart::placeOf(const DoseSpan &span) const
+{
+    const int from = std::max(0, span.first.number() - m_series.firstDay.number());
+    const int to = std::min(int(count()), span.last.number() - m_series.firstDay.number() + 1);
+    if (from >= to)
+        return std::nullopt;
+    const QRectF plot = plotArea();
+    return std::pair(plot.left() + from * plot.width() / double(count()), plot.left() + to * plot.width() / double(count()));
+}
+
 double MeasureChart::yOf(double value) const
 {
     const QRectF plot = plotArea();
@@ -360,6 +399,7 @@ void MeasureChart::paint(QPainter *painter)
 {
     if (m_series.values.empty())
         return;
+    paintDosesBehind(painter);
     if (m_isMood)
         paintLevels(painter);
     else
@@ -511,6 +551,12 @@ void MeasureChart::paintStrip(QPainter *painter, size_t index) const
     const QRectF area = stripArea(index);
     paintStripName(painter, strip, area);
     painter->setFont(labelFont());
+    if (strip.layer.form == ChartLayer::Form::Doses
+        && std::any_of(strip.layer.course.spans.begin(), strip.layer.course.spans.end(),
+                       [this](const DoseSpan &span) { return placeOf(span).has_value(); })) {
+        paintDoses(painter, strip, area);
+        return;
+    }
     if (std::none_of(strip.values.begin(), strip.values.end(), [](const auto &value) { return value.has_value(); })) {
         painter->setPen(QPen(m_gridLine, 1));
         painter->drawLine(area.bottomLeft(), area.bottomRight());
@@ -599,6 +645,116 @@ void MeasureChart::paintYesNo(QPainter *painter, const Strip &strip, const QRect
             const double high = *value >= 0.5 ? area.height() : 4;
             painter->fillRect(QRectF(xOf(day) - wide / 2, area.bottom() - high, wide, high), m_layerColor);
         }
+    }
+}
+
+// How strong the color of a dose is, so that a larger one is darker.
+static double shadeOf(const ChartLayer &layer, const DoseSpan &span)
+{
+    const auto &doses = layer.course.doses;
+    const auto place = std::find(doses.begin(), doses.end(), span.amounts) - doses.begin();
+    return layer.isTogether() ? 0.3 : 0.2 + 0.4 * double(place) / double(doses.size() - 1);
+}
+
+void MeasureChart::paintDosesBehind(QPainter *painter) const
+{
+    const QRectF plot = plotArea();
+    const auto isDoses = [](const Strip &strip) { return strip.layer.form == ChartLayer::Form::Doses; };
+    // Only one medication, because two would mix their colors.
+    if (const auto strip = std::find_if(m_strips.begin(), m_strips.end(), isDoses);
+        strip != m_strips.end() && !strip->layer.mustChoose()) {
+        for (const DoseSpan &span : strip->layer.course.spans) {
+            if (const auto place = placeOf(span)) {
+                QColor color = m_layerColor;
+                color.setAlphaF(shadeOf(strip->layer, span) * 0.35);
+                painter->fillRect(QRectF(place->first, plot.top(), place->second - place->first, plot.height()), color);
+            }
+        }
+    }
+    if (count() > ShortRange)
+        return;
+    painter->setPen(QPen(m_muted, 1, Qt::DashLine));
+    for (const Strip &strip : m_strips) {
+        for (const auto &[day, dose] : strip.layer.course.days) {
+            const qsizetype place = day.number() - m_series.firstDay.number();
+            if (dose.skipped > 0 && place >= 0 && place < count())
+                painter->drawLine(QPointF(xOf(place), plot.top()), QPointF(xOf(place), plot.bottom()));
+        }
+    }
+}
+
+// A band for as long as each dose was taken. Below it, a dot for a dose, a cross for a
+// skipped one, and a ring for a day without a record.
+void MeasureChart::paintDoses(QPainter *painter, const Strip &strip, const QRectF &area) const
+{
+    const ChartLayer &layer = strip.layer;
+    const Course &course = layer.course;
+    const double high = 22;
+    const double top = area.top() - 2;
+    const auto writeIn = [&](const QString &text, double left, double wide) {
+        if (painter->fontMetrics().horizontalAdvance(text) + 12 <= wide) {
+            painter->setPen(m_ink);
+            painter->drawText(QRectF(left + 6, top, wide - 8, high), Qt::AlignLeft | Qt::AlignVCenter, text);
+        }
+    };
+    if (layer.mustChoose()) {
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(m_muted, 1, Qt::DashLine));
+        painter->drawRoundedRect(QRectF(area.left(), top, area.width(), high), 4, 4);
+        writeIn(tr("Several doses"), area.left(), area.width());
+    } else {
+        // When all doses are shown as one, a change of dose is no break in the band.
+        std::vector<DoseSpan> spans;
+        for (const DoseSpan &span : course.spans) {
+            if (layer.isTogether() && !spans.empty() && span.first.number() <= spans.back().last.number() + 1)
+                spans.back().last = span.last;
+            else
+                spans.push_back(span);
+        }
+        for (const DoseSpan &span : spans) {
+            const auto place = placeOf(span);
+            if (!place)
+                continue;
+            const double wide = place->second - place->first;
+            QColor color = m_layerColor;
+            color.setAlphaF(shadeOf(layer, span));
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(color);
+            painter->drawRoundedRect(QRectF(place->first, top, std::max(1.0, wide - (wide > 6 ? 2 : 0)), high), 4, 4);
+            if (!layer.isTogether() || !layer.hasSeveralDoses())
+                writeIn(toQt(inWords(span.amounts)), place->first, wide);
+        }
+    }
+
+    const double y = area.bottom() - 4;
+    const double radius = std::clamp(area.width() / double(count()) * 0.4, 2.5, 4.5);
+    const auto xOn = [&](Day day) -> std::optional<double> {
+        const qsizetype place = day.number() - m_series.firstDay.number();
+        return place >= 0 && place < count() ? std::optional(xOf(place)) : std::nullopt;
+    };
+    // For a daily one the band says it already, and hundreds of dots would hide the rest.
+    if (!course.isDaily() || count() <= ShortRange) {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(m_layerColor);
+        for (const auto &[day, dose] : course.days) {
+            if (const auto x = xOn(day); x && dose.taken > 0 && dose.skipped == 0)
+                painter->drawEllipse(QPointF(*x, y), radius, radius);
+        }
+    }
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(m_muted, 1.4));
+    for (const Day day : course.unmarked) {
+        if (const auto x = xOn(day))
+            painter->drawEllipse(QPointF(*x, y), radius, radius);
+    }
+    painter->setPen(QPen(m_ink, 2, Qt::SolidLine, Qt::RoundCap));
+    const double arm = std::max(3.0, radius);
+    for (const auto &[day, dose] : course.days) {
+        const auto x = xOn(day);
+        if (!x || dose.skipped == 0)
+            continue;
+        painter->drawLine(QPointF(*x - arm, y - arm), QPointF(*x + arm, y + arm));
+        painter->drawLine(QPointF(*x - arm, y + arm), QPointF(*x + arm, y - arm));
     }
 }
 

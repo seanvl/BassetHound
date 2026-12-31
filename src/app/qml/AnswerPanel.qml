@@ -95,6 +95,14 @@ Column {
         }
     }
 
+    DoseChoice {
+        visible: panel.answer?.medication?.several ?? false
+        width: parent.width
+        name: panel.answer?.medication?.name ?? ""
+        current: panel.answer?.medication?.choose ?? true ? -1 : panel.answer.medication.byDose ? 1 : 0
+        onChosen: byDose => App.setByDose(panel.compared.key, byDose)
+    }
+
     Column {
         visible: panel.answer !== null
         width: parent.width
@@ -120,6 +128,13 @@ Column {
             lineHeight: 1.05
         }
         Words { text: panel.answer?.more ?? "" }
+        MedicationAnswer {
+            visible: panel.answer?.medication !== undefined
+            width: parent.width
+            medication: panel.answer?.medication ?? ({})
+            fromMiddle: panel.answer?.fromMiddle ?? false
+            onUnmarkedChosen: index => App.setUnmarked(panel.compared.key, index)
+        }
 
         Words {
             visible: (panel.answer?.groups ?? []).length > 0
@@ -129,53 +144,7 @@ Column {
         }
         Repeater {
             model: panel.answer?.groups ?? []
-            Item {
-                id: row
-                required property var modelData
-                readonly property bool fromMiddle: panel.answer?.fromMiddle ?? false
-                width: panel.width
-                height: Math.max(label.height, value.height) + 6
-                Accessible.role: Accessible.StaticText
-                Accessible.name: modelData.name + ", " + modelData.days + ": " + modelData.value
-
-                Column {
-                    id: label
-                    width: 112
-                    anchors.verticalCenter: parent.verticalCenter
-                    Words { text: row.modelData.name; font.pixelSize: 15; maximumLineCount: 2; elide: Text.ElideRight }
-                    Words { text: row.modelData.days; quiet: true; font.pixelSize: 13 }
-                }
-                Item {
-                    id: track
-                    x: 120
-                    width: row.width - 120 - 104
-                    height: parent.height
-                    readonly property real start: row.fromMiddle ? width / 2 : 0
-                    readonly property real size: Math.abs(row.modelData.share) * (row.fromMiddle ? width / 2 : width)
-                    Rectangle {
-                        x: row.modelData.share < 0 ? track.start - width : track.start
-                        width: track.size
-                        height: 18
-                        radius: 4
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: row.modelData.share < 0 ? Theme.down : Theme.up
-                    }
-                    Rectangle {
-                        x: track.start
-                        width: 1
-                        height: parent.height
-                        color: Theme.muted
-                    }
-                }
-                Words {
-                    id: value
-                    x: row.width - 96
-                    width: 96
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.value
-                    font { pixelSize: 14; weight: Font.DemiBold }
-                }
-            }
+            GroupBar { fromMiddle: panel.answer?.fromMiddle ?? false }
         }
         Words {
             visible: (panel.answer?.groups ?? []).length > 0 && (panel.answer?.fromMiddle ?? false)

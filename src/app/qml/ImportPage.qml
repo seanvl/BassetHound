@@ -70,12 +70,24 @@ Page {
                 checked: true
                 chosen: checked
             }
+            PushButton {
+                id: medications
+                text: qsTr("Medications")
+                checkable: true
+                chosen: checked
+            }
+        }
+        Words {
+            visible: medications.checked
+            quiet: true
+            text: qsTr("Doses you marked as taken or skipped. This needs iOS or iPadOS 26, and your device asks "
+                     + "which medications the app may read.")
         }
         PushButton {
             look: "main"
-            enabled: !App.healthLoading && (mood.checked || sleep.checked || steps.checked)
+            enabled: !App.healthLoading && (mood.checked || sleep.checked || steps.checked || medications.checked)
             text: App.healthLoading ? qsTr("Reading") : qsTr("Read from Apple Health")
-            onClicked: App.importHealth(mood.checked, sleep.checked, steps.checked)
+            onClicked: App.importHealth(mood.checked, sleep.checked, steps.checked, medications.checked)
         }
     }
     Card {
