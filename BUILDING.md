@@ -5,12 +5,12 @@ commands.
 
 ## Linux
 
-You need Qt 6.4 or newer, CMake 3.21 or newer, and a C++ compiler.
+You need Qt 6.4 or newer, CMake 3.21 or newer, SQLite 3.24 or newer, and a C++ compiler.
 
 Ubuntu 24.04, Kubuntu 24.04 and other systems based on them:
 
 ```
-sudo apt install build-essential cmake ninja-build libgl1-mesa-dev \
+sudo apt install build-essential cmake ninja-build libgl1-mesa-dev libsqlite3-dev \
   qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
   qml6-module-qtquick qml6-module-qtquick-window \
   qml6-module-qtquick-controls qml6-module-qtquick-templates \
@@ -19,12 +19,12 @@ sudo apt install build-essential cmake ninja-build libgl1-mesa-dev \
   qml6-module-qtqml qml6-module-qtqml-workerscript
 ```
 
-On other systems, install the development packages for Qt Base and Qt
-Declarative. The automatic builds only check Ubuntu 24.04. These should work:
+On other systems, install the development packages for Qt Base, Qt
+Declarative and SQLite. The automatic builds only check Ubuntu 24.04. These should work:
 
 ```
-sudo dnf install gcc-c++ make cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel   # Fedora
-sudo pacman -S base-devel cmake ninja qt6-base qt6-declarative                       # Arch
+sudo dnf install gcc-c++ make cmake ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel sqlite-devel   # Fedora
+sudo pacman -S base-devel cmake ninja qt6-base qt6-declarative sqlite                # Arch
 ```
 
 Then:
