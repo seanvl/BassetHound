@@ -112,6 +112,7 @@ void builtInRecipe()
     const DoseRules usual;
     const DoseRules &doses = recipe.medications->choices.doses;
     CHECK(doses.gap == usual.gap && doses.late == usual.late);
+    SAME(doses.weeklyLastsThroughOneMissed, usual.weeklyLastsThroughOneMissed);
     SAME(doses.breakGaps, usual.breakGaps);
     SAME(doses.breakDays, usual.breakDays);
     SAME(resultOf(recipe), "Mood=Mood: 1/0.5 1/-0.5\nSleep=Sleep: 2/8\nSteps=Steps: 1/1235\n"
@@ -156,7 +157,12 @@ void doses()
         return taken;
     };
     SAME(takenOn(read(builtIn())), 31);
-    SAME(takenOn(read(changed("\"half the time between doses\"", "0"))), 28);
+    const std::string strict = changed("\"weeklyLastsThroughOneMissed\": true", "\"weeklyLastsThroughOneMissed\": false");
+    SAME(takenOn(read(strict)), 31);
+    SAME(takenOn(read(changed("\"half the time between doses\"", "0", strict))), 28);
+    // A recipe from before that setting follows the usual rule.
+    SAME(takenOn(read(changed("        \"weeklyLastsThroughOneMissed\": true,\n", "",
+                              changed("\"half the time between doses\"", "0")))), 31);
     SAME(takenOn(read(changed("\"worked out from the doses\"", "2",
                               changed("\"half the time between doses\"", "0")))), 8);
     // Data from elsewhere keeps its own rules.
@@ -207,6 +213,9 @@ void mistakes()
              + "\u201coverlaps\u201d is missing in \u201cworkOut\u201d. Add it, or copy it from the built-in recipe.\n"
              + at("\"overlaps\"") + "The app doesn't know the setting \u201coverlap\u201d in \u201cworkOut\u201d. "
                                     "Did you mean \u201coverlaps\u201d?\n");
+    SAME(mistakesIn(changed("\"weeklyLastsThroughOneMissed\": true", "\"weeklyLastsThroughOneMissed\": \"yes\"")),
+         at("\"weeklyLastsThroughOneMissed\"") + "\u201cweeklyLastsThroughOneMissed\u201d is \u201cyes\u201d. "
+                                                 "Write true or false, without quotation marks.\n");
     SAME(mistakesIn(changed("\"18:00\"", "\"6 PM\"")),
          at("\"18:00\"") + "\u201cdayStartsAt\u201d is \u201c6 PM\u201d. Write a time such as \u201c18:00\u201d.\n");
     SAME(mistakesIn(changed("\"count once\"", "\"twice\"")),

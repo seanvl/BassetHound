@@ -41,6 +41,7 @@ QString settingName(const std::string &setting)
         {"workOut.liquids.poured", QT_TRANSLATE_NOOP("RecipeText", "words for what is poured")},
         {"workOut.timeBetweenDoses", QT_TRANSLATE_NOOP("RecipeText", "days between doses")},
         {"workOut.mayBeLateBy", QT_TRANSLATE_NOOP("RecipeText", "days a dose may be late")},
+        {"workOut.weeklyLastsThroughOneMissed", QT_TRANSLATE_NOOP("RecipeText", "a weekly dose counts through one missed dose")},
         {"workOut.longBreakAfter.timesBetweenDoses", QT_TRANSLATE_NOOP("RecipeText", "missed doses that make a long break")},
         {"workOut.longBreakAfter.atLeastDays", QT_TRANSLATE_NOOP("RecipeText", "days that make a long break")},
         {"workOut.daysWithoutRecord", QT_TRANSLATE_NOOP("RecipeText", "days without a record")},

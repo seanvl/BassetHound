@@ -130,6 +130,8 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
     const DoseRules &rules = reading.medication.doses;
     course.usualGap = rules.gap.value_or(Series::from(marked).usualGap());
     course.late = rules.late.value_or(course.usualGap / 2);
+    const bool isWeekly = course.usualGap >= 6 && course.usualGap <= 8;
+    course.lasts = course.usualGap * (isWeekly && rules.weeklyLastsThroughOneMissed ? 2 : 1);
     const int longest = std::max(rules.breakDays, rules.breakGaps * course.usualGap);
     const Day end = course.days.rbegin()->first;
     std::vector<DoseSpan> stretches;
@@ -155,7 +157,8 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
         }
     }
 
-    for (const DoseSpan &stretch : stretches) {
+    for (std::size_t i = 0; i < stretches.size(); ++i) {
+        const DoseSpan &stretch = stretches[i];
         // What was taken on a day with a skipped dose is less than usual, and so may be the
         // last day, which may not be over. That is no new dose.
         Amounts now;
@@ -177,8 +180,13 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
                 span = {it->first, it->first, dose.amounts};
             }
         }
-        // A weekly dose counts for its week.
-        span.last = Day(stretch.last.number() + course.usualGap - 1);
+        // A weekly dose counts for its week, and maybe for the next one.
+        int last = stretch.last.number() + course.usualGap - 1;
+        if (const auto since = course.sinceTaken(stretch.last); since && course.lastsThroughOneMissed())
+            last = std::max(last, stretch.last.number() - *since + course.lasts - 1);
+        if (i + 1 < stretches.size())
+            last = std::min(last, stretches[i + 1].first.number() - 1);
+        span.last = Day(last);
         course.spans.push_back(span);
     }
     for (const DoseSpan &span : course.spans) {
@@ -283,11 +291,27 @@ NameParts splitMedicationName(std::string_view name, const MedicationNames &rule
     return parts;
 }
 
+// For one that lasts through a missed dose, so a skipped one is looked past.
+static bool stillLasts(const Course &course, Day day)
+{
+    const auto since = course.sinceTaken(day);
+    if (!since || *since < course.lasts)
+        return since.has_value();
+    const int last = day.number() - *since;
+    const auto next = std::find_if(course.days.upper_bound(day), course.days.end(),
+                                   [](const auto &one) { return one.second.taken > 0; });
+    return next != course.days.end() && next->first.number() - last <= course.lasts + course.late;
+}
+
 DailyValues takenDays(const Course &course, Day from, Day to)
 {
     DailyValues taken;
     for (int number = from.number(); number <= to.number(); ++number) {
         const Day day(number);
+        if (course.lastsThroughOneMissed()) {
+            taken[day] = stillLasts(course, day);
+            continue;
+        }
         const auto next = course.days.lower_bound(day);
         if (next != course.days.end() && next->first == day) {
             taken[day] = next->second.skipped == 0;
