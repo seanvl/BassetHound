@@ -15,14 +15,26 @@ folders, and the list can be searched, sorted and filtered.
 
 ## Privacy
 
-Projects stay on your device. If you agree to look up weather, the app sends NASA
-your city's position, rounded to a tenth of a degree, and the first and last date
-it needs. It sends nothing else about you or your records, and nothing at all
-while no weather is on the chart.
+Basset Hound keeps your data on this device. Nothing leaves it unless you explicitly turn
+on saving data to Apple Health or look up weather data which will need to send the
+location of your choosing to the services we use for gathering this information. If you back up
+your device, for example to iCloud, the backup includes your Basset Hound data.
 
-The app reads Apple Health only when you ask it to, and only what you allow. What
-it reads stays on your device. It changes nothing there, unless you let it save the moods
-you log in the app.
+There is no account, and the app has no server of its own. In detail:
+
+- **Weather.** If you agree to look it up, the app sends NASA your city's position,
+  rounded to a tenth of a degree, and the first and last date it needs. It sends no
+  records. Like any website, NASA can see your internet address.
+- **Saving moods in Apple Health.** If you turn this on, the moods you log from then on
+  are saved there too, with their time. Health may sync them through iCloud, and apps you
+  allow in Health can read them.
+
+The app reads Apple Health only when you ask it to, and only what you allow. It does not
+send what it reads anywhere.
+
+If you test the app with TestFlight, Apple collects crash logs and how often you use the
+app, and shares them with the developer. Apple explains it in
+[TestFlight & Privacy](https://www.apple.com/legal/privacy/data/en/test-flight/).
 
 ## Build it
 

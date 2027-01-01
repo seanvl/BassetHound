@@ -101,7 +101,7 @@ Sheet {
     Words {
         visible: dialog.step === "weather"
         quiet: true
-        text: qsTr("Your records stay on this device. Like any website, NASA can see your internet "
+        text: qsTr("It does not send your records. Like any website, NASA can see your internet "
                  + "address. The app asks again when there are new days to fill in, or when you change "
                  + "the city. It stops when you remove the weather from the chart.")
     }

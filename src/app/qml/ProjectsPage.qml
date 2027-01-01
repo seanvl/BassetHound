@@ -54,8 +54,16 @@ ListView {
                 visible: page.first
                 quiet: true
                 font.pixelSize: 18
-                text: qsTr("Bring in records that have a date, tidy them up, and see them on one chart. "
-                         + "Everything stays on this device.")
+                text: qsTr("Bring in records that have a date, tidy them up, and see them on one chart.")
+            }
+            // Has to name every way in which data can leave the device. See README.md.
+            Words {
+                visible: page.first
+                quiet: true
+                text: qsTr("Basset Hound keeps your data on this device. Nothing leaves it unless you explicitly turn "
+                         + "on saving data to Apple Health or look up weather data which will need to send the "
+                         + "location of your choosing to the services we use for gathering this information. If you "
+                         + "back up your device, for example to iCloud, the backup includes your Basset Hound data.")
             }
             ErrorText { text: App.notice }
             PushButton {

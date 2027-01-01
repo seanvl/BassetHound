@@ -232,4 +232,7 @@ To send a version, open Actions, TestFlight, Run workflow.
 - Only `src/app/weatherlookup.cpp` goes online, and only after the user agreed.
   Tests never ask NASA: `--weather tests/made-up-weather.json` starts the app with
   made-up weather.
+- What the app says about privacy has to stay true. When something new can leave the device,
+  change it in `README.md`, `ProjectsPage.qml` and the texts for Apple Health in
+  `src/app/CMakeLists.txt`.
 - The repository is public. Use made-up data only.
