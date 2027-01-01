@@ -377,18 +377,12 @@ DailyRecipe readDaily(Block &block, Block &bringIn, bool isSleep)
 {
     DailyRecipe daily;
     readItem(daily, block, bringIn, true);
-    bringIn.choice("keep", {"total for each day"});
+    bringIn.choice("keep", {isSleep ? "each stretch" : "total for each hour"});
 
     Block workOut = block.block("workOut");
     workOut.choice("severalInOneDay", {"total"});
     if (isSleep) {
-        const Words left = workOut.words("leaveOut", {"in bed", "awake"});
-        if (left.size() != 2 || left[0] == left[1]) {
-            const Json &value = workOut.json()["leaveOut"];
-            if (value.type() == Json::List)
-                workOut.wrongValue("leaveOut", value,
-                                   "Write [\"in bed\", \"awake\"]. The app can't count those as sleep yet.");
-        }
+        daily.leaveOut = workOut.words("leaveOut", {"in bed", "awake"});
         daily.dayStartsAt = workOut.time("dayStartsAt");
         daily.dayItEnds = workOut.choice("countsFor", {"the day it ends", "the day it starts"}) == 0;
         daily.overlapsOnce = workOut.choice("overlaps", {"count once", "add up"}) == 0;

@@ -796,7 +796,10 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
                                        [&](const HealthRecords::Mood &mood) { return ours.count(mood.id) > 0; }),
                         records.moods.end());
     // Nothing at all most likely means that the app is not allowed to read it.
+    m_pieces = piecesOf(records);
+    m_piecesUntil = records.today;
     if (m_isCheck && error.isEmpty() && !all.isEmpty() && m_check.read(records, missing)) {
+        m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil);
         setPage(QStringLiteral("check"));
         return;
     }
@@ -1084,6 +1087,8 @@ bool AppModel::finishTidy()
         return false;
     const bool imported = m_tidy.isImporting();
     const QString file = m_tidy.fileName();
+    if (imported && m_tidy.fromHealth())
+        m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil);
     m_tidy.stop();
     const bool asks = imported && m_layerList.ask(file, changedSets(before, *project), m_tidy.goalLayer());
     setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));

@@ -43,7 +43,18 @@ private slots:
         for (int day = 20000; day < 20003; ++day) {
             records.moods.push_back({{day * 86'400'000LL + 1000, 0}, 0.5, true});
             records.steps.push_back({Day(day), 1000.0 + day});
+            records.stepHours.push_back({{day * 86'400'000LL, 0}, 1000.0 + day});
         }
+        const auto hours = [&folder]() -> std::vector<Piece> {
+            Store::Problem problem;
+            const auto store = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+            const auto all = store->allData().value_or(std::vector<StoredData>());
+            for (const StoredData &data : all) {
+                if (data.name == "Steps")
+                    return store->pieces(data.id).value_or(std::vector<Piece>());
+            }
+            return {};
+        };
         app.importHealth(true, false, true);
         QVERIFY(health->kinds.mood && !health->kinds.sleep && health->kinds.steps);
         QVERIFY(app.healthLoading());
@@ -57,7 +68,10 @@ private slots:
         QCOMPARE(about(0), QStringLiteral("3 entries from Oct 4, 2024 to Oct 6, 2024. The chart shows one mood for each day: "
                                           "the average of your daily and momentary moods."));
         QCOMPARE(about(1), QStringLiteral("Total steps each day: 21000 to 21002, from Oct 4, 2024 to Oct 6, 2024."));
+        QVERIFY(hours().empty()); // not before the import is saved
         QVERIFY(app.finishTidy());
+        QCOMPARE(hours().size(), size_t(3));
+        QCOMPARE(hours()[0].value, std::string("21000"));
         app.finishChoosing();
         QCOMPARE(app.measureName(), QStringLiteral("Mood"));
         QVERIFY(app.mainMeasure()->reading.asYesNo && app.asYesNo());
@@ -76,6 +90,13 @@ private slots:
         app.finishChoosing();
         QCOMPARE(app.projects()[0].toMap()[QStringLiteral("holds")].toString(), QStringLiteral("Mood, Steps"));
         QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
+
+        // A check keeps the smaller pieces too, also when the figures are the same.
+        records.stepHours.push_back({{20000 * 86'400'000LL + 3'600'000, 0}, 5});
+        app.checkHealth();
+        emit health->finished(records, {});
+        QVERIFY(app.check()->nothingNew());
+        QCOMPARE(hours().size(), size_t(4));
 
         // Nothing to read and a refusal are explained, and change nothing.
         app.showImport();

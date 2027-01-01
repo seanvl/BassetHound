@@ -498,6 +498,20 @@ QString ProjectStore::markInHealth(const std::map<std::string, int> &versions)
     return {};
 }
 
+bool ProjectStore::keepPieces(const QString &project, const std::map<std::string, std::vector<Piece>> &pieces, Day until)
+{
+    const Project *held = find(project);
+    if (!isOpen() || !held)
+        return false;
+    copyForToday();
+    return m_store->change([&] {
+        return std::all_of(held->dataSets.begin(), held->dataSets.end(), [&](const DataSet &set) {
+            const auto own = set.source == healthRecipe().source ? pieces.find(set.column) : pieces.end();
+            return own == pieces.end() || m_store->keepPieces(set.id, own->second, until);
+        });
+    });
+}
+
 void ProjectStore::bringUpToDate(const Touched &touched)
 {
     for (const std::string &data : touched) {

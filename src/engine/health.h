@@ -5,10 +5,13 @@
 #pragma once
 
 #include "importer.h"
+#include "pieces.h"
 #include "project.h"
 #include "recipe.h"
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace basset {
@@ -35,10 +38,17 @@ struct HealthRecords
     {
         Moment start;
         Moment end;
+        std::string stage = "asleep"; // or "core", "deep", "REM", "in bed" or "awake"
     };
     struct Steps
     {
         Day day;
+        double count = 0;
+    };
+    // What went into that, with a watch and a phone counted once.
+    struct StepHour
+    {
+        Moment start;
         double count = 0;
     };
 
@@ -55,6 +65,7 @@ struct HealthRecords
     std::vector<Mood> moods;
     std::vector<Asleep> sleep; // may overlap, as a watch and a phone both record it
     std::vector<Steps> steps; // one for each day
+    std::vector<StepHour> stepHours = {};
     std::vector<Dose> doses = {};
     Day today; // not over yet, so its sleep and steps are usually left out
 
@@ -68,5 +79,9 @@ struct HealthRecords
 // A medication is one column, with how much was taken each time. Fills in `error` if there is
 // nothing to import.
 ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileError &error);
+
+// The pieces behind the daily figures, by the column they belong to. Those of today are left
+// out, because it is not over.
+std::map<std::string, std::vector<Piece>> piecesOf(const HealthRecords &records);
 
 }
