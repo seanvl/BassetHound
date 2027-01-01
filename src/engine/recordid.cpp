@@ -7,6 +7,7 @@
 #include "text.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace basset {
 
