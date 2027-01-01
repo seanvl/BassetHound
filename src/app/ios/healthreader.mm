@@ -124,17 +124,23 @@ public:
             fail(tr("Choose at least one thing to bring in."));
             return;
         }
+        // A question of Health that comes right after another one can get lost, even if the
+        // first had nothing to show. So ask only when there is something to ask.
         QPointer<AppleHealth> self(this);
-        [m_store requestAuthorizationToShareTypes:nil readTypes:types completion:^(BOOL asked, NSError *error) {
+        const int run = m_run;
+        const auto isAnswered = std::make_shared<bool>(false);
+        giveUp(run, isAnswered, ForQuestion);
+        [m_store getRequestStatusForAuthorizationToShareTypes:[NSSet set] readTypes:types
+                                                   completion:^(HKAuthorizationRequestStatus status, NSError *) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (!self)
+                if (!self || self->m_run != run)
                     return;
-                if (asked && kinds.medications)
-                    self->lookForMedications(kinds);
-                else if (asked)
-                    self->query(kinds);
-                else
-                    self->fail(QString::fromNSString(error.localizedDescription ?: @""));
+                if (status != HKAuthorizationRequestStatusUnnecessary) {
+                    self->ask(types, kinds, isAnswered);
+                    return;
+                }
+                *isAnswered = true;
+                self->readAll(kinds);
             });
         }];
     }
@@ -144,6 +150,50 @@ private:
     {
         const QString error = reason.isEmpty() ? tr("Apple Health did not answer.") : reason;
         QMetaObject::invokeMethod(this, [this, error] { emit finished({}, error); }, Qt::QueuedConnection);
+    }
+
+    // Ends the wait for the first question. An open panel can stay as long as the user likes.
+    void giveUp(int run, const std::shared_ptr<bool> &answered, int patience)
+    {
+        const std::shared_ptr<bool> isAnswered = answered; // the block needs a copy of its own
+        QPointer<AppleHealth> self(this);
+        after(BetweenLooks, ^{
+            if (*isAnswered || !self || self->m_run != run)
+                return;
+            if (patience > 0) {
+                self->giveUp(run, isAnswered, isCovered() ? ForQuestion : patience - BetweenLooks);
+                return;
+            }
+            ++self->m_run; // an answer after this is too late
+            self->fail(tr("Apple Health did not answer whether the app may read your data. Close the app, open it "
+                          "again, and try once more."));
+        });
+    }
+
+    void ask(NSSet<HKObjectType *> *types, Kinds kinds, const std::shared_ptr<bool> &answered)
+    {
+        const std::shared_ptr<bool> isAnswered = answered; // the block needs a copy of its own
+        QPointer<AppleHealth> self(this);
+        const int run = m_run;
+        [m_store requestAuthorizationToShareTypes:nil readTypes:types completion:^(BOOL asked, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!self || self->m_run != run)
+                    return;
+                *isAnswered = true;
+                if (asked)
+                    self->readAll(kinds);
+                else
+                    self->fail(QString::fromNSString(error.localizedDescription ?: @""));
+            });
+        }];
+    }
+
+    void readAll(Kinds kinds)
+    {
+        if (kinds.medications)
+            lookForMedications(kinds);
+        else
+            query(kinds);
     }
 
     // The user picks the medications one by one, so Health has a question of its own for them.
@@ -199,11 +249,32 @@ private:
             return;
         }
         const auto isAnswered = std::make_shared<bool>(false);
+        // A panel that just closed gets a moment.
+        after(0.5, ^{
+            if (!self || self->m_run != run)
+                return;
+            self->showMedicationList(kinds, isAnswered, true);
+            self->waitForChoice(kinds, run, isAnswered, ForQuestion);
+            // Without a panel by now, the question got lost.
+            after(BetweenLooks + 1, ^{
+                if (!*isAnswered && self && self->m_run == run && !isCovered())
+                    self->showMedicationList(kinds, isAnswered, false);
+            });
+        });
+    }
+
+    API_AVAILABLE(ios(26.0))
+    void showMedicationList(Kinds kinds, const std::shared_ptr<bool> &answered, bool isFirst)
+    {
+        const std::shared_ptr<bool> isAnswered = answered; // the block needs a copy of its own
+        QPointer<AppleHealth> self(this);
+        const int run = m_run;
         [m_store requestPerObjectReadAuthorizationForType:HKObjectType.userAnnotatedMedicationType
                                                 predicate:nil
                                                completion:^(BOOL asked, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (*isAnswered || !self || self->m_run != run)
+                // Health may refuse a second question while the first is still open.
+                if (*isAnswered || !self || self->m_run != run || (!asked && !isFirst))
                     return;
                 *isAnswered = true;
                 if (asked)
@@ -212,7 +283,6 @@ private:
                     self->fail(QString::fromNSString(error.localizedDescription ?: @""));
             });
         }];
-        waitForChoice(kinds, run, isAnswered, ForQuestion);
     }
 
     // Health may not say that the user is done. Medications that can be read show it too.
