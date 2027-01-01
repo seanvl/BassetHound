@@ -68,6 +68,8 @@ about screens or where files are kept, so it builds and is tested by itself with
 1. `healthreader` asks the user for permission and reads the records. There is one
    version for iPhone and iPad, in `src/app/ios`, and one for systems without a health
    app.
+   Medications need a second question. Health sometimes never answers, so every wait there
+   has an end, and the error says what was missing.
 2. `health` puts them in a draft, like a file with a column for mood, sleep and steps,
    and one for each medication.
    The recipe `recipes/apple-health.json` says how: which day a night belongs to, whether

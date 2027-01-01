@@ -93,8 +93,8 @@ Page {
         Words {
             visible: health.choosing && medications.checked
             quiet: true
-            text: qsTr("Doses you marked as taken or skipped. This needs iOS or iPadOS 26, and your device asks "
-                     + "which medications the app may read.")
+            text: qsTr("Doses you marked as taken or skipped. This needs iOS or iPadOS 26. The first time, your "
+                     + "device asks which medications the app may read. Later you can change that in the Health app.")
         }
         PushButton {
             look: health.known ? "plain" : "main"

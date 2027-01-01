@@ -9,6 +9,7 @@
 #include <QPointer>
 
 #import <HealthKit/HealthKit.h>
+#import <UIKit/UIKit.h>
 
 // Older versions of Xcode do not know about medications.
 #if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_26_0
@@ -24,7 +25,40 @@ struct Answers
 {
     HealthRecords records;
     NSError *error = nil;
+    bool needsMedications = false; // Health did not answer which ones the app may read
+    bool noMedications = false; // and then gave none
+    int count = 0; // how many answers came in
+    NSCountedSet<NSString *> *waiting = [NSCountedSet set]; // what has not been answered yet
+    NSMutableArray<HKQuery *> *queries = [NSMutableArray array];
 };
+
+// Health sometimes never answers. Nothing here waits longer than this, in seconds.
+constexpr int ForPanelToClose = 5;
+constexpr int ForMedicationList = 10;
+constexpr int ForQuestion = 20; // while no panel is open, as the user may take long to choose
+constexpr int ForRecords = 60; // since the last answer
+
+void after(double seconds, dispatch_block_t then)
+{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, int64_t(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), then);
+}
+
+// Whether something is in front of the app, such as a question from Health. Another one
+// that comes up in the meantime can get lost.
+bool isCovered()
+{
+    bool isActive = false;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class])
+            continue;
+        isActive = isActive || scene.activationState == UISceneActivationStateForegroundActive;
+        for (UIWindow *window in static_cast<UIWindowScene *>(scene).windows) {
+            if (window.rootViewController.presentedViewController)
+                return true;
+        }
+    }
+    return !isActive;
+}
 
 HealthRecords::Moment moment(NSDate *date, HKSample *sample)
 {
@@ -67,6 +101,7 @@ class AppleHealth : public HealthReader
 public:
     void start(Kinds kinds) override
     {
+        ++m_run;
         NSMutableSet<HKObjectType *> *types = [NSMutableSet set];
         if (kinds.mood) {
             if (@available(iOS 18.0, *)) {
@@ -81,7 +116,7 @@ public:
         if (kinds.steps)
             [types addObject:[HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierStepCount]];
         if (types.count == 0 && kinds.medications) {
-            askForMedications(kinds);
+            lookForMedications(kinds);
             return;
         }
         if (types.count == 0) {
@@ -94,7 +129,7 @@ public:
                 if (!self)
                     return;
                 if (asked && kinds.medications)
-                    self->askForMedications(kinds);
+                    self->lookForMedications(kinds);
                 else if (asked)
                     self->query(kinds);
                 else
@@ -111,28 +146,128 @@ private:
     }
 
     // The user picks the medications one by one, so Health has a question of its own for them.
-    void askForMedications(Kinds kinds)
+    // When the app may read some already, there is nothing to ask: Health itself offers to
+    // share a new one.
+    void lookForMedications(Kinds kinds)
     {
 #ifdef BASSET_HAS_MEDICATIONS
         if (@available(iOS 26.0, *)) {
             QPointer<AppleHealth> self(this);
-            [m_store requestPerObjectReadAuthorizationForType:HKObjectType.userAnnotatedMedicationType
-                                                    predicate:nil
-                                                   completion:^(BOOL asked, NSError *error) {
+            const int run = m_run;
+            __block bool isOver = false;
+            const auto next = ^(bool found) {
+                if (isOver || !self || self->m_run != run)
+                    return;
+                isOver = true;
+                if (found)
+                    self->query(kinds);
+                else
+                    self->askForMedications(kinds, ForPanelToClose);
+            };
+            HKUserAnnotatedMedicationQuery *query = [[HKUserAnnotatedMedicationQuery alloc]
+                initWithPredicate:nil
+                            limit:1
+                   resultsHandler:^(HKUserAnnotatedMedicationQuery *, HKUserAnnotatedMedication *found, BOOL done,
+                                    NSError *error) {
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!self)
-                        return;
-                    if (asked)
-                        self->query(kinds);
-                    else
-                        self->fail(QString::fromNSString(error.localizedDescription ?: @""));
+                    if (found || done || error)
+                        next(found != nil);
                 });
             }];
+            [m_store executeQuery:query];
+            after(ForMedicationList, ^{ next(false); });
             return;
         }
 #endif
         fail(tr("Reading medications from Apple Health needs iOS or iPadOS 26 or newer. Switch off Medications to "
                 "bring in the rest."));
+    }
+
+#ifdef BASSET_HAS_MEDICATIONS
+    API_AVAILABLE(ios(26.0))
+    void askForMedications(Kinds kinds, double patience)
+    {
+        QPointer<AppleHealth> self(this);
+        const int run = m_run;
+        // The panel of the question before this one may still be closing.
+        if (isCovered() && patience > 0) {
+            after(0.25, ^{
+                if (self && self->m_run == run)
+                    self->askForMedications(kinds, patience - 0.25);
+            });
+            return;
+        }
+        const auto isAnswered = std::make_shared<bool>(false);
+        [m_store requestPerObjectReadAuthorizationForType:HKObjectType.userAnnotatedMedicationType
+                                                predicate:nil
+                                               completion:^(BOOL asked, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (*isAnswered || !self || self->m_run != run)
+                    return;
+                *isAnswered = true;
+                if (asked)
+                    self->query(kinds);
+                else
+                    self->fail(QString::fromNSString(error.localizedDescription ?: @""));
+            });
+        }];
+        waitForChoice(kinds, run, isAnswered, ForQuestion);
+    }
+
+    // Without an answer, reading shows what Health allows.
+    API_AVAILABLE(ios(26.0))
+    void waitForChoice(Kinds kinds, int run, const std::shared_ptr<bool> &answered, int patience)
+    {
+        const std::shared_ptr<bool> isAnswered = answered; // the block needs a copy of its own
+        QPointer<AppleHealth> self(this);
+        after(1, ^{
+            if (*isAnswered || !self || self->m_run != run)
+                return;
+            if (patience > 0) {
+                self->waitForChoice(kinds, run, isAnswered, isCovered() ? ForQuestion : patience - 1);
+                return;
+            }
+            *isAnswered = true;
+            self->query(kinds, false);
+        });
+    }
+#endif
+
+    void run(HKQuery *query, NSString *what, dispatch_group_t group, const std::shared_ptr<Answers> &answers)
+    {
+        dispatch_group_enter(group);
+        [answers->waiting addObject:what];
+        [answers->queries addObject:query];
+        [m_store executeQuery:query];
+    }
+
+    static void answered(NSString *what, dispatch_group_t group, const std::shared_ptr<Answers> &answers, NSError *error)
+    {
+        keepError(answers, error);
+        ++answers->count;
+        [answers->waiting removeObject:what];
+        dispatch_group_leave(group);
+    }
+
+    // Gives up when nothing has come in for a while, and says what was missing.
+    void watch(const std::shared_ptr<Answers> &shared, int run, int count)
+    {
+        const std::shared_ptr<Answers> answers = shared; // the block needs a copy of its own
+        QPointer<AppleHealth> self(this);
+        after(ForRecords, ^{
+            if (!self || self->m_run != run || answers->waiting.count == 0)
+                return;
+            if (answers->count != count) {
+                self->watch(answers, run, answers->count);
+                return;
+            }
+            for (HKQuery *query in answers->queries)
+                [self->m_store stopQuery:query];
+            ++self->m_run; // whatever still comes in is too late
+            NSArray<NSString *> *names = [answers->waiting.allObjects sortedArrayUsingSelector:@selector(compare:)];
+            self->fail(tr("Apple Health did not answer about: %1. Try again, or leave that out when you import.")
+                           .arg(QString::fromNSString([names componentsJoinedByString:@", "])));
+        });
     }
 
     // The hours start at the same moments wherever the device is, so that they can be compared
@@ -148,7 +283,7 @@ private:
             options:HKStatisticsOptionCumulativeSum
             anchorDate:[NSDate dateWithTimeIntervalSince1970:0]
             intervalComponents:oneHour];
-        dispatch_group_enter(group);
+        NSString *what = tr("steps").toNSString();
         query.initialResultsHandler = ^(HKStatisticsCollectionQuery *, HKStatisticsCollection *hours, NSError *error) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 for (HKStatistics *hour in hours.statistics) {
@@ -156,11 +291,10 @@ private:
                         answers->records.stepHours.push_back({moment(hour.startDate, nil),
                                                               [sum doubleValueForUnit:HKUnit.countUnit]});
                 }
-                keepError(answers, error);
-                dispatch_group_leave(group);
+                answered(what, group, answers, error);
             });
         };
-        [m_store executeQuery:query];
+        run(query, what, group, answers);
     }
 
 #ifdef BASSET_HAS_MEDICATIONS
@@ -170,8 +304,9 @@ private:
     {
         const std::shared_ptr<Answers> answers = shared; // the block needs a copy of its own
         NSMutableArray<HKUserAnnotatedMedication *> *all = [NSMutableArray array];
+        NSString *what = tr("the list of medications").toNSString();
+        __block bool isOver = false;
         QPointer<AppleHealth> self(this);
-        dispatch_group_enter(group);
         HKUserAnnotatedMedicationQuery *query = [[HKUserAnnotatedMedicationQuery alloc]
             initWithPredicate:nil
                         limit:HKObjectQueryNoLimit
@@ -179,17 +314,21 @@ private:
                                 NSError *error) {
             // This is called once for each medication.
             dispatch_async(dispatch_get_main_queue(), ^{
+                if (isOver)
+                    return;
                 if (found)
                     [all addObject:found];
-                keepError(answers, error);
                 if (!done && !error)
                     return;
-                if (self && !error)
+                isOver = true;
+                if (self && !error && all.count > 0)
                     self->doses(all, group, answers);
-                dispatch_group_leave(group);
+                if (!error && all.count == 0 && answers->needsMedications)
+                    answers->noMedications = true;
+                answered(what, group, answers, error);
             });
         }];
-        [m_store executeQuery:query];
+        run(query, what, group, answers);
     }
 
     API_AVAILABLE(ios(26.0))
@@ -197,9 +336,13 @@ private:
                const std::shared_ptr<Answers> &shared)
     {
         const std::shared_ptr<Answers> answers = shared;
-        samples(HKObjectType.medicationDoseEventType, group, answers, ^(HKSample *sample) {
+        // Any other status means that the user never marked it. Health keeps one of those for
+        // each reminder, so there can be many.
+        NSPredicate *marked = [HKQuery predicateForMedicationDoseEventWithStatuses:
+            [NSSet setWithObjects:@(HKMedicationDoseEventLogStatusTaken), @(HKMedicationDoseEventLogStatusSkipped), nil]];
+        samples(HKObjectType.medicationDoseEventType, marked, tr("doses of medications"), group, answers,
+                ^(HKSample *sample) {
             HKMedicationDoseEvent *dose = static_cast<HKMedicationDoseEvent *>(sample);
-            // Any other status means that the user never marked it.
             const bool skipped = dose.logStatus == HKMedicationDoseEventLogStatusSkipped;
             if (!skipped && dose.logStatus != HKMedicationDoseEventLogStatusTaken)
                 return;
@@ -215,9 +358,10 @@ private:
     }
 #endif
 
-    void query(Kinds kinds)
+    void query(Kinds kinds, bool isAllowed = true)
     {
         const auto answers = std::make_shared<Answers>();
+        answers->needsMedications = !isAllowed;
         NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
         NSDate *today = [calendar startOfDayForDate:NSDate.date];
         answers->records.today = dayOf(today, calendar);
@@ -225,7 +369,7 @@ private:
 
         if (kinds.mood) {
             if (@available(iOS 18.0, *)) {
-                samples(HKObjectType.stateOfMindType, group, answers, ^(HKSample *sample) {
+                samples(HKObjectType.stateOfMindType, nil, tr("mood"), group, answers, ^(HKSample *sample) {
                     HKStateOfMind *mood = static_cast<HKStateOfMind *>(sample);
                     id name = mood.metadata[HKMetadataKeySyncIdentifier];
                     answers->records.moods.push_back({moment(mood.startDate, mood), mood.valence,
@@ -235,8 +379,8 @@ private:
             }
         }
         if (kinds.sleep) {
-            samples([HKObjectType categoryTypeForIdentifier:HKCategoryTypeIdentifierSleepAnalysis], group, answers,
-                    ^(HKSample *sample) {
+            samples([HKObjectType categoryTypeForIdentifier:HKCategoryTypeIdentifierSleepAnalysis], nil, tr("sleep"), group,
+                    answers, ^(HKSample *sample) {
                 answers->records.sleep.push_back({moment(sample.startDate, sample), moment(sample.endDate, sample),
                                                   stageOf(static_cast<HKCategorySample *>(sample).value)});
             });
@@ -252,7 +396,7 @@ private:
                 options:HKStatisticsOptionCumulativeSum
                 anchorDate:today
                 intervalComponents:oneDay];
-            dispatch_group_enter(group);
+            NSString *what = tr("steps").toNSString();
             query.initialResultsHandler = ^(HKStatisticsCollectionQuery *, HKStatisticsCollection *days, NSError *error) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     for (HKStatistics *day in days.statistics) {
@@ -260,11 +404,10 @@ private:
                             answers->records.steps.push_back({dayOf(day.startDate, calendar),
                                                               [sum doubleValueForUnit:HKUnit.countUnit]});
                     }
-                    keepError(answers, error);
-                    dispatch_group_leave(group);
+                    answered(what, group, answers, error);
                 });
             };
-            [m_store executeQuery:query];
+            run(query, what, group, answers);
             stepHours(group, answers);
         }
 
@@ -276,24 +419,29 @@ private:
 #endif
 
         QPointer<AppleHealth> self(this);
+        const int run = m_run;
+        watch(answers, run, 0);
         dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-            if (!self)
+            if (!self || self->m_run != run)
                 return;
             // Part of the records could look like all of them, so it is all or nothing.
             if (answers->error)
                 self->fail(QString::fromNSString(answers->error.localizedDescription));
+            else if (answers->noMedications)
+                self->fail(tr("Apple Health did not answer which medications the app may read. Try again with only "
+                              "Medications switched on, or switch it off to bring in the rest."));
             else
                 emit self->finished(answers->records, {});
         });
     }
 
-    void samples(HKSampleType *type, dispatch_group_t group, const std::shared_ptr<Answers> &shared,
-                 void (^take)(HKSample *))
+    void samples(HKSampleType *type, NSPredicate *which, const QString &name, dispatch_group_t group,
+                 const std::shared_ptr<Answers> &shared, void (^take)(HKSample *))
     {
         const std::shared_ptr<Answers> answers = shared; // the block needs a copy of its own
-        dispatch_group_enter(group);
+        NSString *what = name.toNSString();
         HKSampleQuery *query = [[HKSampleQuery alloc] initWithSampleType:type
-                                                               predicate:nil
+                                                               predicate:which
                                                                    limit:HKObjectQueryNoLimit
                                                          sortDescriptors:nil
                                                           resultsHandler:^(HKSampleQuery *, NSArray<HKSample *> *found,
@@ -301,11 +449,10 @@ private:
             dispatch_async(dispatch_get_main_queue(), ^{
                 for (HKSample *sample in found)
                     take(sample);
-                keepError(answers, error);
-                dispatch_group_leave(group);
+                answered(what, group, answers, error);
             });
         }];
-        [m_store executeQuery:query];
+        run(query, what, group, answers);
     }
 
     static void keepError(const std::shared_ptr<Answers> &answers, NSError *error)
@@ -316,6 +463,7 @@ private:
     }
 
     HKHealthStore *m_store = [[HKHealthStore alloc] init];
+    int m_run = 0; // answers to an earlier look are too late
 };
 }
 
