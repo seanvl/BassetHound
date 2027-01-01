@@ -579,20 +579,19 @@ QVariantList TidyModel::goals() const
             tr("What goes with %1").arg(name.isEmpty() ? tr("(no name)") : isMood(name) ? tr("my mood") : name), name);
     }
     // What a medication does is asked about the main measure, whichever that is.
-    constexpr size_t MostNamed = 3;
-    for (size_t i = 0; i < std::min(MostNamed, medications.size()); ++i) {
-        const auto &column = *medications[i];
-        add(QStringLiteral("dose:") + column.key, medications.size() == 1 ? tr("Whether my medication helps")
-                                                                         : tr("Whether %1 helps").arg(toQt(column.reading.name)));
+    // Those with the most records come first, as they are the likeliest to matter.
+    std::stable_sort(medications.begin(), medications.end(),
+                     [](const auto *a, const auto *b) { return a->facts.filled > b->facts.filled; });
+    for (const auto *column : medications) {
+        const QString name = toQt(column->reading.name);
+        add(QStringLiteral("dose:") + column->key, medications.size() == 1 ? tr("Whether my medication helps")
+                                                                          : tr("Whether %1 helps").arg(name), name);
     }
-    size_t mostSkips = MostNamed;
     for (const auto *column : medications) {
         if (column->doses[QStringLiteral("skipped")].toInt() == 0)
             continue;
         add(QStringLiteral("skip:") + column->key, medications.size() == 1 ? tr("What happens when I skip a dose")
-                : tr("When I skip %1").arg(toQt(column->reading.name)));
-        if (--mostSkips == 0)
-            break;
+                : tr("When I skip %1").arg(toQt(column->reading.name)), toQt(column->reading.name));
     }
     // One choice is no question.
     if (goals.size() == 1)

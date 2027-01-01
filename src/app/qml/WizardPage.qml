@@ -83,7 +83,7 @@ Item {
         Words {
             visible: screen.wizard.isLong && answers.options.length === 0
             quiet: true
-            text: qsTr("No column has that in its name.")
+            text: qsTr("Nothing has that in its name.")
         }
         // Made anew each time, so the names are those of the groups it starts with.
         Loader {

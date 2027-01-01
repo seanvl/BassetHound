@@ -292,6 +292,41 @@ private slots:
         QVERIFY(app.wizard()->summary().isEmpty());
     }
 
+    // However many there are, each can be chosen, and the one with the most records comes first.
+    void everyMedicationCanBeChosen()
+    {
+        HealthRecords many = records();
+        for (int number = 0; number < 8; ++number) {
+            const std::string name = std::string("Example ") + char('A' + number) + " 20 mg Tablet";
+            for (int day = First; day < First + 5 + number; ++day)
+                many.doses.push_back({{(day * 24LL + 8) * 3'600'000, 0}, name, 1, day == First + 2});
+        }
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.setGuided(true);
+        app.setHealth(std::make_unique<MadeUpHealth>(many));
+        app.createProject(QStringLiteral("Mine"));
+        app.importHealth(true, true, true, true);
+        WizardModel &wizard = *app.wizard();
+        QCOMPARE(wizard.step(), QStringLiteral("goal"));
+        QCOMPARE(app.tidy()->goals().size(), 3 + 8 + 8 + 1);
+        QCOMPARE(wizard.options()[3].toMap()[QStringLiteral("text")].toString(), QStringLiteral("Whether Example H helps"));
+        QCOMPARE(wizard.options().size(), 3 + 4 + 4 + 1); // three of each in sight, and a heading for the others
+        QVERIFY(option(app, QStringLiteral("Whether Example A helps")).isEmpty());
+        wizard.toggleGroup(wizard.options()[6].toMap()[QStringLiteral("heading")].toString());
+        QVERIFY(!option(app, QStringLiteral("Whether Example A helps")).isEmpty());
+        wizard.setSearch(QStringLiteral("example a"));
+        QCOMPARE(wizard.options().size(), 2); // whether it helps, and when it is skipped
+        wizard.choose(option(app, QStringLiteral("Whether Example A helps"))[QStringLiteral("key")].toString());
+        wizard.setSearch({});
+        QVERIFY(option(app, QStringLiteral("Whether Example A helps"))[QStringLiteral("chosen")].toBool());
+        app.skipQuestions();
+        QCOMPARE(app.page(), QStringLiteral("choose"));
+        app.finishChoosing();
+        QCOMPARE(app.layers().first().toMap()[QStringLiteral("name")].toString(), QStringLiteral("Example A"));
+        QCOMPARE(answer(app, QStringLiteral("goal")), QStringLiteral("Whether Example A helps"));
+    }
+
     void turningBackSavesNothing()
     {
         QTemporaryDir folder;
