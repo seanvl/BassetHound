@@ -111,6 +111,13 @@ void everyDayOfASpanHasARecord()
     set.reading.entry = Entry::Span;
     set.records = {{{Day(5)}, Day(7).toString()}};
     CHECK((daysWithRecords(set, Day(20)) == std::set<Day>{Day(5), Day(6), Day(7)}));
+
+    // A project with a recipe of its own has records on the days that it shows.
+    DataSet own = set;
+    own.reading.kind = Kind::Number;
+    own.workedOut = std::vector<Record>(1);
+    own.workedOut->front().when.day = Day(8);
+    CHECK((daysWithRecords(own, Day(20)) == std::set<Day>{Day(8)}));
 }
 }
 

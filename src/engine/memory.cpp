@@ -67,7 +67,7 @@ void readUse(Memory &memory, const Json &use)
 std::set<Day> daysWithRecords(const DataSet &set, Day until)
 {
     std::set<Day> days;
-    for (const Record &record : set.records) {
+    for (const Record &record : set.shown()) {
         const Day last = holdsSpans(set) ? spanEnd(record, until).value_or(record.when.day) : record.when.day;
         for (int day = record.when.day.number(); day <= last.number(); ++day)
             days.insert(Day(day));
