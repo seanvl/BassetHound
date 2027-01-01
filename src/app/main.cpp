@@ -4,6 +4,7 @@
 
 #include "appmodel.h"
 #include "healthfile.h"
+#include "trackpad.h"
 
 #include <QCommandLineParser>
 #include <QFileInfo>
@@ -338,6 +339,9 @@ int main(int argc, char *argv[])
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!window)
         return 1;
+#ifdef Q_OS_IOS
+    new Trackpad(window); // belongs to the window
+#endif
 
     if (parser.isSet(size)) {
         const QStringList parts = parser.value(size).split(QLatin1Char('x'));
