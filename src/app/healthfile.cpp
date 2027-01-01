@@ -46,9 +46,11 @@ public:
         for (const QJsonValue &mood : rows(kinds.mood, "moods"))
             records.moods.push_back({moment(mood[0]), mood[1].toDouble(), mood[2].toBool(), mood[3].toString().toStdString()});
         for (const QJsonValue &part : rows(kinds.sleep, "sleep"))
-            records.sleep.push_back({moment(part[0]), moment(part[1])});
+            records.sleep.push_back({moment(part[0]), moment(part[1]), part[2].toString(QStringLiteral("asleep")).toStdString()});
         for (const QJsonValue &day : rows(kinds.steps, "steps"))
             records.steps.push_back({fromQt(QDate::fromString(day[0].toString(), Qt::ISODate)), day[1].toDouble()});
+        for (const QJsonValue &hour : rows(kinds.steps, "stepHours"))
+            records.stepHours.push_back({moment(hour[0]), hour[1].toDouble()});
         for (const QJsonValue &dose : rows(kinds.medications, "doses"))
             records.doses.push_back({moment(dose[0]), dose[1].toString().toStdString(), dose[2].toDouble(1), dose[3].toBool()});
         emit finished(records, {});

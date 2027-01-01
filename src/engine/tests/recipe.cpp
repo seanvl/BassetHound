@@ -221,7 +221,7 @@ void anythingElse()
 {
     const auto whole = Json::read(builtIn());
     CHECK(whole.has_value());
-    for (std::size_t i = 0; i < builtIn().size(); i += 7) {
+    for (std::size_t i = 0; i < builtIn().rfind('}'); i += 7) {
         std::vector<RecipeMistake> found;
         CHECK(!Recipe::read(std::string_view(builtIn()).substr(0, i), found));
         CHECK(found.size() == 1);

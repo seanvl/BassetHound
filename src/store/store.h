@@ -6,6 +6,7 @@
 
 #include "dates.h"
 #include "json.h"
+#include "pieces.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -147,6 +148,14 @@ public:
     // Says that the user took a change back. It stays in the list as that.
     bool takeBack(std::int64_t earlier);
 
+    // The smaller pieces behind the records, see pieces.h. `now` is all that the source has, up
+    // to the start of the day `until`. Pieces that gave way are kept, but no longer read.
+    bool keepPieces(const std::string &data, const std::vector<Piece> &now, Day until);
+    // In order of time.
+    std::optional<std::vector<Piece>> pieces(const std::string &data) const;
+    // Until when the source was read. Nothing also if it never was.
+    std::optional<Day> piecesUntil(const std::string &data) const;
+
     // Projects. Deleting one keeps its data, and also the settings, so that it can come back.
     // `time` is when that was.
     bool save(const StoredProject &project);
@@ -175,6 +184,7 @@ private:
     bool run(const char *sql) const;
     bool fail(const std::string &what) const;
     bool keepEarlier(std::int64_t record, Change how);
+    bool hasPieces() const;
     bool put(const std::string &data, const StoredRecord &record);
     std::optional<std::vector<StoredData>> dataWhere(const char *condition, const std::string &value) const;
 

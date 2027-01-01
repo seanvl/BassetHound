@@ -54,6 +54,12 @@ public:
     // Returns an error to show, or nothing.
     QString markInHealth(const std::map<std::string, int> &versions);
 
+    // Keeps the smaller pieces behind the figures from a health app, for what the project has
+    // from there. False if that failed. The figures are saved all the same, and the next look
+    // at the source brings the pieces again.
+    bool keepPieces(const QString &project, const std::map<std::string, std::vector<basset::Piece>> &pieces,
+                    basset::Day until);
+
     // A deleted project can come back for 30 days. Its data stays in My data.
     QString remove(const QString &id);
     QString bringBack(const QString &id, const QString &name);

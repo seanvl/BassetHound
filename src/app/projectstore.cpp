@@ -585,6 +585,23 @@ QString ProjectStore::markInHealth(const std::map<std::string, int> &versions)
     return {};
 }
 
+bool ProjectStore::keepPieces(const QString &project, const std::map<std::string, std::vector<Piece>> &pieces, Day until)
+{
+    const Project *held = find(project);
+    if (!isOpen() || !held)
+        return false;
+    copyForToday();
+    const bool kept = m_store->change([&] {
+        return std::all_of(held->dataSets.begin(), held->dataSets.end(), [&](const DataSet &set) {
+            const auto own = set.source == healthRecipe().source ? pieces.find(set.column) : pieces.end();
+            return own == pieces.end() || m_store->keepPieces(set.id, own->second, until);
+        });
+    });
+    if (!kept) // so that it shows if it keeps failing
+        logRejected(toQt(healthRecipe().source), {QStringLiteral("smaller pieces: ") + toQt(m_store->lastError())});
+    return kept;
+}
+
 void ProjectStore::bringUpToDate(const Touched &touched)
 {
     for (const std::string &data : touched) {
@@ -686,6 +703,8 @@ QString ProjectStore::saveJoined(const Project &project, const std::string &kept
                 return false;
             touched.insert(data.id);
         }
+        // Doses are all that is joined, and they have no pieces. Those of anything else would
+        // have to move to the kept one first.
         return rest && all && m_store->erase(joined);
     });
     if (!done)

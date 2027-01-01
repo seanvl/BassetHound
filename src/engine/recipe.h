@@ -52,6 +52,7 @@ struct DailyRecipe : RecipeItem
     int dayStartsAt = 0; // minutes after midnight
     bool dayItEnds = true; // whether a stretch counts for the day it ends, not the day it starts
     bool overlapsOnce = true;
+    std::vector<std::string> leaveOut; // the stages of a night that are not sleep
     std::string unit;
     double unitsInHour = 1; // for a length of time
     int decimals = 0;

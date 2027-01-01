@@ -128,6 +128,8 @@ void addSleep(Rows &rows, std::vector<HealthRecords::Asleep> sleep, Day today, c
     std::int64_t counted = 0; // up to here, every minute has been counted
     bool any = false;
     for (const auto &part : sleep) {
+        if (std::find(recipe.leaveOut.begin(), recipe.leaveOut.end(), part.stage) != recipe.leaveOut.end())
+            continue;
         const std::int64_t start = any && recipe.overlapsOnce ? std::max(part.start.utc, counted) : part.start.utc;
         if (part.end.utc <= start)
             continue;
@@ -239,6 +241,23 @@ ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileE
         draft.readings[place++] = reading;
     }
     return draft;
+}
+
+std::map<std::string, std::vector<Piece>> piecesOf(const HealthRecords &records)
+{
+    std::map<std::string, std::vector<Piece>> pieces;
+    const auto add = [&](Column column, Piece piece) {
+        if (piece.end > piece.start && piece.day() < records.today)
+            pieces[Names[column]].push_back(std::move(piece));
+    };
+    for (const auto &part : records.sleep)
+        add(Sleep, {part.start.utc, part.end.utc, part.start.offset, part.stage});
+    for (const auto &hour : records.stepHours) {
+        // Rounded, so that another last digit in the next look is no change.
+        if (hour.count > 0)
+            add(StepCount, {hour.start.utc, hour.start.utc + Hour, hour.start.offset, rounded(hour.count, 2)});
+    }
+    return pieces;
 }
 
 }
