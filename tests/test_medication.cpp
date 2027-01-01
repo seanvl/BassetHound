@@ -221,6 +221,94 @@ private slots:
         QCOMPARE(row.days.count(*Day::from(2025, 2, 12)), size_t(0)); // no record
     }
 
+    // 40 mornings with 10 or 20 mg, a mood 2 hours later and another one in the evening.
+    void moodsInTheHoursAfterADose()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        QByteArray text = "Date,Mood,Pill\n";
+        const Day first = *Day::from(2025, 1, 1);
+        for (int i = 0; i < 40; ++i) {
+            const QByteArray day = toQt(Day(first.number() + i)).toString(Qt::ISODate).toUtf8();
+            const bool isMore = i * 7 % 5 < 2;
+            text += day + " 08:00,," + (isMore ? "20 mg" : "10 mg") + '\n';
+            text += day + " 10:00," + QByteArray::number((isMore ? 8 : 4) + i % 2) + ",\n";
+            text += day + " 21:30," + QByteArray::number(isMore ? 1 : 9) + ",\n";
+        }
+        app.importFile(write(text));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        const QString key = layerKey(app, QStringLiteral("Pill"));
+        const auto after = [&](const AppModel &in) {
+            return in.layerAnswer(key, 0)[QStringLiteral("medication")].toMap()[QStringLiteral("after")].toMap();
+        };
+        const auto current = [&](const AppModel &in, const char *name) {
+            const QVariantMap choice = after(in)[QLatin1String(name)].toMap();
+            return choice[QStringLiteral("values")].toList()[choice[QStringLiteral("current")].toInt()].toInt();
+        };
+        QVariantList sections = after(app)[QStringLiteral("sections")].toList();
+        QCOMPARE(sections.size(), 1); // no later doses
+        QVariantMap morning = sections[0].toMap();
+        QCOMPARE(morning[QStringLiteral("title")].toString(), QStringLiteral("Mood after a morning dose"));
+        QVariantList groups = morning[QStringLiteral("groups")].toList();
+        QCOMPARE(groups.size(), 2);
+        QCOMPARE(groups[0].toMap()[QStringLiteral("name")].toString(), QStringLiteral("10 mg"));
+        QCOMPARE(groups[0].toMap()[QStringLiteral("days")].toString(), QStringLiteral("24 moods, 2\u00a0h\u00a0after"));
+        QCOMPARE(groups[1].toMap()[QStringLiteral("days")].toString(), QStringLiteral("16 moods, 2\u00a0h\u00a0after"));
+        QVERIFY(groups[1].toMap()[QStringLiteral("share")].toDouble() > groups[0].toMap()[QStringLiteral("share")].toDouble());
+        QCOMPARE(after(app)[QStringLiteral("leftOut")].toString(),
+                 QStringLiteral("40 moods are left out: 40 with no dose in the 12 hours before."));
+        const QVariantMap answer = app.layerAnswer(key, 0);
+        const QString said = answer[QStringLiteral("sentence")].toString() + answer[QStringLiteral("more")].toString();
+        QVERIFY(said.contains(QStringLiteral("In the hours after a morning dose, your mood was better on 20\u00a0mg than on 10\u00a0mg.")));
+        QVERIFY(said.contains(QStringLiteral("not why")));
+
+        // The user decides how many hours count, and when the morning ends.
+        app.setHoursAfterDose(key, 24);
+        QCOMPARE(after(app)[QStringLiteral("leftOut")].toString(), QString());
+        QCOMPARE(after(app)[QStringLiteral("sections")].toList()[0].toMap()[QStringLiteral("groups")].toList()[0].toMap()[QStringLiteral("days")].toString(),
+                 QStringLiteral("48 moods, 13.5\u00a0h\u00a0after"));
+        app.setMorningUntil(key, 10);
+        app.setHoursAfterDose(key, 0); // not possible, so nothing changes
+        app.setMorningUntil(key, 24);
+        AppModel again(folder.path());
+        again.openProject(again.projects()[0].toMap()[QStringLiteral("id")].toString());
+        QCOMPARE(current(again, "hours"), 24);
+        QCOMPARE(current(again, "morningUntil"), 10);
+    }
+
+    void tooFewMoodsAfterADoseSayNothing()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write("Date,Mood,Pill\n2025-01-01 08:00,,10 mg\n2025-01-01 09:00,3,\n"
+                             "2025-01-02 08:00,,20 mg\n2025-01-02 08:30,9,\n2025-01-02,5,\n"));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        const auto after = [&] {
+            return app.layerAnswer(layerKey(app, QStringLiteral("Pill")), 0)[QStringLiteral("medication")].toMap()[QStringLiteral("after")].toMap();
+        };
+        const QVariantMap section = after()[QStringLiteral("sections")].toList()[0].toMap();
+        QVERIFY(section[QStringLiteral("note")].toString().startsWith(QStringLiteral("Too few moods")));
+        QCOMPARE(section[QStringLiteral("groups")].toList()[1].toMap()[QStringLiteral("days")].toString(), QStringLiteral("1 mood, 30\u00a0min\u00a0after"));
+        QCOMPARE(after()[QStringLiteral("leftOut")].toString(),
+                 QStringLiteral("1 mood is left out: 1 about a whole day or without a time."));
+    }
+
+    void withoutTimesThereIsNoAfter()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write(days()));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        const QVariantMap pill = app.layerAnswer(layerKey(app, QStringLiteral("Pill")), 0)[QStringLiteral("medication")].toMap();
+        QVERIFY(pill[QStringLiteral("after")].toMap().isEmpty());
+    }
+
     void aWeeklyDoseCountsForItsWeek()
     {
         QTemporaryDir folder;

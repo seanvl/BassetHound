@@ -6,15 +6,19 @@ import QtQuick
 import BassetHound
 
 // What only the answer about a medication has: how many doses were taken and skipped, the
-// measure at each dose and around skipped doses, and what days without a record were.
+// measure at each dose, around skipped doses and in the hours after a dose, and what days without a record were.
 Column {
     id: panel
 
     property var medication: ({}) // as in MedicationText
     property bool fromMiddle: false
     signal unmarkedChosen(int index)
+    signal hoursChosen(int hours)
+    signal morningChosen(int hour)
 
-    readonly property var sections: medication.sections ?? []
+    readonly property var after: medication.after ?? ({}) // only for a mood with times
+    readonly property bool hasAfter: after.sections !== undefined
+    readonly property var sections: (medication.sections ?? []).concat(after.sections ?? [])
 
     spacing: 10
 
@@ -62,6 +66,13 @@ Column {
                 model: section.modelData.groups
                 GroupBar { fromMiddle: panel.fromMiddle }
             }
+            Words {
+                visible: text !== ""
+                quiet: true
+                font.pixelSize: 14
+                topPadding: 4
+                text: section.modelData.note ?? ""
+            }
         }
     }
     Words {
@@ -69,6 +80,30 @@ Column {
         quiet: true
         font.pixelSize: 14
         text: qsTr("The upright line is Neutral. Bars to the right are better.")
+    }
+
+    // What counts as after a dose.
+    Words {
+        visible: panel.hasAfter && text !== ""
+        quiet: true
+        font.pixelSize: 14
+        text: panel.after.leftOut ?? ""
+    }
+    Choice {
+        visible: panel.hasAfter
+        width: parent.width
+        label: qsTr("A mood goes with the last dose for up to")
+        options: panel.after.hours?.texts ?? []
+        current: panel.after.hours?.current ?? -1
+        onChosen: index => panel.hoursChosen(panel.after.hours.values[index])
+    }
+    Choice {
+        visible: panel.hasAfter
+        width: parent.width
+        label: qsTr("Morning doses are those before")
+        options: panel.after.morningUntil?.texts ?? []
+        current: panel.after.morningUntil?.current ?? -1
+        onChosen: index => panel.morningChosen(panel.after.morningUntil.values[index])
     }
 
     Choice {

@@ -27,6 +27,7 @@ bool isClearlyDose(std::string_view text);
 // How much, for each unit. Empty when it is not known.
 using Amounts = std::map<std::string, double>;
 std::string inWords(const Amounts &amounts); // such as "20 mg"
+bool isLess(const Amounts &a, const Amounts &b); // 5 mg comes before 10 mg
 
 struct DoseDay
 {
