@@ -55,6 +55,8 @@ std::optional<Library> readLibrary(const QString &path)
     return Library::read({bytes.constData(), size_t(bytes.size())});
 }
 
+constexpr const char *StillOpen = "open"; // see StoredRecord::until
+
 // What is noted about a record besides its time and value.
 Json noted(const Record &record, bool aboutDay, const Json &old)
 {
@@ -234,14 +236,24 @@ void ProjectStore::loadAll()
 
     int unreadable = 0;
     std::map<std::string, std::optional<DataSet>> known;
+    std::map<std::string, Memory> memories;
     const auto stored = m_store->projects();
     for (const StoredProject &one : stored.value_or(std::vector<StoredProject>())) {
         auto project = Project::from(one.id, one.name, one.settings);
         const auto uses = m_store->uses(one.id);
         bool isWhole = project && uses;
         for (const Use &use : isWhole ? *uses : std::vector<Use>()) {
-            if (!known.count(use.data))
-                known[use.data] = read(use.data);
+            if (!known.count(use.data) && !memories.count(use.data)) {
+                if (const auto memory = readMemory(use.data))
+                    memories.emplace(use.data, *memory);
+                else
+                    known[use.data] = read(use.data);
+            }
+            if (const auto memory = memories.find(use.data); memory != memories.end()) {
+                project->memories.push_back(memory->second);
+                readUse(project->memories.back(), use.settings);
+                continue;
+            }
             const auto &set = known[use.data];
             isWhole = isWhole && set;
             if (set) {
@@ -269,7 +281,7 @@ std::optional<DataSet> ProjectStore::read(const std::string &data) const
     const auto records = stored ? m_store->records(data) : std::nullopt;
     const auto earlier = records ? m_store->earlier(data) : std::nullopt;
     DataSet set;
-    if (!earlier || !readFacts(set, stored->facts))
+    if (!earlier || isMemory(stored->facts) || !readFacts(set, stored->facts))
         return std::nullopt;
     set.id = stored->id;
     set.reading.name = stored->name;
@@ -287,6 +299,29 @@ std::optional<DataSet> ProjectStore::read(const std::string &data) const
     }
     follow(healthRecipe(), set);
     return set;
+}
+
+std::optional<Memory> ProjectStore::readMemory(const std::string &id) const
+{
+    const auto stored = isOpen() ? m_store->data(id) : std::nullopt;
+    if (!stored || !isMemory(stored->facts))
+        return std::nullopt;
+    const auto records = m_store->records(id);
+    const auto earlier = records && records->empty() ? m_store->earlier(id) : std::nullopt;
+    if (!records || (records->empty() && (!earlier || earlier->empty())))
+        return std::nullopt;
+    const StoredRecord &record = records->empty() ? earlier->back().was : records->front();
+    Memory memory;
+    memory.id = stored->id;
+    memory.text = record.value;
+    memory.first = record.when.day;
+    memory.last = record.until.value_or(record.when).day;
+    memory.stillGoing = record.status == StillOpen;
+    memory.onlyIn = stored->onlyIn;
+    memory.deleted = records->empty();
+    memory.record = record.id;
+    readFacts(memory, stored->facts);
+    return memory;
 }
 
 const Project *ProjectStore::find(const QString &id) const
@@ -330,7 +365,6 @@ bool ProjectStore::write(const Project &project, const QString &imported, Touche
     if (!m_store->save(StoredProject{project.id, project.name, project.settings()}))
         return false;
     const Project *before = find(toQt(project.id));
-    std::vector<Use> uses;
     std::int64_t import = 0;
     for (const DataSet &set : project.dataSets) {
         const DataSet *old = before ? before->find(set.id) : nullptr;
@@ -354,9 +388,62 @@ bool ProjectStore::write(const Project &project, const QString &imported, Touche
                 return false;
             touched.insert(set.id);
         }
-        uses.push_back({set.id, useOf(set)});
     }
-    return m_store->setUses(project.id, uses);
+    for (const Memory &memory : project.memories) {
+        if (!writeMemory(memory, before, touched))
+            return false;
+    }
+    return m_store->setUses(project.id, usesOf(project));
+}
+
+std::vector<Use> ProjectStore::usesOf(const Project &project)
+{
+    std::vector<Use> uses;
+    for (const DataSet &set : project.dataSets)
+        uses.push_back({set.id, useOf(set)});
+    for (const Memory &memory : project.memories)
+        uses.push_back({memory.id, useOf(memory)});
+    return uses;
+}
+
+bool ProjectStore::writeMemory(const Memory &memory, const Project *before, Touched &touched)
+{
+    const Memory *mine = before ? before->findMemory(memory.id) : nullptr;
+    const auto old = mine ? std::optional(*mine) : readMemory(memory.id);
+    const Json facts = factsOf(memory);
+    if (!old || old->text != memory.text || old->onlyIn != memory.onlyIn || factsOf(*old).write() != facts.write()) {
+        if (!m_store->save(StoredData{memory.id, memory.text, {}, memory.onlyIn, facts}))
+            return false;
+        touched.insert(memory.id);
+    }
+    if (old && old->deleted == memory.deleted && old->text == memory.text && old->first == memory.first
+        && old->last == memory.last && old->stillGoing == memory.stillGoing)
+        return true;
+    touched.insert(memory.id);
+    if (old && memory.deleted)
+        return old->deleted || m_store->remove(old->record);
+    if (old && old->deleted && !m_store->bringBack(old->record))
+        return false;
+    auto record = old ? m_store->record(old->record) : std::optional(StoredRecord());
+    if (!record)
+        return false;
+    record->when = {memory.first};
+    record->until = When{memory.last};
+    record->status = memory.stillGoing ? StillOpen : "";
+    record->value = memory.text;
+    return old ? m_store->correct(*record) : m_store->add(memory.id, {*record});
+}
+
+QString ProjectStore::bringBackMemory(const QString &id)
+{
+    copyForToday();
+    const auto memory = readMemory(id.toStdString());
+    if (!memory || !memory->deleted)
+        return {};
+    if (!m_store->bringBack(memory->record))
+        return notSaved();
+    bringUpToDate({memory->id});
+    return {};
 }
 
 bool ProjectStore::startAnew(const std::string &data, const Reading &reading, const std::string &except)
@@ -501,6 +588,18 @@ QString ProjectStore::markInHealth(const std::map<std::string, int> &versions)
 void ProjectStore::bringUpToDate(const Touched &touched)
 {
     for (const std::string &data : touched) {
+        if (const auto memory = readMemory(data)) {
+            for (Project &project : m_projects) {
+                for (Memory &mine : project.memories) {
+                    if (mine.id != data)
+                        continue;
+                    const Json use = useOf(mine);
+                    mine = *memory;
+                    readUse(mine, use);
+                }
+            }
+            continue;
+        }
         const auto set = read(data);
         for (Project &project : m_projects) {
             const auto mine = std::find_if(project.dataSets.begin(), project.dataSets.end(),
@@ -555,10 +654,7 @@ QString ProjectStore::saveJoined(const Project &project, const std::string &kept
             takesPlace(next, *now);
             if (!m_store->save(StoredProject{next.id, next.name, next.settings()}))
                 return false;
-            std::vector<Use> uses;
-            for (const DataSet &set : next.dataSets)
-                uses.push_back({set.id, useOf(set)});
-            if (!m_store->setUses(next.id, uses))
+            if (!m_store->setUses(next.id, usesOf(next)))
                 return false;
             changed.push_back(std::move(next));
         }
@@ -578,7 +674,19 @@ QString ProjectStore::saveJoined(const Project &project, const std::string &kept
             if (!m_store->setUses(other.id, next))
                 return false;
         }
-        return rest && m_store->erase(joined);
+        // What is remembered about the same thing is about the one that stays.
+        const auto all = m_store->allData();
+        for (StoredData data : all.value_or(std::vector<StoredData>())) {
+            auto memory = isMemory(data.facts) ? readMemory(data.id) : std::nullopt;
+            if (!memory || memory->about != joined)
+                continue;
+            memory->about = kept;
+            data.facts = factsOf(*memory);
+            if (!m_store->save(data))
+                return false;
+            touched.insert(data.id);
+        }
+        return rest && all && m_store->erase(joined);
     });
     if (!done)
         return notSaved();
@@ -625,7 +733,7 @@ QList<ProjectStore::Deleted> ProjectStore::deletedProjects() const
 ProjectStore::Held ProjectStore::heldFrom(const StoredData &data) const
 {
     Held held{toQt(data.id), toQt(data.name), toQt(data.source), m_store->summary(data.id).value_or(Summary()),
-              {}, {}, toQt(data.onlyIn)};
+              {}, {}, toQt(data.onlyIn), readMemory(data.id)};
     for (const StoredProject &project : m_store->usedBy(data.id).value_or(std::vector<StoredProject>()))
         (project.deleted.empty() ? held.projects : held.deletedProjects).append(toQt(project.name));
     return held;
@@ -645,8 +753,10 @@ QList<ProjectStore::Held> ProjectStore::heldFor(const Project &project) const
     QList<Held> all;
     const auto data = isOpen() ? m_store->dataFor(project.id) : std::nullopt;
     for (const StoredData &one : data.value_or(std::vector<StoredData>())) {
-        if (!project.find(one.id))
-            all.append(heldFrom(one));
+        if (project.find(one.id) || project.findMemory(one.id))
+            continue;
+        if (Held held = heldFrom(one); !held.memory || !held.memory->deleted)
+            all.append(std::move(held));
     }
     return all;
 }
@@ -692,6 +802,8 @@ QString ProjectStore::erase(const QString &data, QStringList *left)
                                       [&](const DataSet &other) { return other.id == id; });
         if (set != project.dataSets.end())
             project.dataSets.erase(set);
+        project.memories.erase(std::remove_if(project.memories.begin(), project.memories.end(),
+                                              [&](const Memory &memory) { return memory.id == id; }), project.memories.end());
         project.layers.erase(std::remove(project.layers.begin(), project.layers.end(), ChartItem(id)), project.layers.end());
         if (project.mainSet == id)
             project.mainSet.clear();

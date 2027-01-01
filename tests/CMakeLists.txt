@@ -17,6 +17,8 @@ add_library(app_models STATIC
     ${app}/layertext.cpp ${app}/layertext.h
     ${app}/logmodel.cpp ${app}/logmodel.h
     ${app}/medicationtext.cpp ${app}/medicationtext.h
+    ${app}/memorymodel.cpp ${app}/memorymodel.h
+    ${app}/memorytext.cpp ${app}/memorytext.h
     ${app}/mydatamodel.cpp ${app}/mydatamodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
@@ -30,7 +32,7 @@ target_include_directories(app_models PUBLIC ${app})
 # For projects that are easier to write as text.
 target_include_directories(app_models PUBLIC ${PROJECT_SOURCE_DIR}/src/engine/tests)
 target_link_libraries(app_models PUBLIC basset_engine basset_store Qt6::Network Qt6::Qml)
-foreach(name mydata projects import layers log medication yesno groups)
+foreach(name mydata projects import layers log medication memory yesno groups)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -128,6 +130,22 @@ add_screen_test(doses_each ${doses} --goal 2 --accept --doses each --size 1200x1
 add_screen_test(doses_together_phone ${doses} --goal 5 --accept --doses together --size 390x2200 --theme dark)
 add_screen_test(doses_yes_no ${doses} --accept --yes-no alike --size 1200x1100)
 add_screen_test(doses_log ${doses} --accept --log "Medication B=skipped" --size 800x1400)
+# From memory: under the chart, its own screens, and the one answer that counts it.
+set(memory --sample --memory "I have been sleeping well,2025-11-10,2025-12-10,,Sleep|A calm time at work,2025-12-01,2025-12-20,open")
+# This one can be counted, because it isn't about something with records.
+set(counted --sample --memory "I was less busy,2025-08-15,2025-10-10|A calm time at work,2025-12-01,2025-12-20")
+add_screen_test(memory ${memory} --size 1200x1100)
+add_screen_test(memory_phone ${memory} --size 390x1400 --theme dark)
+add_screen_test(memory_dates ${memory} --layers daylight --yes-no dates --size 1200x1100)
+add_screen_test(memory_alike_phone ${memory} --layers daylight --yes-no alike --size 390x1800)
+add_screen_test(memory_form ${memory} --memory-step form --size 390x1200)
+add_screen_test(memory_one ${memory} --memory-step one --size 390x844)
+add_screen_test(memory_question ${counted} --memory-step question --size 390x1000)
+add_screen_test(memory_answer ${counted} --memory-step count --size 1200x1100)
+add_screen_test(memory_answer_phone ${counted} --memory-step count --size 390x844 --theme dark)
+add_screen_test(memory_log ${memory} --log= --size 390x1400)
+add_screen_test(memory_manage ${memory} --edit --size 900x1100)
+add_screen_test(memory_my_data ${memory} --my-data --size 390x1100)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 

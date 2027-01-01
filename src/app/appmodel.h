@@ -12,6 +12,7 @@
 #include "healthsaver.h"
 #include "layerlist.h"
 #include "logmodel.h"
+#include "memorymodel.h"
 #include "mydatamodel.h"
 #include "projectlist.h"
 #include "projectstore.h"
@@ -40,7 +41,7 @@ class AppModel : public QObject
     QML_NAMED_ELEMENT(App)
     QML_SINGLETON
 
-    // "projects", "mydata", "import", "tidy", "check", "choose", "chart", "log" or "entries"
+    // "projects", "mydata", "import", "tidy", "check", "choose", "chart", "log", "entries" or "memory"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
     Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
@@ -57,6 +58,8 @@ class AppModel : public QObject
 
     Q_PROPERTY(TidyModel *tidy READ tidy CONSTANT)
     Q_PROPERTY(LogModel *log READ log CONSTANT)
+    // What the user remembers and did not record. It is background, and never data.
+    Q_PROPERTY(MemoryModel *memory READ memory CONSTANT)
     Q_PROPERTY(CheckModel *check READ check CONSTANT)
     Q_PROPERTY(YesNoModel *yesNo READ yesNo CONSTANT)
     // Whether the chart shows everything as yes or no.
@@ -103,6 +106,7 @@ public:
     bool hasData() const;
     TidyModel *tidy() { return &m_tidy; }
     LogModel *log() { return &m_log; }
+    MemoryModel *memory() { return &m_memory; }
     CheckModel *check() { return &m_check; }
     YesNoModel *yesNo() { return &m_yesNo; }
     bool asYesNo() const;
@@ -209,6 +213,8 @@ public:
     // Whether only this project may use it. No other project can use it at that time.
     Q_INVOKABLE void setOnlyHere(const QString &id, bool only);
     Q_INVOKABLE void shareWithAll(const QString &id);
+    // Brings back something from memory that was deleted, in every project that had it.
+    Q_INVOKABLE void bringBackMemory(const QString &id);
     // Deleting data is for good, in every project. The user has to type `words` first.
     Q_INVOKABLE void askToDelete(const QString &id);
     Q_INVOKABLE void keepData(); // the answer is no
@@ -256,6 +262,8 @@ private:
     // After data went away: takes it off the screen for managing data.
     void leaveData(const QString &id);
     void setView(basset::View view);
+    // The first and last day on the chart. Nothing where days are not in order of date.
+    std::optional<basset::DayRange> shownDays(int days) const;
 
     void changeMedication(const QString &key, const std::function<void(basset::MedicationChoices &)> &change);
     // Whether it can go on the chart right now.
@@ -284,6 +292,7 @@ private:
     TidyModel m_tidy; // needs m_store
     LayerList m_layerList;
     LogModel m_log;
+    MemoryModel m_memory; // needs m_store
     CheckModel m_check;
     YesNoModel m_yesNo;
     GroupsModel m_groups;

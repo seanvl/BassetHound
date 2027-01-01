@@ -30,6 +30,8 @@ about screens or where files are kept, so it builds and is tested by itself with
 - A **reading** says how to understand those values: the name, the unit, what kind
   of value it is, and how several values on one day become one. Changing a reading
   never changes a record.
+- A **memory** is what the user remembers about a stretch of time and did not record. It is
+  never a data set, so no calculation can meet one by accident.
 - A **recipe** says how data from one source is read and shown, such as when a night starts.
   It is a JSON file that people can read, and holds no code.
 - A **draft** is a file that has been read but not saved yet.
@@ -107,14 +109,15 @@ writing to a health app are never up to a recipe.
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Eight
+projects, says which screen shows, and is the only one that saves a project. Nine
 parts are models of their own: `App.list` is the project list (`projectlist`),
 `App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
 can go on the chart (`layerlist`). The question after an import and the panel at the
 top right of the chart both show that last one. `App.log` is logging by hand
 (`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
 where the user groups their moods (`groupsmodel`). `App.myData` is everything in My data
-(`mydatamodel`), and what of it a project can still add. `App.healthSaver` is described above.
+(`mydatamodel`), and what of it a project can still add. `App.memory` is what
+the user remembers and did not record (`memorymodel`). `App.healthSaver` is described above.
 
 **Logging by hand**
 
@@ -215,6 +218,25 @@ back, never changes a record.
 In what is saved, a medication is a `category` that has `medication` next to it, so an older
 app shows it as words and loses nothing.
 
+**Data from memory**
+
+1. `memorymodel` runs its screens (`MemoryPage.qml`, with `MemoryForm.qml`), and saves what
+   the user writes down in `Project::memories`, apart from the data sets.
+2. `MemoryRows.qml` shows it as a striped band under the chart, always marked "From memory".
+   One that is still going ends on the day when the user last said so. The screen for
+   logging asks whether it is still true.
+3. It is background only. `matchMemory()` in the engine is the one place that compares it,
+   after the user read a warning and ticked a box. That counts one of them, in one answer.
+   `memorymodel` forgets it when another screen shows, and never saves it.
+4. Days with records of the same thing are left out there, because records are always used
+   instead of memory. The other days are days the user said nothing about, not a no.
+   `memorytext` has the words of that answer.
+
+In My data each is a note with `fromMemory` in its facts and one record: the words, the first
+day, and the last one in `until`. An older app shows a note, which it never compares.
+Deleting one keeps it in the database, so it can come back. Only "Delete for good" in
+My data erases it.
+
 **Saving**
 
 All data and all projects are in one SQLite database, `my-data/my-data.db`. What is saved
@@ -280,6 +302,7 @@ keep all of these without using them.
 | Doses, skipped doses and how a medication is compared | `src/engine/medication.cpp`, and `src/app/medicationtext.cpp` for the words |
 | Moods in the user's own groups | `src/engine/groups.cpp`, and `src/app/groupsmodel.cpp` for the screen |
 | Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
+| Data from memory | `src/app/memorymodel.cpp`, and `src/engine/memory.cpp` for what is compared |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
 | What can go on the chart, what comes ticked, and the search in that list | `src/app/layerlist.cpp` |
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
@@ -293,7 +316,7 @@ keep all of these without using them.
   file for each subject.
 - `src/store/tests` checks that saved data stays safe.
 - `tests/test_projects.cpp`, `test_mydata.cpp`, `test_import.cpp`, `test_layers.cpp`,
-  `test_log.cpp`, `test_medication.cpp`, `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without
+  `test_log.cpp`, `test_medication.cpp`, `test_memory.cpp`, `test_yesno.cpp` and `test_groups.cpp` check what the screens do, without
   drawing them.
 - `tests/CMakeLists.txt` also starts the real app, once for each screen, and fails if
   a screen gives a warning. The pictures are in `build/linux/tests` on Linux.

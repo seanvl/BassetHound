@@ -343,6 +343,12 @@ const DataSet *Project::find(std::string_view dataSet) const
     return it == dataSets.end() ? nullptr : &*it;
 }
 
+const Memory *Project::findMemory(std::string_view id) const
+{
+    const auto it = std::find_if(memories.begin(), memories.end(), [&](const Memory &memory) { return memory.id == id; });
+    return it == memories.end() ? nullptr : &*it;
+}
+
 std::optional<DayRange> Project::recordedDays() const
 {
     std::optional<DayRange> days;
