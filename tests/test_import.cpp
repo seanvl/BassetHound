@@ -114,6 +114,41 @@ private slots:
         QCOMPARE(app.page(), QStringLiteral("chart"));
     }
 
+    // Medications first, and the rest later.
+    void healthIsReadInTwoParts()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds) override {}
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        auto made = std::make_unique<MadeUp>();
+        MadeUp *health = made.get();
+        app.setHealth(std::move(made));
+        app.createProject(QStringLiteral("Mine"));
+        HealthRecords doses;
+        HealthRecords all;
+        doses.today = all.today = Day(20010);
+        for (int day = 20000; day < 20010; ++day) {
+            doses.doses.push_back({{day * 86'400'000LL + 1000, 0}, "Example 20 MG Oral Tablet"});
+            all.moods.push_back({{day * 86'400'000LL + 2000, 0}, 0.1 * (day % 10), true});
+        }
+        all.doses = doses.doses;
+        app.importHealth(false, false, false, true);
+        emit health->finished(doses, {});
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        app.showImport();
+        app.importHealth(true, true, true, true);
+        emit health->finished(all, {});
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        const QString holds = app.projects()[0].toMap()[QStringLiteral("holds")].toString();
+        QCOMPARE(holds.count(QStringLiteral("Example")), 1); // not there twice
+        QVERIFY(holds.contains(QStringLiteral("Mood")));
+    }
+
     void healthIsChecked()
     {
         struct MadeUp : HealthReader
