@@ -35,7 +35,8 @@ struct Answers
 // Health sometimes never answers. Nothing here waits longer than this, in seconds.
 constexpr int ForPanelToClose = 5;
 constexpr int ForMedicationList = 10;
-constexpr int ForQuestion = 20; // while no panel is open, as the user may take long to choose
+constexpr int ForQuestion = 180; // while no panel is open, as the user may take long to choose
+constexpr int BetweenLooks = 5; // whether the question was answered without Health saying so
 constexpr int ForRecords = 60; // since the last answer
 
 void after(double seconds, dispatch_block_t then)
@@ -214,21 +215,37 @@ private:
         waitForChoice(kinds, run, isAnswered, ForQuestion);
     }
 
-    // Without an answer, reading shows what Health allows.
+    // Health may not say that the user is done. Medications that can be read show it too.
     API_AVAILABLE(ios(26.0))
     void waitForChoice(Kinds kinds, int run, const std::shared_ptr<bool> &answered, int patience)
     {
         const std::shared_ptr<bool> isAnswered = answered; // the block needs a copy of its own
         QPointer<AppleHealth> self(this);
-        after(1, ^{
+        after(BetweenLooks, ^{
             if (*isAnswered || !self || self->m_run != run)
                 return;
-            if (patience > 0) {
-                self->waitForChoice(kinds, run, isAnswered, isCovered() ? ForQuestion : patience - 1);
+            if (isCovered()) {
+                self->waitForChoice(kinds, run, isAnswered, ForQuestion);
                 return;
             }
-            *isAnswered = true;
-            self->query(kinds, false);
+            if (patience <= 0) {
+                *isAnswered = true;
+                self->query(kinds, false);
+                return;
+            }
+            HKUserAnnotatedMedicationQuery *look = [[HKUserAnnotatedMedicationQuery alloc]
+                initWithPredicate:nil
+                            limit:1
+                   resultsHandler:^(HKUserAnnotatedMedicationQuery *, HKUserAnnotatedMedication *found, BOOL, NSError *) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!found || *isAnswered || !self || self->m_run != run)
+                        return;
+                    *isAnswered = true;
+                    self->query(kinds);
+                });
+            }];
+            [self->m_store executeQuery:look];
+            self->waitForChoice(kinds, run, isAnswered, patience - BetweenLooks);
         });
     }
 #endif
