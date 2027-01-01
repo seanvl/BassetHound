@@ -54,8 +54,17 @@ bool TidyModel::read(const QUrl &url)
         return false;
     }
 
+    // Part of a file could look like all of it.
+    const qint64 size = file.size();
+    const QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError || bytes.size() < size) {
+        reject(name, tr("The app could not read all of this file (%1)").arg(file.errorString()),
+               tr("If it is in a cloud folder, wait until it is on this device. Then choose it again."));
+        return false;
+    }
+
     FileError error;
-    ImportDraft draft = readDraft(file.readAll(), error);
+    ImportDraft draft = readDraft(bytes, error);
     m_fromHealth = false;
     return take(name, std::move(draft), error);
 }

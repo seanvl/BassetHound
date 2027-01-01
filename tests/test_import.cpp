@@ -149,6 +149,18 @@ private slots:
         QVERIFY(holds.contains(QStringLiteral("Mood")));
     }
 
+#ifdef Q_OS_LINUX
+    void aFileThatCantBeReadIsSaid()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        // It opens, and then reading it fails.
+        app.importFile(QUrl::fromLocalFile(QStringLiteral("/proc/self/mem")));
+        QVERIFY(app.problem()[QStringLiteral("first")].toString().contains(QStringLiteral("could not read all")));
+    }
+#endif
+
     void healthIsChecked()
     {
         struct MadeUp : HealthReader

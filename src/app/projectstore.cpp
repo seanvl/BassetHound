@@ -215,8 +215,13 @@ void ProjectStore::copyForToday()
     m_folder.mkpath(QStringLiteral("copies"));
     const QString path = m_folder.filePath(QStringLiteral("copies/") + CopyName.arg(today.toString(Qt::ISODate)));
     // If this fails, the older copies stay, and the next day has another chance.
-    if (QFile::exists(path) || !m_store->copyTo(toPath(path)))
+    if (QFile::exists(path))
         return;
+    if (!m_store->copyTo(toPath(path))) {
+        m_notice = tr("The app could not make today's safety copy of your data. Your data itself is fine. Check that this "
+                      "device has free space.");
+        return;
+    }
     const QStringList all = copies();
     for (int i = MostCopies; i < all.size(); ++i)
         QFile::remove(all[i]);
