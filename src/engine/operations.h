@@ -43,6 +43,8 @@ struct ListValue
 {
     std::string name;
     std::optional<double> number = {}; // the one that came with it or that the user gave it
+    // Open and Deferred can both be "Not fixed". A word can be in several groups.
+    std::vector<std::string> groups = {};
 };
 
 // What a data set is.
@@ -50,7 +52,7 @@ struct Nature
 {
     ValueType type = ValueType::Number;
     Timing timing = Timing::Moment;
-    Adding adding = Adding::DoesNotAddUp;
+    Adding adding = Adding::DoesNotAddUp; // also for the numbers of words, such as weights
     std::vector<ListValue> values = {}; // for Ordered from the lowest to the highest
     int dayStartsAt = 0; // minutes after midnight; for TimeOfDay, where its order begins
     // Whether an empty day between the first and the last record means that there was nothing.
@@ -98,10 +100,22 @@ struct DayFigures
 };
 
 // The figure for each day that has one. Records are in order of time. Any, All and Percent need
-// `chosen`. With it, Count is about those values alone, and 0 on a day that only has others.
-// What lasts until the next record, or until the end of a span, lasts up to `until` at most.
+// `chosen`, which are words or groups of them. With it, Count is about those alone, and 0 on a
+// day that only has others. What lasts until the next record, or until the end of a span, lasts
+// up to `until` at most.
 DayFigures work(Operation operation, const std::vector<Record> &records, const Nature &nature, const Reading &reading,
                 Day until, const std::vector<std::string> &chosen = {});
+
+// How often a word occurs.
+struct WordCount
+{
+    std::string name; // as it is in the list, or else as it was written first
+    int count = 0;
+    bool isListed = true;
+};
+// The words in the list, in its order and also those that never occur, and then the ones that
+// are not in it, for the user to say where they belong. Records keep the word they came with.
+std::vector<WordCount> wordsIn(const std::vector<Record> &records, const Nature &nature);
 
 // What the app knows about a data set today, in these terms. Nothing for a medication, which
 // has rules of its own. The operation gives the same figures as daily(), with "yes" as what is

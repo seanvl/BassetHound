@@ -100,10 +100,12 @@ static void numbers()
     // As often as another one is not the most common.
     SAME(figures(Operation::MostCommon, {at(Monday, 8, "3"), at(Monday, 9, "1")}, amounts), "0=?");
     // Without a time, nothing says which one was last, unless they are the same.
-    SAME(figures(Operation::Last, {at(Monday, -1, "3"), at(Monday, -1, "1"), at(Tuesday, -1, "4"), at(Tuesday, -1, "4")},
+    SAME(figures(Operation::Last, {at(Monday, -1, "3"), at(Monday, -1, "1"), at(Tuesday, -1, "4"),
+                                     at(Tuesday, -1, "4")},
                  amounts), "0=? 1=4");
     SAME(figures(Operation::Last, {at(Monday, 8, "3"), at(Monday, 8, "1")}, amounts), "0=?");
-    const DayFigures unread = work(Operation::Sum, {at(Monday, 8, "3"), at(Monday, 9, "lots")}, amounts, Reading(), Thursday);
+    const DayFigures unread = work(Operation::Sum, {at(Monday, 8, "3"), at(Monday, 9, "lots")}, amounts,
+                                   Reading(), Thursday);
     SAME(shown(unread), "0=3");
     SAME(unread.unread, 1);
 }
@@ -118,7 +120,8 @@ static void emptyDays()
     SAME(figures(Operation::Count, records, amounts), "0=1 1=0 2=1");
     SAME(figures(Operation::Average, records, amounts), "0=3 2=2"); // of nothing there is none
     // A day with only a record that can't be read is not an empty one.
-    SAME(figures(Operation::Sum, {at(Monday, 8, "3"), at(Tuesday, 8, "lots"), at(Wednesday, 9, "2")}, amounts), "0=3 1=? 2=2");
+    SAME(figures(Operation::Sum, {at(Monday, 8, "3"), at(Tuesday, 8, "lots"), at(Wednesday, 9, "2")},
+                 amounts), "0=3 1=? 2=2");
     Nature answers = nature(ValueType::YesNo);
     answers.emptyIsNone = true;
     SAME(figures(Operation::Any, {at(Monday, 8, "yes"), at(Wednesday, 8, "no")}, answers, {"yes"}), "0=1 1=0 2=0");
@@ -133,7 +136,8 @@ static void changes()
     SAME(figures(Operation::Change, records, meter), "0=? 1=10 2=? 3=5");
     SAME(figures(Operation::Change, records, nature(ValueType::Number)), "0=? 1=10 2=-107 3=5");
     // It went down and up again within a day.
-    SAME(figures(Operation::Change, {at(Monday, 8, "100"), at(Tuesday, 8, "2"), at(Tuesday, 9, "120")}, meter), "0=? 1=?");
+    SAME(figures(Operation::Change, {at(Monday, 8, "100"), at(Tuesday, 8, "2"), at(Tuesday, 9, "120")},
+                 meter), "0=? 1=?");
 }
 
 static void lists()
@@ -152,12 +156,38 @@ static void lists()
 
     // Each category counts, also when another one came later that day.
     const Nature categories = nature(ValueType::Words, Timing::WholeDay);
-    const std::vector<Record> bought{at(Monday, -1, "Restaurant"), at(Monday, -1, "Sundries"), at(Monday, -1, "Restaurant"),
+    const std::vector<Record> bought{at(Monday, -1, "Restaurant"), at(Monday, -1, "Sundries"),
+                                     at(Monday, -1, "Restaurant"),
                                      at(Monday, -1, "Groceries"), at(Wednesday, -1, "Fuel")};
     SAME(figures(Operation::Count, bought, categories), "0=4 2=1");
     SAME(figures(Operation::Count, bought, categories, {"restaurant"}), "0=2 2=0");
     SAME(figures(Operation::Any, bought, categories, {"Restaurant"}), "0=1 2=0");
     SAME(figures(Operation::Any, bought, categories, {"Fuel", "Groceries"}), "0=1 2=1");
+}
+
+static void groups()
+{
+    Nature status = nature(ValueType::Words, Timing::WholeDay);
+    status.values = {{"Open", 3, {"Not fixed", "Active"}}, {"Deferred", 1, {"Not fixed"}}, {"Closed", 0}};
+    const std::vector<Record> records{at(Monday, -1, "Open"), at(Monday, -1, "deferred"), at(Monday, -1, "Closed"),
+                                      at(Monday, -1, "On  hold"), at(Tuesday, -1, "Closed")};
+    SAME(figures(Operation::Count, records, status, {"not fixed"}), "0=2 1=0");
+    SAME(figures(Operation::Count, records, status, {"Active", "Not fixed"}), "0=2 1=0"); // never twice
+    SAME(figures(Operation::Percent, records, status, {"Deferred"}), "0=25 1=0");
+    SAME(figures(Operation::Count, records, status, {" "}), "");
+
+    std::string words;
+    for (const WordCount &word : wordsIn(records, status))
+        words += word.name + (word.isListed ? " " : " (new) ") + std::to_string(word.count) + "; ";
+    SAME(words, "Open 1; Deferred 1; Closed 2; On hold (new) 1; ");
+
+    // Weights are summed only when they add up, and a word without one is left out.
+    CHECK(!fits(Operation::Sum, status));
+    status.adding = Adding::AddsUp;
+    SAME(figures(Operation::Sum, records, status), "0=4 1=0");
+    SAME(work(Operation::Sum, records, status, Reading(), Thursday).unread, 1);
+    status.values[2].number.reset();
+    CHECK(!fits(Operation::Sum, status));
 }
 
 static void answers()
@@ -231,6 +261,7 @@ int main()
     emptyDays();
     changes();
     lists();
+    groups();
     answers();
     timesOfDay();
     lasting();

@@ -52,6 +52,24 @@ std::optional<std::size_t> placeOf(const std::string &word, const Nature &nature
     return std::nullopt;
 }
 
+// The words that are meant, with those of a group for its name.
+std::set<std::string> wordsFor(const std::vector<std::string> &chosen, const Nature &nature)
+{
+    std::set<std::string> words;
+    for (const std::string &name : chosen) {
+        const std::string word = asWord(name, nature);
+        if (!word.empty())
+            words.insert(word);
+        const std::string group = lower(simplified(name));
+        for (const ListValue &value : nature.values) {
+            if (std::any_of(value.groups.begin(), value.groups.end(),
+                            [&](const std::string &one) { return lower(simplified(one)) == group; }))
+                words.insert(asWord(value.name, nature));
+        }
+    }
+    return words;
+}
+
 // Whether the entries have an order within the day. Two that are the same need none.
 bool isOrdered(const std::vector<Value> &entries)
 {
@@ -126,13 +144,12 @@ std::optional<double> figure(Operation operation, const std::vector<Value> &entr
     case Operation::Middle:
         return middle(std::move(numbers), nature.type == ValueType::Number);
     case Operation::Average:
-        if (nature.type == ValueType::Ordered) {
+    case Operation::Sum:
+        if (nature.type != ValueType::Number) {
             for (double &number : numbers)
                 number = *nature.values[static_cast<std::size_t>(number)].number;
         }
-        return combined(numbers, Combine::Average);
-    case Operation::Sum:
-        return combined(numbers, Combine::Total);
+        return combined(numbers, operation == Operation::Sum ? Combine::Total : Combine::Average);
     case Operation::Any:
         return count() > 0 ? 1 : 0;
     case Operation::All:
@@ -205,6 +222,7 @@ bool fits(Operation operation, const Nature &nature)
     if (nature.timing == Timing::Span)
         return operation == Operation::Count || operation == Operation::Inside || operation == Operation::Length;
     const bool isNumber = type == ValueType::Number;
+    const bool isWordWithNumber = (type == ValueType::Ordered || type == ValueType::Words) && hasNumbers(nature);
     const bool hasOrder = isNumber || type == ValueType::Ordered || type == ValueType::TimeOfDay;
     switch (operation) {
     case Operation::Count:
@@ -223,9 +241,9 @@ bool fits(Operation operation, const Nature &nature)
     case Operation::Middle:
         return hasOrder;
     case Operation::Average:
-        return (isNumber && nature.adding != Adding::Counter) || (type == ValueType::Ordered && hasNumbers(nature));
+        return (isNumber && nature.adding != Adding::Counter) || isWordWithNumber;
     case Operation::Sum:
-        return isNumber && nature.adding == Adding::AddsUp && nature.timing != Timing::UntilNext;
+        return (isNumber || isWordWithNumber) && nature.adding == Adding::AddsUp && nature.timing != Timing::UntilNext;
     case Operation::Change:
         return isNumber;
     case Operation::Any:
@@ -287,9 +305,9 @@ DayFigures work(Operation operation, const std::vector<Record> &records, const N
     if (nature.timing == Timing::Span)
         return workSpans(operation, records, until);
 
-    std::set<std::string> words;
-    for (const std::string &word : isList(nature.type) ? chosen : std::vector<std::string>())
-        words.insert(asWord(word, nature));
+    const auto words = isList(nature.type) ? wordsFor(chosen, nature) : std::set<std::string>();
+    if (isList(nature.type) && words.empty() && !chosen.empty())
+        return {}; // or it would count everything
     // Counting needs no number, and so a word that isn't in the list counts too.
     const bool needsNumber = !needsChosen && operation != Operation::Count && operation != Operation::CountDifferent;
     DayFigures result;
@@ -349,6 +367,26 @@ DayFigures work(Operation operation, const std::vector<Record> &records, const N
         }
     }
     return result;
+}
+
+std::vector<WordCount> wordsIn(const std::vector<Record> &records, const Nature &nature)
+{
+    std::vector<WordCount> words;
+    std::map<std::string, std::size_t> places;
+    for (const ListValue &value : nature.values) {
+        if (places.emplace(asWord(value.name, nature), words.size()).second)
+            words.push_back({value.name});
+    }
+    for (const Record &record : records) {
+        const std::string word = asWord(record.text, nature);
+        if (word.empty())
+            continue;
+        const auto [place, isNew] = places.emplace(word, words.size());
+        if (isNew)
+            words.push_back({simplified(record.text), 0, false});
+        ++words[place->second].count;
+    }
+    return words;
 }
 
 std::optional<Nature> natureOf(const Reading &reading)
