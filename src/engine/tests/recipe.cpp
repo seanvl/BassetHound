@@ -183,6 +183,20 @@ void news()
     std::string asking = changed("use the new figure", "ask");
     asking = changed("use the new figure", "ask", asking);
     SAME(look(read(asking)).questions.size(), 1u);
+
+    // Projects that use the same data go by the most careful recipe.
+    const Recipe &usual = healthRecipe();
+    const Recipe longer = read(changed("30 minutes", "90 minutes"));
+    const Recipe shorter = read(changed("30 minutes", "5 minutes"));
+    CHECK(!mostCareful(usual, {usual, usual}).steps->askWhenChanged);
+    CHECK(mostCareful(usual, {usual, read(asking)}).steps->askWhenChanged);
+    SAME(mostCareful(usual, {shorter}).mood->sameEntryWithin, 5);
+    SAME(mostCareful(usual, {shorter, usual}).mood->sameEntryWithin, 30);
+    SAME(mostCareful(usual, {longer, shorter}).mood->sameEntryWithin, 90);
+    SAME(mostCareful(usual, {}).mood->sameEntryWithin, 30);
+    Recipe without = shorter; // then the built-in rules count
+    without.mood.reset();
+    SAME(mostCareful(usual, {without}).mood->sameEntryWithin, 30);
 }
 
 void mistakes()

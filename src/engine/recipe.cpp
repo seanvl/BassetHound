@@ -513,8 +513,9 @@ MedicationRecipe readMedications(Block &block, Block &bringIn)
 }
 
 template<typename T>
-void put(std::optional<T> &place, T item, Block &block)
+void put(std::optional<T> &place, T item, Block &block, const std::string &id)
 {
+    item.id = id;
     if (place)
         block.wrong(block.json().line(), "Two items read the same thing from the source.", "Take one of them out.");
     place = std::move(item);
@@ -592,13 +593,13 @@ std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMist
             const std::string read = bringIn.json()["read"].toText();
             const std::size_t what = bringIn.choice("read", {"State of Mind", "Sleep", "Steps", "Medications"});
             if (read == "State of Mind")
-                put(recipe.mood, readMood(block, bringIn), block);
+                put(recipe.mood, readMood(block, bringIn), block, id);
             else if (what == 1)
-                put(recipe.sleep, readDaily(block, bringIn, true), block);
+                put(recipe.sleep, readDaily(block, bringIn, true), block, id);
             else if (what == 2)
-                put(recipe.steps, readDaily(block, bringIn, false), block);
+                put(recipe.steps, readDaily(block, bringIn, false), block, id);
             else if (what == 3)
-                put(recipe.medications, readMedications(block, bringIn), block);
+                put(recipe.medications, readMedications(block, bringIn), block, id);
             else
                 continue; // nobody knows what belongs in it
         } else {

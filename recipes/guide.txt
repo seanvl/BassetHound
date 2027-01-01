@@ -39,6 +39,10 @@ It is for people and for checking, and you can leave it out. Apple Health decide
 
 A line that is called note is for people. The app skips it, and you can add your own.
 
+# Data in several projects
+
+Projects can use the same data. What Check for new data changes there counts for all of them, so the app follows the most careful of their recipes: if one of them says "ask", the app asks, and for sameEntryWithin the longest time counts.
+
 # If there is a mistake
 
 The app checks the whole file before it uses any of it. It names the line and says how to fix it. Until then, a project keeps the recipe it has.

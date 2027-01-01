@@ -90,6 +90,33 @@ void workOutDays(DataSet &set, const std::vector<Piece> &pieces, std::optional<D
     set.workedOut = std::move(shown);
 }
 
+// The columns that the chart can open on, the best first, whatever the recipe calls them.
+std::vector<std::string> opensOn(const Recipe &recipe)
+{
+    std::vector<std::string> columns;
+    for (const std::string &id : recipe.openOn) {
+        if (recipe.mood && recipe.mood->id == id)
+            columns.emplace_back("Mood");
+        else if (recipe.sleep && recipe.sleep->id == id)
+            columns.emplace_back("Sleep");
+        else if (recipe.steps && recipe.steps->id == id)
+            columns.emplace_back("Steps");
+    }
+    return columns;
+}
+
+// The first of them that the project has, or null.
+const DataSet *firstOf(const std::vector<std::string> &columns, const Recipe &recipe, const Project &project)
+{
+    for (const std::string &column : columns) {
+        for (const DataSet &set : project.dataSets) {
+            if (set.source == recipe.source && set.column == column && set.reading.canBeMain())
+                return &set;
+        }
+    }
+    return nullptr;
+}
+
 // Leaves out what the recipe doesn't read, apart from what was logged here.
 template<typename Reads>
 void leaveOut(DataSet &set, Reads reads)
@@ -167,6 +194,10 @@ void workOut(DataSet &set, const std::vector<Piece> &pieces, std::optional<Day> 
 
 void showAs(const Recipe &recipe, const Recipe &before, Project &project)
 {
+    if (opensOn(recipe) != opensOn(before)) {
+        if (const DataSet *first = firstOf(opensOn(recipe), recipe, project))
+            project.mainSet = first->id;
+    }
     const auto change = [](auto &shown, const auto &now, const auto &then) {
         if (!isSame(now, then))
             shown = now;
@@ -201,6 +232,22 @@ std::string withChoices(std::string text, const Project &project)
     const auto recipe = Recipe::read(text, mistakes);
     if (!recipe)
         return text;
+    // Only if the recipe would open on another one that the project has too.
+    const DataSet *main = project.mainMeasure();
+    const DataSet *first = firstOf(opensOn(*recipe), *recipe, project);
+    if (main && first && main != first && main->source == recipe->source) {
+        const auto idOf = [&](const auto &item) { return item ? item->id : std::string(); };
+        const std::string id = main->column == "Mood" ? idOf(recipe->mood) : main->column == "Sleep"
+            ? idOf(recipe->sleep) : main->column == "Steps" ? idOf(recipe->steps) : std::string();
+        Json list = Json::list();
+        list.add(id);
+        for (const std::string &other : recipe->openOn) {
+            if (other != id)
+                list.add(other);
+        }
+        if (!id.empty())
+            text = withSetting(text, {}, "chart.openOn", list);
+    }
     for (const DataSet &set : project.dataSets) {
         if (set.source != recipe->source)
             continue;

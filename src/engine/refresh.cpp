@@ -227,6 +227,29 @@ void keepOurs(DataSet &set, const Record &record)
 }
 }
 
+Recipe mostCareful(const Recipe &builtIn, const std::vector<Recipe> &used)
+{
+    Recipe rules = builtIn;
+    const auto take = [&](auto item) {
+        if (!(rules.*item))
+            return;
+        bool asks = used.empty() && (rules.*item)->askWhenChanged;
+        int within = used.empty() ? (rules.*item)->sameEntryWithin : 0;
+        for (const Recipe &recipe : used) {
+            const auto &rule = recipe.*item ? recipe.*item : builtIn.*item;
+            asks = asks || rule->askWhenChanged;
+            within = std::max(within, rule->sameEntryWithin);
+        }
+        (rules.*item)->askWhenChanged = asks;
+        (rules.*item)->sameEntryWithin = within;
+    };
+    take(&Recipe::mood);
+    take(&Recipe::sleep);
+    take(&Recipe::steps);
+    take(&Recipe::medications);
+    return rules;
+}
+
 Refresh lookForNews(const Project &project, const ImportDraft &draft, const Recipe &recipe,
                     const std::set<std::string> &missing)
 {

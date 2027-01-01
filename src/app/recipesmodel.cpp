@@ -200,6 +200,7 @@ void RecipesModel::undo()
     // Only what use() changed. Weather may have come in since then.
     Project project = *m_source.project();
     project.recipes = m_before->recipes;
+    project.mainSet = m_before->mainSet;
     for (DataSet &set : project.dataSets) {
         if (const DataSet *old = m_before->find(set.id))
             set.reading = old->reading;

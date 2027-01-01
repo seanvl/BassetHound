@@ -53,6 +53,12 @@ struct Refresh
     bool nothingNew() const { return news.empty() && questions.empty(); }
 };
 
+// What a check goes by when several projects use the same data, which changes for all of them:
+// the most careful of their recipes. So the user is asked if one of them says so, and entries
+// may be the same one as far apart as the longest time. `used` has the recipe of each project,
+// and `builtIn` counts for items that one leaves out.
+Recipe mostCareful(const Recipe &builtIn, const std::vector<Recipe> &used);
+
 // `draft` holds everything the recipe's source has now, and not only the
 // latest. What this app saved there itself is not in it. `missing` are the ids of those the
 // source no longer has.

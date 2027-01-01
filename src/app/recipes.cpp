@@ -5,6 +5,7 @@
 #include "recipes.h"
 
 #include "days.h"
+#include "refresh.h"
 
 #include <QFile>
 
@@ -39,6 +40,25 @@ const Json *ownRecipe(const Project &project, const std::string &source)
     const auto it = std::find_if(project.recipes.begin(), project.recipes.end(),
                                  [&](const Json &file) { return file["source"]["type"].toText() == source; });
     return it == project.recipes.end() ? nullptr : &*it;
+}
+
+Recipe rulesForCheck(const Project &project, const QList<Project> &all)
+{
+    const std::string &source = healthRecipe().source;
+    std::vector<Recipe> used;
+    for (const Project &other : all) {
+        const bool isShared = std::any_of(project.dataSets.begin(), project.dataSets.end(), [&](const DataSet &set) {
+            return set.source == source && other.find(set.id);
+        });
+        if (!isShared && other.id != project.id)
+            continue;
+        // One that this app can't follow doesn't count, and then the built-in one does.
+        std::vector<RecipeMistake> mistakes;
+        const Json *own = ownRecipe(other, source);
+        const auto recipe = own ? Recipe::read(own->write(), mistakes) : std::nullopt;
+        used.push_back(recipe.value_or(healthRecipe()));
+    }
+    return mostCareful(healthRecipe(), used);
 }
 
 Project withRecipe(Project project, const Json &file)

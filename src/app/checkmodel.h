@@ -32,7 +32,9 @@ class CheckModel : public QObject
     Q_PROPERTY(QString others READ others NOTIFY changed)
 
 public:
-    explicit CheckModel(std::function<const basset::Project *()> project, QObject *parent = nullptr);
+    // `all` gives every project, because others can use the same data.
+    CheckModel(std::function<const basset::Project *()> project, std::function<QList<basset::Project>()> all,
+               QObject *parent = nullptr);
 
     // What the project has from Health. Nothing if it has nothing from there.
     static std::optional<HealthReader::Kinds> kindsIn(const basset::Project &project);
@@ -54,5 +56,6 @@ signals:
 
 private:
     std::function<const basset::Project *()> m_project;
+    std::function<QList<basset::Project>()> m_all;
     basset::Refresh m_refresh;
 };
