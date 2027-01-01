@@ -222,7 +222,8 @@ QVariantList WizardModel::goalOptions() const
     const QString first = m_answered.contains(QStringLiteral("goal")) ? QString() : usual;
     const auto shown = [&](const QVariantMap &goal) {
         const QString key = goal[QStringLiteral("key")].toString();
-        const QString name = isLong() ? nameIn(goal) : QString();
+        // The name alone is enough for a measure. A medication can be there for two reasons.
+        const QString name = isLong() && key.startsWith(QStringLiteral("with:")) ? nameIn(goal) : QString();
         return option(key, name.isEmpty() ? goal[QStringLiteral("text")].toString() : name, {}, key == chosen, key == first && m_goal.isEmpty());
     };
     QVariantList options;
@@ -241,9 +242,22 @@ QVariantList WizardModel::goalOptions() const
     }
     // Names that start alike go together, and only one of those groups is open.
     std::vector<std::string> names;
-    for (const QVariant &goal : goals)
-        names.push_back(nameIn(goal.toMap()).toStdString());
-    const auto starts = sharedStarts(names);
+    const auto isAbout = [&goals](size_t i, const char *what) {
+        return goals[int(i)].toMap()[QStringLiteral("key")].toString().startsWith(QLatin1String(what));
+    };
+    for (size_t i = 0; i < size_t(goals.size()); ++i)
+        names.push_back(isAbout(i, "with:") ? nameIn(goals[int(i)].toMap()).toStdString() : std::string());
+    auto starts = sharedStarts(names);
+    // Of many medications, the first few are in sight and the others one tap away.
+    constexpr int MostInSight = 3;
+    for (const auto &[what, heading] : {std::pair("dose:", tr("Whether another medication helps")),
+                                        std::pair("skip:", tr("When I skip another medication"))}) {
+        int count = 0;
+        for (size_t i = 0; i < starts.size(); ++i) {
+            if (isAbout(i, what) && ++count > MostInSight)
+                starts[i] = heading.toStdString();
+        }
+    }
     QStringList done;
     for (size_t i = 0; i < starts.size(); ++i) {
         const QString heading = toQt(starts[i]);
@@ -264,7 +278,8 @@ QVariantList WizardModel::goalOptions() const
         }
         const bool isOpen = m_open == heading || (m_open.isEmpty() && hasChosen);
         options.append(QVariantMap{{QStringLiteral("heading"), heading}, {QStringLiteral("isOpen"), isOpen},
-                                   {QStringLiteral("hint"), tr("%1 columns").arg(members.size())}});
+                                   {QStringLiteral("hint"), isAbout(i, "with:") ? tr("%1 columns").arg(members.size())
+                                                                              : tr("%1 more").arg(members.size())}});
         for (const QVariant &member : members) {
             if (isOpen || member.toMap()[QStringLiteral("chosen")].toBool())
                 options.append(member);
