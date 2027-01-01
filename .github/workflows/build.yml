@@ -115,6 +115,7 @@ jobs:
           test "$(ls "$archive/Products")" = Applications
           test "$(plutil -extract ApplicationProperties.CFBundleIdentifier raw "$archive/Info.plist")" = io.github.seanvl.bassethound
           test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 7
+          test -n "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"
           test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = false
           test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist")" = AppIcon
           test -f "$app/Assets.car"

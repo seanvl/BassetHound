@@ -166,7 +166,9 @@ if(APPLE)
         # Qt fills in this Info.plist, and Xcode adds the INFOPLIST_KEY lines to it.
         set_target_properties(bassethound PROPERTIES
             MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
-            MACOSX_BUNDLE_BUNDLE_VERSION ${BASSETHOUND_BUILD}
+            # Xcode takes both numbers from here, and leaves them out if they are missing.
+            XCODE_ATTRIBUTE_MARKETING_VERSION ${PROJECT_VERSION}
+            XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${BASSETHOUND_BUILD}
             XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
             XCODE_GENERATE_SCHEME ON
             # Only the app goes into an archive, and not the libraries it is made of.
