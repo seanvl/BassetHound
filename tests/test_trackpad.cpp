@@ -106,7 +106,7 @@ private slots:
     {
         // A slow machine sends the moves later, which would make these fingers slower.
         for (m_time = 0; m_time < 160; m_time += 8)
-            moves(1, {0, -8});
+            event({0, -8});
         lift();
         const double lifted = down();
         QTRY_VERIFY(down() > lifted + 150);
