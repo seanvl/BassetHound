@@ -51,6 +51,7 @@ struct RecipeSetting
 // What every item has: what it is called, and what a later look at the source does.
 struct RecipeItem
 {
+    std::string id; // given by the author of the recipe, and used in openOn
     std::string name;
     bool pickedAtFirst = false;
     // Whether the user is asked before a changed record takes the place of the old one.

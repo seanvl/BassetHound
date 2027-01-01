@@ -81,7 +81,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                 [this](int days) { return measureSeries(days); }, [this] { return measureReading(); },
                 [this](int days) { return shownDays(days); },
                 [this](const std::string &id) { return m_store.read(id); }})
-    , m_check([this] { return current(); })
+    , m_check([this] { return current(); }, [this] { return m_store.projects(); })
     , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_wizard(m_tidy, m_groups, [this] { return current(); })

@@ -369,9 +369,30 @@ void readNeeds(Block &block, int ios)
     needs.finish();
 }
 
+// What the data is. A recipe can say it, for people and for what may be done with the data. But
+// the source decides it, so anything else is a mistake. `reason` is why, for whether it adds up.
+void readData(Block &block, bool addsUp, const char *timing, const std::string &reason, bool hasEmptyDay = true)
+{
+    if (!block.has("data"))
+        return;
+    Block data = block.block("data");
+    const auto check = [&data](const char *name, const std::string &word, const std::string &why) {
+        const Json &value = data.need(name);
+        if (value.type() != Json::Null && value.toText() != word)
+            data.wrongValue(name, value, why + "Write " + quoted(word) + ".");
+    };
+    check("type", "number", {});
+    check("addsUp", addsUp ? "yes" : "no", reason + " ");
+    check("timing", timing, {});
+    if (hasEmptyDay)
+        check("emptyDay", "unknown", "Nobody knows what a day without a record was. ");
+    data.finish();
+}
+
 MoodRecipe readMood(Block &block, Block &bringIn)
 {
     MoodRecipe mood;
+    readData(block, false, "moment", "Two moods can't be added up.");
     readNeeds(block, 18);
     readItem(mood, block, bringIn, false);
     const Words kinds = bringIn.words("kinds", {"daily", "momentary"});
@@ -405,6 +426,7 @@ MoodRecipe readMood(Block &block, Block &bringIn)
 DailyRecipe readDaily(Block &block, Block &bringIn, bool isSleep)
 {
     DailyRecipe daily;
+    readData(block, true, isSleep ? "span" : "whole day", "The app takes the total of a day, so it has to add up.");
     readItem(daily, block, bringIn, true);
     bringIn.choice("keep", {isSleep ? "each stretch" : "total for each hour"});
 
@@ -440,6 +462,8 @@ DailyRecipe readDaily(Block &block, Block &bringIn, bool isSleep)
 MedicationRecipe readMedications(Block &block, Block &bringIn)
 {
     MedicationRecipe medication;
+    // For days without a record, see daysWithoutRecord below.
+    readData(block, true, "moment", "The app takes the total of a day, so it has to add up.", false);
     readNeeds(block, 26);
     readItem(medication, block, bringIn, false);
     bringIn.choice("keep", {"each dose"});
@@ -489,8 +513,9 @@ MedicationRecipe readMedications(Block &block, Block &bringIn)
 }
 
 template<typename T>
-void put(std::optional<T> &place, T item, Block &block)
+void put(std::optional<T> &place, T item, Block &block, const std::string &id)
 {
+    item.id = id;
     if (place)
         block.wrong(block.json().line(), "Two items read the same thing from the source.", "Take one of them out.");
     place = std::move(item);
@@ -568,13 +593,13 @@ std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMist
             const std::string read = bringIn.json()["read"].toText();
             const std::size_t what = bringIn.choice("read", {"State of Mind", "Sleep", "Steps", "Medications"});
             if (read == "State of Mind")
-                put(recipe.mood, readMood(block, bringIn), block);
+                put(recipe.mood, readMood(block, bringIn), block, id);
             else if (what == 1)
-                put(recipe.sleep, readDaily(block, bringIn, true), block);
+                put(recipe.sleep, readDaily(block, bringIn, true), block, id);
             else if (what == 2)
-                put(recipe.steps, readDaily(block, bringIn, false), block);
+                put(recipe.steps, readDaily(block, bringIn, false), block, id);
             else if (what == 3)
-                put(recipe.medications, readMedications(block, bringIn), block);
+                put(recipe.medications, readMedications(block, bringIn), block, id);
             else
                 continue; // nobody knows what belongs in it
         } else {

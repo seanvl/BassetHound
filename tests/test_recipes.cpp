@@ -373,6 +373,83 @@ private slots:
         QCOMPARE(changed.yes.from, std::optional<double>(2));
     }
 
+    // A recipe can say what the chart opens on, and the way back leads to the old one.
+    void whatItOpensOn()
+    {
+        Project project;
+        for (const char *column : {"Mood", "Sleep", "Steps"}) {
+            DataSet &set = project.dataSets.emplace_back();
+            set.id = set.column = column;
+            set.source = "Apple Health";
+            set.reading.kind = set.id == "Mood" ? Kind::Mood : Kind::Number;
+        }
+        const auto with = [](const Project &before, const QByteArray &text) {
+            return withRecipe(before, *Json::read(text.toStdString()));
+        };
+        const auto opensOn = [](const char *ids) { return builtIn().replace("\"openOn\": [\"mood\"]", ids); };
+        QCOMPARE(mistakesIn(opensOn("\"openOn\": [\"steps\", \"mood\"]")), QStringList());
+        const Project steps = with(project, opensOn("\"openOn\": [\"steps\", \"mood\"]"));
+        QCOMPARE(steps.mainMeasure()->id, std::string("Steps"));
+        QCOMPARE(with(steps, builtIn()).mainMeasure()->id, std::string("Mood"));
+        // Medications have no chart of their own, and what isn't there can't be opened.
+        QCOMPARE(with(project, opensOn("\"openOn\": [\"medications\", \"sleep\"]")).mainSet, std::string("Sleep"));
+        Project mine = project;
+        mine.mainSet = "Sleep";
+        QCOMPARE(with(mine, nights()).mainSet, std::string("Sleep")); // it says nothing new about that
+        mine.dataSets.pop_back();
+        QCOMPARE(with(mine, opensOn("\"openOn\": [\"steps\"]")).mainSet, std::string("Sleep"));
+
+        // It is one of the choices that can be written down.
+        const auto file = Json::read(withChoices(builtIn().toStdString(), mine));
+        QVERIFY(file.has_value());
+        QCOMPARE(mistakesIn(QByteArray::fromStdString(file->write())), QStringList());
+        QCOMPARE((*file)["chart"]["openOn"].write(), std::string("[\"sleep\",\"mood\"]"));
+        QCOMPARE(withRecipe(project, *file).mainSet, std::string("Sleep"));
+    }
+
+    // Check for new data asks if this project's recipe says so, or that of one with the same data.
+    void checkAsks()
+    {
+        QTemporaryDir place;
+        AppModel app(place.path());
+        HealthRecords records;
+        records.today = Day(20003);
+        records.steps = {{Day(20001), 5000}, {Day(20002), 6000}};
+        const auto look = [&](bool isCheck) {
+            auto made = std::make_unique<MadeUp>();
+            MadeUp *health = made.get();
+            app.setHealth(std::move(made));
+            if (isCheck)
+                app.checkHealth();
+            else
+                app.importHealth(false, false, true);
+            emit health->finished(records, {});
+        };
+        app.createProject(QStringLiteral("Mine"));
+        look(false);
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        records.steps[0].count = 5500;
+        look(true);
+        QCOMPARE(app.check()->questions().size(), 0);
+        QVERIFY(!app.check()->nothingNew());
+        QVERIFY(app.useRecipe(builtIn().replace("use the new figure", "ask")).isEmpty());
+        look(true);
+        QCOMPARE(app.check()->questions().size(), 1);
+
+        Project one;
+        one.id = "one";
+        one.dataSets.resize(1);
+        one.dataSets[0].id = "steps";
+        one.dataSets[0].source = "Apple Health";
+        Project other = withRecipe(one, *Json::read(builtIn().replace("use the new figure", "ask").toStdString()));
+        other.id = "other";
+        QVERIFY(!rulesForCheck(one, {one}).steps->askWhenChanged);
+        QVERIFY(rulesForCheck(one, {one, other}).steps->askWhenChanged);
+        other.dataSets[0].id = "other steps";
+        QVERIFY(!rulesForCheck(one, {one, other}).steps->askWhenChanged);
+    }
+
     // Every rule has words of its own on the screen.
     void wordsForEachRule()
     {
