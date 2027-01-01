@@ -14,6 +14,8 @@ Window {
     property bool showList: false
     // The same for the groups of moods.
     property bool showGroups: false
+    // And for the guide to recipes.
+    property bool showGuide: false
 
     width: 900
     height: 700
@@ -75,6 +77,8 @@ Window {
                 item.openList()
             if (window.showGroups && App.page === "chart")
                 item.openGroups()
+            if (window.showGuide && App.page === "recipes")
+                item.isReading = true
         }
     }
 

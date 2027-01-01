@@ -53,7 +53,7 @@ foreach(name mydata projects import recipes layers log medication memory yesno g
     qt_add_resources(test_${name} recipes
         PREFIX /recipes
         BASE ${PROJECT_SOURCE_DIR}/recipes
-        FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json
+        FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json ${PROJECT_SOURCE_DIR}/recipes/guide.txt
     )
     add_test(NAME app_${name} COMMAND test_${name})
 endforeach()
@@ -161,7 +161,7 @@ target_link_libraries(make_data PRIVATE app_models)
 qt_add_resources(make_data recipes
     PREFIX /recipes
     BASE ${PROJECT_SOURCE_DIR}/recipes
-    FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json
+    FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json ${PROJECT_SOURCE_DIR}/recipes/guide.txt
 )
 function(add_data_test name from)
     add_screen_test(${name} ${ARGN})
@@ -188,7 +188,7 @@ add_data_test(health_saved health --open health ${copy} --save-health on --log M
 add_data_test(health_switch health --open health ${copy} --save-health off --edit --size 390x1400)
 set_tests_properties(screen_health_offer screen_health_saves screen_health_saved screen_health_switch PROPERTIES RESOURCE_LOCK health_copy)
 # Recipes: the list with a faulty one, what one would change, and after choosing it.
-foreach(name list look used)
+foreach(name list look used edit guide)
     configure_file(recipes/nights.json "recipes-${name}/My recipes/nights.json" COPYONLY)
     configure_file(recipes/faulty.json "recipes-${name}/My recipes/faulty.json" COPYONLY)
     set(recipes_${name} --recipes-folder ${CMAKE_CURRENT_BINARY_DIR}/recipes-${name})
@@ -198,6 +198,8 @@ add_data_test(recipes_phone health --open health ${recipes_list} --recipes list 
 set_tests_properties(screen_recipes screen_recipes_phone PROPERTIES RESOURCE_LOCK recipes_list)
 add_data_test(recipes_look health --open health ${recipes_look} --recipes "Nights from 8 PM" --size 390x1300)
 add_data_test(recipes_used health --open health ${recipes_used} --recipes "=Nights from 8 PM" --size 900x1300)
+add_data_test(recipes_edit health --open health ${recipes_edit} --recipes "~Nights from 8 PM" --size 390x2900)
+add_data_test(recipes_guide health --open health ${recipes_guide} --recipes guide --size 390x2600)
 add_data_test(span_new health --open health --log-into span --size 390x844)
 add_data_test(span_logged health --open health --log-into Trip,2025-12-01,2025-12-08 --yes-no dates --size 390x1000)
 add_data_test(span_over_time health --open health --log-into Trip,2025-12-01,2025-12-08 --over-time --size 1210x900)

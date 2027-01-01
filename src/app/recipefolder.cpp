@@ -4,9 +4,12 @@
 
 #include "recipefolder.h"
 
+#include "recipefile.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 
 namespace {
@@ -29,6 +32,11 @@ QByteArray contents(const QString &path)
     return file.open(QIODevice::ReadOnly) ? file.read(Longest) : QByteArray();
 }
 
+QByteArray builtInRecipe()
+{
+    return contents(QStringLiteral(":/recipes/apple-health.json"));
+}
+
 bool write(const QString &path, const QByteArray &text)
 {
     QSaveFile file(path);
@@ -46,16 +54,31 @@ QString RecipeFolder::prepare()
     const QString problem = tr("The Recipes folder can't be written: %1").arg(QDir::toNativeSeparators(path()));
     if (!m_folder.mkpath(BuiltIn) || !m_folder.mkpath(Mine))
         return problem;
-    const QByteArray ours = contents(QStringLiteral(":/recipes/apple-health.json"));
-    const QString path = m_folder.filePath(BuiltIn + QStringLiteral("/apple-health.json"));
+    const bool isDone = putBuiltIn(QStringLiteral("apple-health.json"), builtInRecipe())
+        && putBuiltIn(QStringLiteral("How to make your own recipe.txt"), guide().toUtf8());
+    return isDone ? QString() : problem;
+}
+
+bool RecipeFolder::putBuiltIn(const QString &name, const QByteArray &ours)
+{
+    const QString path = m_folder.filePath(BuiltIn + u'/' + name);
     const QByteArray there = contents(path);
     if (there == ours)
-        return {};
-    const bool isChanged = QFile::exists(path) && markOf(there) != contents(m_folder.filePath(Written));
-    if (isChanged && !QFile::rename(path, freeName(QStringLiteral("apple-health, changed"))))
-        return problem;
+        return true;
+    const QByteArray marks = contents(m_folder.filePath(Written)); // one line for each text
+    const QFileInfo file(name);
+    if (QFile::exists(path) && !marks.split('\n').contains(markOf(there))
+        && !QFile::rename(path, freeName(file.completeBaseName() + QStringLiteral(", changed"), file.suffix())))
+        return false;
     // The mark comes first. Without the file, it does no harm.
-    return write(m_folder.filePath(Written), markOf(ours)) && write(path, ours) ? QString() : problem;
+    return (marks.split('\n').contains(markOf(ours)) || write(m_folder.filePath(Written), marks + '\n' + markOf(ours)))
+        && write(path, ours);
+}
+
+QString RecipeFolder::guide()
+{
+    return QString::fromUtf8(contents(QStringLiteral(":/recipes/guide.txt")))
+        + QString::fromStdString(basset::settingsInWords(builtInRecipe().toStdString()));
 }
 
 QList<RecipeFolder::File> RecipeFolder::files() const
@@ -73,9 +96,17 @@ QList<RecipeFolder::File> RecipeFolder::files() const
 
 QString RecipeFolder::add(const QString &name, const QByteArray &text)
 {
-    if (!m_folder.mkpath(Mine) || !write(freeName(fileName(name)), text))
+    if (!m_folder.mkpath(Mine) || !write(freeName(fileName(name), QStringLiteral("json")), text))
         return tr("The recipe could not be saved in %1.").arg(QDir::toNativeSeparators(path()));
     return {};
+}
+
+QString RecipeFolder::change(const QString &key, const QByteArray &before, const QByteArray &text)
+{
+    const QString path = m_folder.filePath(key);
+    if (!key.startsWith(Mine + u'/') || contents(path) != before)
+        return tr("The file changed in the meantime, so nothing was saved. Go back and open it again.");
+    return write(path, text) ? QString() : tr("The recipe could not be saved in %1.").arg(QDir::toNativeSeparators(path));
 }
 
 QString RecipeFolder::fileName(const QString &name)
@@ -91,11 +122,11 @@ QString RecipeFolder::fileName(const QString &name)
     return file;
 }
 
-QString RecipeFolder::freeName(const QString &name) const
+QString RecipeFolder::freeName(const QString &name, const QString &ending) const
 {
     const QString start = m_folder.filePath(Mine + u'/' + name);
-    QString path = start + QStringLiteral(".json");
+    QString path = start + u'.' + ending;
     for (int i = 2; QFile::exists(path); ++i)
-        path = QStringLiteral("%1 %2.json").arg(start).arg(i);
+        path = start + u' ' + QString::number(i) + u'.' + ending;
     return path;
 }

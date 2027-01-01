@@ -104,10 +104,12 @@ engine-test:
 ios-project: ios-tools
 	$(IOS_PROJECT) -B build/ios
 
-# The app under an ID of its own, for testing on your own phone. Xcode signs it.
+# The app under an ID of its own, for testing on your own phone. Xcode signs it. An ID
+# belongs to the first team that used it, so another team needs another APP_ID.
+APP_ID ?= io.github.seanvl.bassethound.test
 iphone: ios-tools
 	$(IOS_PROJECT) -B build/iphone -DCMAKE_CONFIGURATION_TYPES=Release \
-		-DBASSETHOUND_ID=io.github.seanvl.bassethound.test \
+		-DBASSETHOUND_ID="$(APP_ID)" \
 		$(if $(TEAM),-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$(TEAM)")
 	open build/iphone/BassetHound.xcodeproj
 

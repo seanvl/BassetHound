@@ -25,6 +25,29 @@ struct RecipeMistake
     std::string fix;
 };
 
+// One setting of a recipe, and what it may say. The list comes from the checks themselves.
+struct RecipeSetting
+{
+    enum Kind {
+        Choice, // one of the choices
+        Several, // any of the choices, as a list
+        YesNo,
+        Whole, // a whole number, from lowest to highest
+        ChoiceOrWhole, // the one choice, or such a number
+        ChoiceOrNumber, // the one choice, or any number
+        Time,
+        Words, // any words, as a list
+        Text,
+        Groups // of moods
+    };
+    std::string item; // what it reads, such as "Sleep"; empty for the recipe as a whole
+    std::string setting; // such as "workOut.dayStartsAt"
+    Kind kind = Text;
+    std::vector<std::string> choices = {};
+    int lowest = 0;
+    int highest = 0;
+};
+
 // What every item has: what it is called, and what a later look at the source does.
 struct RecipeItem
 {
@@ -90,9 +113,20 @@ struct Recipe
     std::vector<std::string> openOn; // the ids of items the chart can open on, the best first
 
     // Reads the whole file before any of it is used. Nothing if it has a mistake, and then
-    // `mistakes` has all that were found, in the order of the file.
-    static std::optional<Recipe> read(std::string_view text, std::vector<RecipeMistake> &mistakes);
+    // `mistakes` has all that were found, in the order of the file. `settings` gets everything
+    // that was looked for.
+    static std::optional<Recipe> read(std::string_view text, std::vector<RecipeMistake> &mistakes,
+                                      std::vector<RecipeSetting> *settings = nullptr);
 };
+
+// How a recipe calls a way to combine the entries of a day, and where a mood begins to be a yes.
+const std::string &combineName(Combine combine);
+inline constexpr const char *MiddleOfDays = "the middle of your own days";
+inline constexpr const char *GoodDays = "Good days";
+inline constexpr const char *RoughDays = "Rough days";
+
+// What an item reads, in the words of the app.
+std::string itemName(const std::string &read);
 
 // What a recipe says about data that is already saved, and that is not saved with it.
 void follow(const Recipe &recipe, DataSet &set);

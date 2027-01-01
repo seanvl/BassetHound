@@ -25,6 +25,16 @@ std::vector<RecipeChange> changesIn(const Json &from, const Json &to);
 // data that comes in, which every project shares, so they only count in the built-in recipe.
 bool countsInProject(std::string_view setting);
 
+// What a setting says, as a person would write it, and the same file with another value there.
+// Everything else in the file stays as it is. A setting that isn't there is not added. `item`
+// is what the item reads, such as "Sleep", or empty for the recipe as a whole.
+std::string valueOf(std::string_view text, const std::string &item, std::string_view setting);
+std::string withSetting(std::string_view text, const std::string &item, std::string_view setting, const Json &value);
+
+// Every setting in that recipe with what it may say, for the guide. Those that do nothing in
+// a project get a star.
+std::string settingsInWords(std::string_view text);
+
 // The file with a line for each setting, for people to read and change.
 std::string writtenOut(const Json &file);
 

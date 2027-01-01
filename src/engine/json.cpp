@@ -110,7 +110,7 @@ std::string Json::write() const
 class JsonReader
 {
 public:
-    explicit JsonReader(std::string_view text) : m_rest(text) {}
+    explicit JsonReader(std::string_view text) : m_rest(text), m_length(text.size()) {}
 
     std::optional<Json> document()
     {
@@ -141,9 +141,13 @@ private:
     {
         skipSpace();
         const int line = m_line;
+        const std::size_t start = m_length - m_rest.size();
         auto value = readValue(depth);
-        if (value)
+        if (value) {
             value->m_line = line;
+            value->m_start = start;
+            value->m_end = m_length - m_rest.size();
+        }
         return value;
     }
 
@@ -255,6 +259,7 @@ private:
     }
 
     std::string_view m_rest;
+    std::size_t m_length;
     int m_line = 1;
 };
 

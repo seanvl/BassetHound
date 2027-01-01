@@ -4,8 +4,9 @@
 
 #include "recipefile.h"
 
+#include "recipe.h"
+
 #include <algorithm>
-#include <utility>
 
 namespace basset {
 namespace {
@@ -100,30 +101,18 @@ const Json &itemIn(const Json &recipe, const std::string &read)
     return it == items.end() ? Nothing : *it;
 }
 
-// Where the value of a setting is on a line of the file. Nothing if it isn't there.
-std::pair<std::size_t, std::size_t> valueOn(std::string_view text, int line, const std::string &name)
+// The setting in that item, or in the recipe as a whole. Null if it isn't there.
+const Json &settingIn(const Json &recipe, const std::string &item, std::string_view setting)
 {
-    std::size_t start = 0;
-    for (int i = 1; i < line && start != std::string_view::npos; ++i) {
-        start = text.find('\n', start);
-        start += start == std::string_view::npos ? 0 : 1;
+    const Json *place = &recipe;
+    if (!item.empty())
+        place = &itemIn(recipe, item == "Mood" ? "State of Mind" : item);
+    while (!setting.empty()) {
+        const std::size_t dot = std::min(setting.find('.'), setting.size());
+        place = &(*place)[setting.substr(0, dot)];
+        setting.remove_prefix(std::min(dot + 1, setting.size()));
     }
-    if (line < 1 || start == std::string_view::npos)
-        return {0, 0};
-    const std::size_t lineEnd = std::min(text.find('\n', start), text.size());
-    const std::string key = "\"" + name + "\"";
-    std::size_t at = text.find(key, start);
-    if (at >= lineEnd)
-        return {0, 0};
-    at = text.find_first_not_of(" \t:", at + key.size());
-    if (at >= lineEnd)
-        return {0, 0};
-    if (text[at] != '"')
-        return {at, std::min(text.find_first_of(",} \t\r\n", at), text.size())};
-    std::size_t end = at + 1;
-    while (end < lineEnd && text[end] != '"')
-        end += text[end] == '\\' ? 2 : 1;
-    return {at, std::min(end + 1, lineEnd)};
+    return *place;
 }
 }
 
@@ -133,7 +122,7 @@ std::vector<RecipeChange> changesIn(const Json &from, const Json &to)
     const auto compareItem = [&](const std::string &read) {
         const Json &before = itemIn(from, read);
         const Json &after = itemIn(to, read);
-        const std::string name = read == "State of Mind" ? "Mood" : read;
+        const std::string name = itemName(read);
         if (before.type() == Json::Null || after.type() == Json::Null)
             changes.push_back({name, {}, before["name"].toText(), after["name"].toText()});
         else
@@ -167,6 +156,65 @@ std::string writtenOut(const Json &file)
     return out + "\n";
 }
 
+std::string valueOf(std::string_view text, const std::string &item, std::string_view setting)
+{
+    const Json recipe = Json::read(text).value_or(Json());
+    return inWords(settingIn(recipe, item, setting));
+}
+
+std::string withSetting(std::string_view text, const std::string &item, std::string_view setting, const Json &value)
+{
+    std::string changed(text);
+    const Json recipe = Json::read(text).value_or(Json());
+    const Json &place = settingIn(recipe, item, setting);
+    if (place.end() > place.start())
+        changed.replace(place.start(), place.end() - place.start(), value.write());
+    return changed;
+}
+
+std::string settingsInWords(std::string_view text)
+{
+    std::vector<RecipeMistake> mistakes;
+    std::vector<RecipeSetting> settings;
+    Recipe::read(text, mistakes, &settings);
+    const auto listed = [](const std::vector<std::string> &words) {
+        std::string list;
+        for (std::size_t i = 0; i < words.size(); ++i)
+            list += (i == 0 ? "" : i + 1 == words.size() ? " or " : ", ") + Json(words[i]).write();
+        return list;
+    };
+    const auto range = [](const RecipeSetting &setting) {
+        return " from " + std::to_string(setting.lowest) + " to " + std::to_string(setting.highest);
+    };
+    std::string out;
+    std::string item;
+    for (const RecipeSetting &setting : settings) {
+        if (setting.item != item) {
+            item = setting.item;
+            out += "\n" + (item.empty() ? "The recipe as a whole" : item) + "\n";
+        }
+        const std::string choices = listed(setting.choices);
+        std::string may;
+        switch (setting.kind) {
+        case RecipeSetting::Choice: may = setting.choices.size() == 1 ? "always " + choices : choices; break;
+        case RecipeSetting::Several: may = "a list with any of " + choices; break;
+        case RecipeSetting::YesNo: may = "true or false"; break;
+        case RecipeSetting::Whole: may = setting.lowest == setting.highest ? "always " + std::to_string(setting.lowest)
+                                                                           : "a whole number" + range(setting); break;
+        case RecipeSetting::ChoiceOrWhole: may = choices + ", or a number of days" + range(setting); break;
+        case RecipeSetting::ChoiceOrNumber: may = choices + ", or a number"; break;
+        case RecipeSetting::Time: may = "a time, such as \"18:00\""; break;
+        case RecipeSetting::Words: may = "a list of words"; break;
+        case RecipeSetting::Text: may = "a text, such as " + Json(valueOf(text, item, setting.setting)).write(); break;
+        case RecipeSetting::Groups: may = "a list of groups, the best first, each with a name and its lowest level"; break;
+        }
+        // Who made the recipe and what it is called is no rule.
+        const bool isIdle = !countsInProject(setting.setting) && !(item.empty() && setting.setting == "name");
+        out += "  " + setting.setting + (isIdle ? "*" : "") + ": " + may + "\n";
+    }
+    return out;
+}
+
 std::string copyOfRecipe(std::string_view text, const std::string &name, const std::string &id)
 {
     const auto original = Json::read(text);
@@ -176,34 +224,14 @@ std::string copyOfRecipe(std::string_view text, const std::string &name, const s
     from.set("id", (*original)["id"]);
     from.set("version", (*original)["version"]);
     const bool isCopy = (*original)["copiedFrom"].type() != Json::Null; // then it says where it began
-    const std::vector<std::pair<std::string, std::string>> changes{
-        {"id", Json(id).write()},
-        {"name", Json(name).write()},
-        {"version", isCopy ? "1" : "1,\n  \"copiedFrom\": " + from.write()},
-        {"author", Json("Me").write()}};
-    std::string copy(text);
-    for (const auto &[setting, value] : changes) {
-        // What was put in before has moved the lines.
-        const auto now = Json::read(copy);
-        const auto [start, end] = valueOn(copy, now ? (*now)[setting].line() : 0, setting);
-        if (end > start)
-            copy.replace(start, end - start, value);
-    }
-    // A file can be written in a way that misleads this, such as all on one line.
-    const auto done = Json::read(copy);
-    if (done && (*done)["id"].toText() == id && (*done)["name"].toText() == name && (*done)["version"].toNumber() == 1
-        && (*done)["author"].toText() == "Me" && (*done)["copiedFrom"].type() == Json::Object
-        && changesIn(*original, *done).empty())
-        return copy;
-    Json whole = Json::object();
-    whole.set("recipeFormat", (*original)["recipeFormat"]);
-    whole.set("id", id);
-    whole.set("name", name);
-    whole.set("version", 1);
-    whole.set("copiedFrom", isCopy ? (*original)["copiedFrom"] : from);
-    whole.set("author", "Me");
-    whole.addMissing(*original);
-    return writtenOut(whole);
+    std::string copy = withSetting(text, {}, "id", id);
+    copy = withSetting(copy, {}, "name", name);
+    copy = withSetting(copy, {}, "author", "Me");
+    copy = withSetting(copy, {}, "version", 1);
+    const Json now = Json::read(copy).value_or(Json());
+    if (!isCopy && now["version"].end() > 0)
+        copy.insert(now["version"].end(), ",\n  \"copiedFrom\": " + from.write());
+    return copy;
 }
 
 }

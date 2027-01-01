@@ -28,5 +28,7 @@ void workOut(DataSet &set, const std::vector<Piece> &pieces, std::optional<Day> 
 // Shows the data of that source the way a recipe starts with. The user can change it after that.
 // Where it says the same as `before`, the recipe in use until now, the user's choices stay.
 void showAs(const Recipe &recipe, const Recipe &before, Project &project);
+// The other way: the file of a recipe with the way that the project shows its data now.
+std::string withChoices(std::string text, const Project &project);
 
 }

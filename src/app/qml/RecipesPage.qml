@@ -5,15 +5,21 @@
 import QtQuick
 import BassetHound
 
-// The recipes for Apple Health: which one this project uses, what the others would change, and
-// what is wrong with a file.
+// The recipes for Apple Health: which one this project uses, what the others would change, what
+// is wrong with a file, changing one, and the guide.
 Page {
     id: page
 
     readonly property var chosen: App.recipes.chosen
     readonly property bool isLooking: chosen.key !== ""
 
+    readonly property bool isEditing: App.recipes.editing.key !== ""
+    property bool isReading: false // the guide
+    readonly property bool isList: !isLooking && !isEditing && !isReading
+
     onIsLookingChanged: contentY = 0
+    onIsEditingChanged: contentY = 0
+    onIsReadingChanged: contentY = 0
     // The user may have been in the folder in the meantime.
     Connections {
         target: Qt.application
@@ -25,19 +31,49 @@ Page {
 
     PushButton {
         look: "link"
-        text: "\u2039 " + (page.isLooking ? qsTr("Recipes") : qsTr("Manage data"))
-        onClicked: page.isLooking ? App.recipes.choose("") : App.leaveRecipes()
+        text: "\u2039 " + (page.isList ? qsTr("Manage data") : qsTr("Recipes"))
+        onClicked: {
+            if (page.isReading)
+                page.isReading = false
+            else if (page.isEditing)
+                App.recipes.edit("")
+            else if (page.isLooking)
+                App.recipes.choose("")
+            else
+                App.leaveRecipes()
+        }
     }
-    Title { text: page.isLooking ? page.chosen.name : qsTr("Recipes for Apple Health") }
+    Title {
+        text: page.isReading ? App.recipes.guide[0].title
+            : page.isEditing ? App.recipes.editing.name
+            : page.isLooking ? page.chosen.name : qsTr("Recipes for Apple Health")
+    }
+    Loader {
+        active: page.isReading
+        visible: active
+        width: parent.width
+        sourceComponent: RecipeGuide {}
+    }
+    Loader {
+        active: page.isEditing && !page.isReading
+        visible: active
+        width: parent.width
+        sourceComponent: RecipeEditor {}
+    }
 
     Column {
-        visible: !page.isLooking
+        visible: page.isList
         width: parent.width
         spacing: 14
         Words {
             quiet: true
             text: qsTr("A recipe says how this project reads your data, such as when a night starts. Other projects "
                      + "and your records stay the same.")
+        }
+        PushButton {
+            look: "link"
+            text: qsTr("How to make your own recipe")
+            onClicked: page.isReading = true
         }
         ErrorText { text: App.recipes.problem }
         Words {
@@ -62,10 +98,34 @@ Page {
                 quiet: true
                 text: App.recipes.current.about
             }
-            Words { text: qsTr("This project uses it, and has a copy of its own. There is no file just like it in the folder.") }
+            Words { text: qsTr("This project uses it, and has a copy of its own. There is no file just like it in "
+                           + "the folder.") }
             PushButton {
                 text: qsTr("Save it as a file")
                 onClicked: copy.openFor("", App.recipes.current.name)
+            }
+        }
+        Card {
+            visible: App.recipes.choices.length > 0
+            Words {
+                text: qsTr("What you chose in this project")
+                font { pixelSize: 21; weight: Font.ExtraBold }
+            }
+            Repeater {
+                model: App.recipes.choices
+                Words {
+                    required property string modelData
+                    text: modelData
+                }
+            }
+            Words {
+                quiet: true
+                text: qsTr("Save these as a recipe to use them in other projects. Names you typed are saved in "
+                         + "the file.")
+            }
+            PushButton {
+                text: qsTr("Save these choices")
+                onClicked: copy.openForChoices()
             }
         }
         Repeater {
@@ -104,6 +164,12 @@ Page {
                         onClicked: App.recipes.choose(card.modelData.key)
                     }
                     PushButton {
+                        visible: !card.modelData.isBuiltIn
+                        text: qsTr("Change it")
+                        Accessible.name: qsTr("Change %1").arg(card.modelData.name)
+                        onClicked: App.recipes.edit(card.modelData.key)
+                    }
+                    PushButton {
                         text: qsTr("Make my own copy")
                         Accessible.name: qsTr("Make my own copy of %1").arg(card.modelData.name)
                         onClicked: copy.openFor(card.modelData.key, "")
@@ -113,7 +179,7 @@ Page {
         }
         Words {
             quiet: true
-            text: qsTr("The files are in %1. You can change those in My recipes with any text editor. A project keeps "
+            text: qsTr("The files are in %1. You can also change those in My recipes with any text editor. A project keeps "
                      + "a copy of the recipe it uses, so a changed file counts only after you choose it again.")
                 .arg(App.recipes.folder)
         }
@@ -133,7 +199,7 @@ Page {
     }
 
     Column {
-        visible: page.isLooking
+        visible: page.isLooking && !page.isReading && !page.isEditing
         width: parent.width
         spacing: 14
         Words {
@@ -214,14 +280,20 @@ Page {
     Sheet {
         id: copy
         property string key
+        property bool isForChoices: false
+        function openForChoices() {
+            openFor("", "")
+            isForChoices = true
+        }
         function openFor(key, name) {
             copy.key = key
+            isForChoices = false
             field.text = name
             field.error = ""
             open()
         }
         function save() {
-            field.error = App.recipes.copy(copy.key, field.text)
+            field.error = isForChoices ? App.recipes.saveChoices(field.text) : App.recipes.copy(copy.key, field.text)
             if (field.error === "")
                 close()
         }

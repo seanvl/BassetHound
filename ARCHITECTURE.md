@@ -107,10 +107,13 @@ also what the app counts with.
 2. `recipes` in `src/app` has the recipe that is built into the app.
 3. `recipefolder` looks after the folder that the user can reach. `Built-in` has the recipes of
    the app, for looking at and copying. An update replaces them, and a file that the user changed
-   there moves to `My recipes` first. The app adds files to `My recipes`, and never changes or
-   deletes one. On an iPhone the folder is in Documents, which the Files app shows, so nothing
+   there moves to `My recipes` first. The app adds files to `My recipes`, never deletes one, and
+   changes one only when the user saves it on the screen for that. On an iPhone the folder is in Documents, which the Files app shows, so nothing
    else may be saved there. Elsewhere it is next to My data.
-4. The name, the kind and so on are saved with the data, so a changed recipe doesn't change
+4. The checks in `recipe` also list every setting with what it may say. The screen for changing
+   a recipe and the list in the guide are made from that, so they can't fall behind. The words
+   of the guide are in `recipes/guide.txt`.
+5. The name, the kind and so on are saved with the data, so a changed recipe doesn't change
    them. How long a dose counts is not saved: `follow()` takes it from the recipe each time.
 
 **A recipe for one project**
@@ -129,7 +132,8 @@ copy of its recipe is in `recipes` in its settings, so changing a file never cha
 
 `recipesmodel` is the screen for choosing one. It shows the rules that differ and how many days
 change, and then uses just the text that it showed. Choices that the user made on other screens
-stay where the old and the new recipe say the same. Some settings count only for the built-in
+stay where the old and the new recipe say the same. `withChoices()` does the opposite: it writes
+those choices into a recipe. Some settings count only for the built-in
 recipe so far, such as the names of items, how strengths are joined, the unit, and whether today
 is brought in. `countsInProject()` lists them, and the screen says so.
 
@@ -323,7 +327,7 @@ keep all of these without using them.
 | What is read from Apple Health | `src/app/ios/healthreader.mm`, `recipes/apple-health.json` for the rules, and `src/engine/health.cpp` for how they are followed |
 | What is saved in Apple Health | `src/app/healthsaver.cpp`, and `src/app/ios/healthwriter.mm` for how |
 | What a recipe can say, and what the app says about a mistake in it | `src/engine/recipe.cpp` |
-| Comparing and copying recipes | `src/engine/recipefile.cpp` |
+| Comparing, copying and changing recipes | `src/engine/recipefile.cpp` |
 | The Recipes folder, and the screen for choosing one | `src/app/recipefolder.cpp`, and `src/app/recipesmodel.cpp` for the screen |
 | How days are worked out from pieces, also for one project | `src/engine/days.cpp` |
 | The pieces behind a figure for a day, and which of them give way | `src/engine/pieces.cpp` |

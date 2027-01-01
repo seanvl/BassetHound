@@ -53,13 +53,22 @@ std::string written(const Json &value)
     return value.type() == Json::Text ? quoted(value.toText()) : shortened(value.write(), 60);
 }
 
+// What the whole check collects.
+struct Found
+{
+    std::vector<RecipeMistake> &mistakes;
+    std::vector<RecipeSetting> *settings; // or null
+    std::string item; // the one that is being read
+};
+
 // The settings between one pair of { and }. Each one is asked for by its name, and finish()
 // reports what nobody asked for. So a misspelled setting is never ignored silently.
 class Block
 {
 public:
-    Block(const Json &json, std::string name, std::vector<RecipeMistake> &mistakes)
-        : m_json(json), m_name(std::move(name)), m_mistakes(mistakes)
+    // `path` is what comes before the name of a setting.
+    Block(const Json &json, std::string name, std::string path, Found &found)
+        : m_json(json), m_name(std::move(name)), m_path(std::move(path)), m_found(found)
     {
         if (json.type() != Json::Object)
             wrong(json.line(), quoted(m_name) + " has to be a group of settings.", "Put them between { and }.");
@@ -70,7 +79,7 @@ public:
 
     void wrong(int line, std::string title, std::string fix)
     {
-        m_mistakes.push_back({line, std::move(title), std::move(fix)});
+        m_found.mistakes.push_back({line, std::move(title), std::move(fix)});
     }
     void wrongValue(const char *name, const Json &value, const std::string &fix)
     {
@@ -91,14 +100,21 @@ public:
     {
         static const Json Empty = Json::object();
         const Json &value = need(name);
-        return Block(value.type() == Json::Null ? Empty : value, name, m_mistakes);
+        return Block(value.type() == Json::Null ? Empty : value, name, m_path + name + ".", m_found);
     }
 
     // One that is in a list.
-    Block inside(const Json &item, std::string name) { return Block(item, std::move(name), m_mistakes); }
+    Block inside(const Json &item, std::string name) { return Block(item, std::move(name), {}, m_found); }
+
+    void note(const char *name, RecipeSetting::Kind kind, Words choices = {}, int lowest = 0, int highest = 0)
+    {
+        if (m_found.settings)
+            m_found.settings->push_back({m_found.item, m_path + name, kind, std::move(choices), lowest, highest});
+    }
 
     std::string text(const char *name)
     {
+        note(name, RecipeSetting::Text);
         const Json &value = need(name);
         if (value.type() != Json::Null && (value.type() != Json::Text || trimmed(value.toText()).empty()))
             wrongValue(name, value, "Write a text between quotation marks.");
@@ -107,6 +123,7 @@ public:
 
     bool flag(const char *name)
     {
+        note(name, RecipeSetting::YesNo);
         const Json &value = need(name);
         if (value.type() != Json::Null && value.type() != Json::Bool)
             wrongValue(name, value, "Write true or false, without quotation marks.");
@@ -115,6 +132,7 @@ public:
 
     int whole(const char *name, int lowest, int highest)
     {
+        note(name, RecipeSetting::Whole, {}, lowest, highest);
         const Json &value = need(name);
         const double number = value.toNumber(lowest);
         const bool fits = value.type() == Json::Number && number >= lowest && number <= highest
@@ -129,6 +147,7 @@ public:
     // The place of the word in the list. Anything else is a mistake, and then it is 0.
     std::size_t choice(const char *name, const Words &words)
     {
+        note(name, RecipeSetting::Choice, words);
         const Json &value = need(name);
         const auto it = std::find(words.begin(), words.end(), value.toText());
         if (value.type() == Json::Text && it != words.end())
@@ -141,6 +160,7 @@ public:
     // Words from the list, or any words if it is empty.
     Words words(const char *name, const Words &known = {})
     {
+        note(name, known.empty() ? RecipeSetting::Words : RecipeSetting::Several, known);
         const Json &value = need(name);
         Words found;
         if (value.type() == Json::Null)
@@ -163,6 +183,7 @@ public:
     // A time of day such as "18:00", in minutes.
     int time(const char *name)
     {
+        note(name, RecipeSetting::Time);
         const Json &value = need(name);
         const std::string &text = value.toText();
         const auto digit = [&text](std::size_t place) { return text[place] >= '0' && text[place] <= '9'; };
@@ -180,6 +201,7 @@ public:
     // These words, or a whole number. Nothing for the words.
     std::optional<int> wordsOrWhole(const char *name, const std::string &words, int lowest, int highest)
     {
+        note(name, RecipeSetting::ChoiceOrWhole, {words}, lowest, highest);
         const Json &value = need(name);
         if (value.type() == Json::Null || (value.type() == Json::Text && value.toText() == words))
             return std::nullopt;
@@ -227,7 +249,8 @@ private:
 
     const Json &m_json;
     std::string m_name;
-    std::vector<RecipeMistake> &m_mistakes;
+    std::string m_path;
+    Found &m_found;
     Words m_asked;
 };
 
@@ -241,13 +264,12 @@ int levelIn(Block &block, const char *name)
 
 Combine combineIn(Block &block, const char *name, Kind kind)
 {
-    static const Words All{"average", "total", "first", "last", "highest", "lowest"};
     Reading reading;
     reading.kind = kind;
     Words words;
     const auto choices = combineChoices(reading);
     for (const Combine choice : choices)
-        words.push_back(All[static_cast<std::size_t>(choice)]);
+        words.push_back(combineName(choice));
     return choices[block.choice(name, words)];
 }
 
@@ -274,16 +296,21 @@ void namesIn(Block &show, YesRule &rule, const char *yes, const char *no)
 
 std::vector<MoodGroup> groupsIn(Block &show)
 {
+    show.note("groupsToStartWith", RecipeSetting::Groups);
     const Json &list = show.need("groupsToStartWith");
     std::vector<MoodGroup> groups;
+    std::vector<RecipeMistake> wrong;
+    Found inside{wrong, nullptr, {}}; // these are no settings of their own
     for (const Json &item : list.items()) {
-        Block block = show.inside(item, "groupsToStartWith");
+        Block block(item, "groupsToStartWith", {}, inside);
         MoodGroup group;
         group.name = block.text("name");
         group.from = levelIn(block, "lowest");
         block.finish();
         groups.push_back(std::move(group));
     }
+    for (RecipeMistake &mistake : wrong)
+        show.wrong(mistake.line, std::move(mistake.title), std::move(mistake.fix));
     if (list.type() != Json::Null && !areWhole(groups)) {
         show.wrong(list.line(), "The groups of moods don't cover all seven levels.",
                    "Put at least two groups in order, the best first. "
@@ -299,10 +326,11 @@ void yesIn(Block &show, YesRule &rule)
 {
     Block yes = show.block("yes");
     rule.below = yes.choice("when", {"at least", "at most"}) == 1;
+    yes.note("value", RecipeSetting::ChoiceOrNumber, {MiddleOfDays});
     const Json &value = yes.need("value");
     if (value.type() == Json::Number)
         rule.from = value.toNumber();
-    else if (value.type() != Json::Null && value.toText() != "the middle of your own days")
+    else if (value.type() != Json::Null && value.toText() != MiddleOfDays)
         yes.wrongValue("value", value, "Write a number, or \u201cthe middle of your own days\u201d.");
     yes.finish();
 }
@@ -317,6 +345,7 @@ void readItem(RecipeItem &item, Block &block, Block &bringIn, bool isFigure)
     }
     // What a person entered is never replaced without a question, whoever wrote the recipe.
     bringIn.choice("whenChanged", {"ask"});
+    bringIn.note("sameEntryWithin", RecipeSetting::Text);
     const Json &within = bringIn.need("sameEntryWithin");
     const std::string &text = within.toText();
     const auto space = text.find(' ');
@@ -367,7 +396,7 @@ MoodRecipe readMood(Block &block, Block &bringIn)
             scale.wrongValue(name, value, "Write " + std::to_string(end) + ". That is how Apple Health counts.");
     }
     scale.finish();
-    namesIn(show, mood.yes, "Good days", "Rough days");
+    namesIn(show, mood.yes, GoodDays, RoughDays);
     mood.groups = groupsIn(show);
     show.finish();
     return mood;
@@ -468,7 +497,19 @@ void put(std::optional<T> &place, T item, Block &block)
 }
 }
 
-std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMistake> &mistakes)
+const std::string &combineName(Combine combine)
+{
+    static const Words All{"average", "total", "first", "last", "highest", "lowest"};
+    return All[static_cast<std::size_t>(combine)];
+}
+
+std::string itemName(const std::string &read)
+{
+    return read == "State of Mind" ? "Mood" : read;
+}
+
+std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMistake> &mistakes,
+                                   std::vector<RecipeSetting> *settings)
 {
     mistakes.clear();
     if (text.size() > LargestFile) {
@@ -490,7 +531,8 @@ std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMist
     }
 
     Recipe recipe;
-    Block top(*json, "the recipe", mistakes);
+    Found found{mistakes, settings, {}};
+    Block top(*json, "the recipe", {}, found);
     top.whole("recipeFormat", 1, Format);
     recipe.id = top.text("id");
     recipe.name = top.text("name");
@@ -515,6 +557,7 @@ std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMist
         top.wrongValue("items", items, "Write a list with at least one item.");
     Words ids;
     for (const Json &item : items.items()) {
+        found.item = itemName(item["bringIn"]["read"].toText());
         Block block = top.inside(item, "items");
         const std::string id = block.text("id");
         if (std::find(ids.begin(), ids.end(), id) != ids.end())
@@ -542,6 +585,7 @@ std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMist
         block.finish();
     }
 
+    found.item.clear();
     Block chart = top.block("chart");
     recipe.openOn = chart.words("openOn", ids);
     chart.finish();
