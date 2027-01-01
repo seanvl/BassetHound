@@ -56,23 +56,44 @@ std::optional<Library> readLibrary(const QString &path)
 }
 
 // What is noted about a record besides its time and value.
-Json noted(const Record &record, bool aboutDay, Json more)
+Json noted(const Record &record, bool aboutDay, const Json &old)
 {
-    if (record.here || more["here"].type() != Json::Null)
+    // Each name once: setting one again would add it a second time.
+    Json more = old.except({"here", "aboutDay", "health"});
+    if (record.here || old["here"].type() != Json::Null)
         more.set("here", record.here);
-    if (aboutDay || more["aboutDay"].type() != Json::Null)
+    if (aboutDay || old["aboutDay"].type() != Json::Null)
         more.set("aboutDay", aboutDay); // see DataSet::aboutDay
+    if (!record.health)
+        return more;
+    Json health = Json::object();
+    health.set("id", record.health->id);
+    health.set("version", record.health->version);
+    health.set("offset", record.health->offset);
+    health.set("saved", record.health->saved);
+    health.addMissing(old["health"]);
+    more.set("health", std::move(health));
     return more;
 }
 
 Record recordFrom(const StoredRecord &stored, std::int64_t id)
 {
-    return {stored.when, stored.value, stored.more["here"].toBool(), id};
+    Record record{stored.when, stored.value, stored.more["here"].toBool(), id};
+    if (const Json &health = stored.more["health"]; !health["id"].toText().empty())
+        record.health = HealthLink{health["id"].toText(), int(health["version"].toNumber(1)),
+                                   int(health["offset"].toNumber()), health["saved"].toBool()};
+    return record;
+}
+
+bool same(const std::optional<HealthLink> &a, const std::optional<HealthLink> &b)
+{
+    return a.has_value() == b.has_value()
+        && (!a || (a->id == b->id && a->version == b->version && a->offset == b->offset && a->saved == b->saved));
 }
 
 bool same(const Record &a, const Record &b)
 {
-    return a.id == b.id && a.when == b.when && a.here == b.here && a.text == b.text;
+    return same(a.health, b.health) && a.id == b.id && a.when == b.when && a.here == b.here && a.text == b.text;
 }
 
 bool same(const std::vector<Record> &a, const std::vector<Record> &b)
@@ -450,6 +471,31 @@ bool ProjectStore::writeRecords(const DataSet *old, const DataSet &set, const QS
         }
     }
     return fresh.empty() || m_store->add(set.id, fresh);
+}
+
+QString ProjectStore::markInHealth(const std::map<std::string, int> &versions)
+{
+    Touched touched;
+    const bool done = isOpen() && m_store->change([&] {
+        for (const Held &held : this->held()) {
+            const auto records = held.source == QStringLiteral("Apple Health") ? m_store->records(held.id.toStdString()) : std::nullopt;
+            for (const StoredRecord &stored : records.value_or(std::vector<StoredRecord>())) {
+                Record record = recordFrom(stored, stored.id);
+                const auto it = record.health ? versions.find(record.health->id) : versions.end();
+                if (it == versions.end() || it->second != record.health->version)
+                    continue; // it was changed in the meantime
+                record.health->saved = true;
+                if (!m_store->mark(stored.id, noted(record, stored.more["aboutDay"].toBool(), stored.more)))
+                    return false;
+                touched.insert(held.id.toStdString());
+            }
+        }
+        return true;
+    });
+    if (!done)
+        return notSaved();
+    bringUpToDate(touched);
+    return {};
 }
 
 void ProjectStore::bringUpToDate(const Touched &touched)

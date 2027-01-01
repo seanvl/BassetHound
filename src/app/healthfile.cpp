@@ -11,6 +11,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
+#include <QTimeZone>
+
+#include <algorithm>
 
 using namespace basset;
 
@@ -40,7 +44,7 @@ public:
         HealthRecords records;
         records.today = fromQt(QDate::fromString(json[QStringLiteral("today")].toString(), Qt::ISODate));
         for (const QJsonValue &mood : rows(kinds.mood, "moods"))
-            records.moods.push_back({moment(mood[0]), mood[1].toDouble(), mood[2].toBool()});
+            records.moods.push_back({moment(mood[0]), mood[1].toDouble(), mood[2].toBool(), mood[3].toString().toStdString()});
         for (const QJsonValue &part : rows(kinds.sleep, "sleep"))
             records.sleep.push_back({moment(part[0]), moment(part[1])});
         for (const QJsonValue &day : rows(kinds.steps, "steps"))
@@ -53,6 +57,48 @@ public:
 private:
     QString m_path;
 };
+
+class HealthToFile : public HealthWriter
+{
+public:
+    explicit HealthToFile(const QString &path) : m_path(path) {}
+
+    void ask() override { emit asked(true, {}); }
+
+    void change(const std::vector<Mood> &moods, const std::vector<std::string> &gone) override
+    {
+        QFile file(m_path);
+        QJsonObject json;
+        if (file.open(QIODevice::ReadOnly))
+            json = QJsonDocument::fromJson(file.readAll()).object();
+        file.close();
+        QJsonArray rows;
+        for (const QJsonValue &row : json[QStringLiteral("moods")].toArray()) {
+            const std::string id = row[3].toString().toStdString();
+            const bool isOld = std::find(gone.begin(), gone.end(), id) != gone.end()
+                || std::any_of(moods.begin(), moods.end(), [&](const Mood &mood) { return mood.id == id; });
+            if (!isOld)
+                rows.append(row);
+        }
+        for (const Mood &mood : moods) {
+            const QDateTime when = QDateTime::fromMSecsSinceEpoch(mood.when.utc, QTimeZone(mood.when.offset * 60));
+            rows.append(QJsonArray{when.toString(Qt::ISODateWithMs), mood.value, mood.wholeDay, toQt(mood.id)});
+        }
+        json[QStringLiteral("moods")] = rows;
+        QSaveFile out(m_path);
+        const QByteArray text = QJsonDocument(json).toJson(QJsonDocument::Compact);
+        const bool done = out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit();
+        emit finished(done, done ? QString() : out.errorString());
+    }
+
+private:
+    QString m_path;
+};
+}
+
+std::unique_ptr<HealthWriter> healthToFile(const QString &path)
+{
+    return std::make_unique<HealthToFile>(path);
 }
 
 std::unique_ptr<HealthReader> healthFromFile(const QString &path)

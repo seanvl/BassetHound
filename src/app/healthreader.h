@@ -10,8 +10,8 @@
 
 #include <memory>
 
-// Reads records from the health app on the device. It only reads: nothing is ever
-// written there. Each system has its own file for this, and most have no health app.
+// Reads records from the health app on the device. It only reads: see
+// HealthWriter for the moods that this app saves there. Each system has its own file for this, and most have no health app.
 class HealthReader : public QObject
 {
     Q_OBJECT

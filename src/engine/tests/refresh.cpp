@@ -163,6 +163,30 @@ void loggedTwice()
     }
 }
 
+// A mood that the app saved in Health itself. Health's copy never gets here.
+void savedThere()
+{
+    HealthRecords records = health();
+    Project before = projectOf(records);
+    Record logged{at(20008, 8 * Hour), "Pleasant", true};
+    logged.health = HealthLink{"one", 1, 0, true};
+    addEntry(before.dataSets[0], logged);
+    records.moods.push_back({{20008 * FullDay + 8 * Hour + 2 * Minute, 0}, 0.6, false}); // another one
+    CHECK(look(before, records).questions.empty());
+
+    Refresh refresh = lookForNews(before, draftOf(records), healthRecipe(), {"one", "of another project"});
+    SAME(refresh.questions.size(), 1u);
+    CHECK(refresh.questions[0].what == Question::Gone);
+    for (const bool gone : {true, false}) {
+        Project project = before;
+        refresh.questions[0].answer = gone;
+        apply(refresh, project);
+        SAME(project.dataSets[0].records.size(), gone ? 9u : 10u);
+        for (const Record &record : project.dataSets[0].records)
+            CHECK(!record.health); // one that is kept is only here from now on
+    }
+}
+
 // Where Health does not say the time zone, the same records come back at other times.
 void afterTrip()
 {
@@ -185,6 +209,7 @@ int main()
     changedAndGone();
     ownChangesStay();
     loggedTwice();
+    savedThere();
     afterTrip();
     return report();
 }

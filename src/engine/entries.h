@@ -8,7 +8,7 @@
 
 // Entries made by hand. A value that is corrected or deleted moves to the data set's
 // `replaced` list, so nothing the user had is ever thrown away. A corrected record is still
-// the same one, so it keeps its id.
+// the same one, so it keeps its id, also the one in a health app.
 namespace basset {
 
 // Puts it in its place in time. Returns that place.

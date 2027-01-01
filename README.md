@@ -20,8 +20,9 @@ your city's position, rounded to a tenth of a degree, and the first and last dat
 it needs. It sends nothing else about you or your records, and nothing at all
 while no weather is on the chart.
 
-The app reads Apple Health only when you ask it to, and only what you allow. It never
-writes to it, and what it reads stays on your device.
+The app reads Apple Health only when you ask it to, and only what you allow. What
+it reads stays on your device. It changes nothing there, unless you let it save the moods
+you log in the app.
 
 ## Build it
 

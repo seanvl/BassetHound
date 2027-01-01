@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "healthsaver.h"
 #include "entries.h"
 #include "library.h"
 
@@ -40,11 +41,12 @@ class LogModel : public QObject
     // error, saved and ways. `way` is yesno, levels, scale, count, span, number, words or note.
     // `openSince` is when a span began that is still going.
     // `source` is where it came from, and `warns` whether to say that a new entry stays in
-    // this app. `oneTap` is whether it is among those, and `today` how often it was counted.
+    // this app. `savable` is whether it could be saved in Apple Health too, and `saves` whether
+    // it is. `oneTap` is whether it is among those, and `today` how often it was counted.
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
     // The entry that was just saved: text and canUndo.
     Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
-    // Where data came from: name, holds, newest, isHealth, and whether it reminds that a new
+    // Where data came from: name, holds, newest, isHealth, savable, and whether it reminds that a new
     // entry stays in this app.
     Q_PROPERTY(QVariantList sources READ sources NOTIFY changed)
     // What is wrong with the dates of a span: first and last.
@@ -138,6 +140,7 @@ public:
     // Forgets what is on the screen.
     void clear();
     void refresh() { emit changed(); }
+    void setHealthSaver(const HealthSaver *saver) { m_healthSaver = saver; }
     void setClock(std::function<QDateTime()> clock) { m_clock = std::move(clock); } // for tests
 
 signals:
@@ -187,6 +190,7 @@ private:
     // Forgets data that only had the entry that was taken back, by its id.
     std::function<void(const QString &)> m_eraseUnused;
     std::function<QDateTime()> m_clock;
+    const HealthSaver *m_healthSaver = nullptr;
     QString m_showing;
     bool m_fromEntries = false;
     std::optional<basset::When> m_when; // nothing while it follows the clock

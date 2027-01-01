@@ -53,14 +53,15 @@ std::optional<HealthReader::Kinds> CheckModel::kindsIn(const Project &project)
     return any ? std::optional(kinds) : std::nullopt;
 }
 
-bool CheckModel::read(const HealthRecords &records)
+bool CheckModel::read(const HealthRecords &records, const std::set<std::string> &missing)
 {
     m_refresh = {};
     const Project *project = m_project();
     FileError error;
-    const ImportDraft draft = readHealth(records, healthRecipe(), error);
+    // Without other records there is only what this app saved there itself.
+    const ImportDraft draft = records.isEmpty() ? ImportDraft() : readHealth(records, healthRecipe(), error);
     if (project && error.title.empty())
-        m_refresh = lookForNews(*project, draft, healthRecipe());
+        m_refresh = lookForNews(*project, draft, healthRecipe(), missing);
     emit changed();
     return error.title.empty();
 }

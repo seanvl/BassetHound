@@ -8,6 +8,7 @@
 #include "helpers.h"
 
 #include <QTest>
+#include <QTimeZone>
 
 using namespace basset;
 
@@ -79,6 +80,168 @@ private slots:
     }
 
     // A mood from Apple Health, with an entry that was logged here as happy or not.
+    // What is logged here goes to the health app too, once the user turns that on.
+    void healthMoodsAreSaved()
+    {
+        struct Writer : HealthWriter
+        {
+            void ask() override { ++asks; }
+            void change(const std::vector<Mood> &some, const std::vector<std::string> &ids) override
+            {
+                moods = some;
+                gone = ids;
+                ++changes;
+            }
+            std::vector<Mood> moods;
+            std::vector<std::string> gone;
+            int asks = 0;
+            int changes = 0;
+        };
+        struct Reader : HealthReader
+        {
+            void start(Kinds) override {}
+        };
+        const QString mood = QStringLiteral("d");
+        QTemporaryDir folder;
+        saveIn(folder, R"({"id":"p","name":"Mine","main":"d","layers":[],"dataSets":[
+            {"id":"d","name":"Mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,
+             "source":"Apple Health","column":"Mood","records":[["2025-12-01T20:00:00.000","0.5"]]}]})");
+        HealthRecords there;
+        there.today = Day(20453);
+        there.moods = {{{QDateTime(QDate(2025, 12, 1), QTime(20, 0), QTimeZone::utc()).toMSecsSinceEpoch(), 0}, 0.5, false}};
+        QString first;
+        {
+            AppModel app(folder.path());
+            stopClock(app);
+            QVERIFY(!app.healthSaver()->available());
+            auto made = std::make_unique<Writer>();
+            Writer *writer = made.get();
+            app.healthSaver()->setWriter(std::move(made));
+            app.openProject(QStringLiteral("p"));
+            const auto from = [&](int row) {
+                app.showEntries(mood);
+                return of(app.log()->entries()[row].toMap(), "from").toString();
+            };
+
+            // Off at first, and it stays off when the user says no.
+            QVERIFY(of(thing(app, QStringLiteral("Mood")), "savable").toBool());
+            QVERIFY(app.log()->log(mood, QStringLiteral("Neutral")));
+            QCOMPARE(from(0), QStringLiteral("Only in this app"));
+            app.healthSaver()->setOn(true);
+            QCOMPARE(writer->asks, 1);
+            emit writer->asked(false, {});
+            QVERIFY(!app.healthSaver()->on() && !app.healthSaver()->problem().isEmpty());
+            app.healthSaver()->setOn(true);
+            emit writer->asked(true, {});
+            QVERIFY(app.healthSaver()->on() && app.healthSaver()->problem().isEmpty());
+            QCOMPARE(writer->changes, 0); // what was logged before stays here
+            QVERIFY(!of(thing(app, QStringLiteral("Mood")), "warns").toBool());
+
+            stopClock(app, 10);
+            QVERIFY(app.log()->log(mood, QStringLiteral("Pleasant")));
+            QCOMPARE(writer->changes, 1);
+            QCOMPARE(writer->moods.size(), size_t(1));
+            QCOMPARE(writer->moods[0].value, 2 / 3.0);
+            QVERIFY(!writer->moods[0].wholeDay);
+            QCOMPARE(writer->moods[0].when.utc, QDateTime(QDate(2025, 12, 31), QTime(8, 15)).toMSecsSinceEpoch());
+            QCOMPARE(from(0), QStringLiteral("Not in Apple Health yet"));
+            // A failure is said, and the entry stays. It goes again with the next one.
+            emit writer->finished(false, QStringLiteral("Locked"));
+            QVERIFY(app.healthSaver()->problem().contains(QStringLiteral("Locked")));
+            stopClock(app, 20);
+            QVERIFY(app.log()->log(mood, QStringLiteral("Unpleasant")));
+            QCOMPARE(writer->moods.size(), size_t(2));
+            const std::vector<HealthWriter::Mood> sent = writer->moods;
+
+            emit writer->finished(true, {});
+            QVERIFY(app.healthSaver()->problem().isEmpty());
+            first = toQt(sent[0].id);
+        }
+        // It is still so when the app starts again.
+        AppModel app(folder.path());
+        stopClock(app, 30);
+        auto made = std::make_unique<Writer>();
+        Writer *writer = made.get();
+        app.healthSaver()->setWriter(std::move(made));
+        app.openProject(QStringLiteral("p"));
+        QVERIFY(app.healthSaver()->on());
+        const auto &records = [&]() -> const std::vector<Record> & { return app.mainMeasure()->records; };
+        QCOMPARE(records().size(), size_t(4));
+        const auto isPlace = [&](const QString &id) {
+            for (size_t i = 0; i < records().size(); ++i) {
+                if (records()[i].health && toQt(records()[i].health->id) == id)
+                    return int(i);
+            }
+            return -1;
+        };
+        const int place = isPlace(first);
+        QVERIFY(place > 0);
+        QCOMPARE(app.healthSaver()->ids().size(), size_t(2));
+
+        // The health app gives them back with their ids. They are known, and no question.
+        auto reader = std::make_unique<Reader>();
+        Reader *health = reader.get();
+        app.setHealth(std::move(reader));
+        for (const Record &record : records()) {
+            if (record.health)
+                there.moods.push_back({{record.when.day.number() * 86'400'000LL + record.when.milliseconds, 0}, 0.66, false, record.health->id});
+        }
+        app.checkHealth();
+        emit health->finished(there, {});
+        QCOMPARE(app.page(), QStringLiteral("check"));
+        QVERIFY(app.check()->nothingNew());
+
+        // One that was deleted there is a question, and stays if the user wants that.
+        const auto deletedThere = there.moods[1].id;
+        there.moods.erase(there.moods.begin() + 1);
+        app.showChart();
+        app.checkHealth();
+        emit health->finished(there, {});
+        QCOMPARE(app.check()->unanswered(), 1);
+        app.check()->answer(0, false);
+        app.finishCheck();
+        QCOMPARE(records().size(), size_t(4));
+        QCOMPARE(isPlace(toQt(deletedThere)), -1);
+        QCOMPARE(app.healthSaver()->ids().size(), size_t(1) + 1); // it may still have it, and is told to leave it out
+        QCOMPARE(writer->gone.size(), size_t(1));
+        emit writer->finished(true, {});
+        QCOMPARE(app.healthSaver()->ids().size(), size_t(1));
+
+        // A correction goes there as a new version, and a deletion takes it out.
+        const QString second = toQt(there.moods[1].id);
+        app.showEntries(mood);
+        QVariantMap entry = app.log()->entry(isPlace(second));
+        QVERIFY(app.log()->correct(isPlace(second), entry[QStringLiteral("date")].toString(), entry[QStringLiteral("time")].toString(),
+                                   QStringLiteral("Very Pleasant")).isEmpty());
+        QCOMPARE(writer->moods.size(), size_t(1));
+        QCOMPARE(toQt(writer->moods[0].id), second);
+        QVERIFY(writer->moods[0].version > 1);
+        QCOMPARE(writer->moods[0].value, 1.0);
+        // Deleted before the answer came: that is done next.
+        app.log()->remove(isPlace(second));
+        emit writer->finished(true, {});
+        QCOMPARE(writer->gone, std::vector<std::string>{second.toStdString()});
+        QVERIFY(writer->moods.empty());
+        emit writer->finished(true, {});
+        QVERIFY(app.healthSaver()->ids().empty());
+
+        // Taking back an entry takes it out there too.
+        const int changes = writer->changes;
+        QVERIFY(app.log()->log(mood, QStringLiteral("Pleasant")));
+        emit writer->finished(true, {});
+        app.log()->undo();
+        QCOMPARE(writer->changes, changes + 2);
+        QCOMPARE(writer->gone.size(), size_t(1));
+        emit writer->finished(true, {});
+
+        // Off means that nothing more goes there.
+        app.healthSaver()->setOn(false);
+        QVERIFY(app.log()->log(mood, QStringLiteral("Pleasant")));
+        QCOMPARE(writer->changes, changes + 2);
+        app.showEntries(mood);
+        QCOMPARE(of(app.log()->entries()[0].toMap(), "from").toString(), QStringLiteral("Only in this app"));
+    }
+
     void healthMoodKeepsItsScale()
     {
         const QByteArray old = R"({"id":"p","name":"Mine","main":"d","layers":[],"dataSets":[

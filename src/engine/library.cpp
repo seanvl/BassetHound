@@ -12,7 +12,8 @@ constexpr int FileFormat = 1; // raise it when an older app could misread the fi
 
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
-const std::vector<std::string_view> LibraryNames{"format", "sort", "folders", "projects", "oneTap", "quietSources"};
+const std::vector<std::string_view> LibraryNames{"format", "sort", "folders", "projects", "oneTap", "quietSources",
+                                                 "savesToHealth", "leaveHealth"};
 const std::vector<std::string_view> FolderNames{"id", "name", "in", "open"};
 const std::vector<std::string_view> EntryNames{"id", "in", "opened", "favorite"};
 }
@@ -107,6 +108,10 @@ std::string Library::write() const
         json.set("oneTap", listOf(*oneTap));
     if (!quietSources.empty())
         json.set("quietSources", listOf(quietSources));
+    if (savesToHealth)
+        json.set("savesToHealth", true);
+    if (!leaveHealth.empty())
+        json.set("leaveHealth", listOf(leaveHealth));
     json.addMissing(others);
     return json.write();
 }
@@ -126,6 +131,8 @@ std::optional<Library> Library::read(std::string_view text)
     if ((*json)["oneTap"].type() == Json::List)
         library.oneTap = wordsIn((*json)["oneTap"]);
     library.quietSources = wordsIn((*json)["quietSources"]);
+    library.savesToHealth = (*json)["savesToHealth"].toBool();
+    library.leaveHealth = wordsIn((*json)["leaveHealth"]);
     for (const Json &item : (*json)["folders"].items()) {
         Folder folder{item["id"].toText(), item["name"].toText(), item["in"].toText(),
                       item["open"].toBool(true), item.except(FolderNames)};

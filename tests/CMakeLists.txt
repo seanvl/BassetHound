@@ -10,6 +10,7 @@ add_library(app_models STATIC
     ${app}/columnsmodel.cpp ${app}/columnsmodel.h
     ${app}/groupsmodel.cpp ${app}/groupsmodel.h
     ${app}/healthreader_none.cpp ${app}/healthreader.h
+    ${app}/healthsaver.cpp ${app}/healthsaver.h ${app}/healthwriter.h
     ${app}/importfile.cpp ${app}/importfile.h
     ${app}/importtext.cpp ${app}/importtext.h
     ${app}/layerlist.cpp ${app}/layerlist.h
@@ -155,6 +156,14 @@ add_data_test(health_entries health --open health --entries --size 390x844)
 set(records --health ${CMAKE_CURRENT_SOURCE_DIR}/health/records.json)
 add_data_test(health_check health --open health ${records} --check --size 390x1200)
 add_data_test(health_import health --open health ${records} --import-page --size 390x1000)
+# Saving moods there too. The app writes in a copy of the made-up records.
+configure_file(health/records.json health-copy.json COPYONLY)
+set(copy --health ${CMAKE_CURRENT_BINARY_DIR}/health-copy.json)
+add_data_test(health_offer health --open health ${copy} --save-health off --log-into Mood --size 390x844)
+add_data_test(health_saves health --open health ${copy} --save-health on --log Mood=Pleasant --log-into Mood --size 390x844)
+add_data_test(health_saved health --open health ${copy} --save-health on --log Mood=Pleasant --entries --size 390x844)
+add_data_test(health_switch health --open health ${copy} --save-health off --edit --size 390x1400)
+set_tests_properties(screen_health_offer screen_health_saves screen_health_saved screen_health_switch PROPERTIES RESOURCE_LOCK health_copy)
 add_data_test(span_new health --open health --log-into span --size 390x844)
 add_data_test(span_logged health --open health --log-into Trip,2025-12-01,2025-12-08 --yes-no dates --size 390x1000)
 add_data_test(span_over_time health --open health --log-into Trip,2025-12-01,2025-12-08 --over-time --size 1210x900)

@@ -372,6 +372,9 @@ QVariantList LogModel::sources() const
                                 {QStringLiteral("holds"), QLocale().createSeparatedList(names)},
                                 {QStringLiteral("newest"), newest ? shown(When{newest->day}) : QString()},
                                 {QStringLiteral("isHealth"), source == "Apple Health"},
+                                {QStringLiteral("savable"), m_healthSaver && m_healthSaver->available()
+                                     && std::any_of(found[source].begin(), found[source].end(),
+                                                    [](const DataSet *set) { return HealthSaver::isForHealth(*set); })},
                                 {QStringLiteral("reminds"), std::find(quiet.begin(), quiet.end(), source) == quiet.end()}});
     }
     return list;
@@ -432,6 +435,8 @@ QVariantList LogModel::things() const
         const auto open = std::find_if(set->records.begin(), set->records.end(),
                                        [](const Record &record) { return record.text == StillGoing; });
         const bool isSaved = m_saved && m_saved->key == key;
+        const bool savable = m_healthSaver && m_healthSaver->available() && HealthSaver::isForHealth(*set);
+        const bool saves = savable && m_healthSaver->on();
         list.append(QVariantMap{
             {QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
             {QStringLiteral("way"), wayOf(*set)}, {QStringLiteral("yes"), YesNoText::yesAnswer(reading)},
@@ -441,7 +446,8 @@ QVariantList LogModel::things() const
             {QStringLiteral("saved"), isSaved ? m_saved->text : QString()},
             {QStringLiteral("canUndo"), isSaved && m_saved->canUndo}, {QStringLiteral("ways"), waysOf(*set)},
             {QStringLiteral("source"), toQt(set->source)},
-            {QStringLiteral("warns"), !set->source.empty() && std::find(quiet.begin(), quiet.end(), set->source) == quiet.end()},
+            {QStringLiteral("savable"), savable}, {QStringLiteral("saves"), saves},
+            {QStringLiteral("warns"), !set->source.empty() && !saves && std::find(quiet.begin(), quiet.end(), set->source) == quiet.end()},
             {QStringLiteral("oneTap"), isOneTap(*set)},
             {QStringLiteral("openSince"), holdsSpans(*set) && open != set->records.end() ? fullDate({open->when.day}) : QString()},
             {QStringLiteral("today"), counted == 0 ? tr("Not yet today") : counted == 1 ? tr("Once today")
@@ -895,6 +901,7 @@ QVariantList LogModel::entries() const
                                 {QStringLiteral("value"), shown(set->reading, shortened(simplified(record.text), 80))},
                                 {QStringLiteral("from"), set->source.empty() ? QString()
                                      : !record.here ? toQt(set->source)
+                                     : record.health ? record.health->saved ? tr("Also in Apple Health") : tr("Not in Apple Health yet")
                                      : readYesNoWord(record.text) && set->reading.canBeCharted() ? tr("Logged here as yes or no")
                                                                                                 : tr("Only in this app")}});
     }

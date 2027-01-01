@@ -120,8 +120,13 @@ Page {
                 quiet: true
                 text: qsTr("%1. The newest is from %2.").arg(source.modelData.holds).arg(source.modelData.newest)
             }
+            HealthSaving {
+                visible: source.modelData.savable
+                width: parent.width
+            }
             Tick {
-                text: qsTr("Remind me that entries I add stay in this app")
+                text: source.modelData.savable ? qsTr("Remind me when an entry I add stays in this app")
+                                               : qsTr("Remind me that entries I add stay in this app")
                 checked: source.modelData.reminds
                 onToggled: App.log.setReminds(source.modelData.name, checked)
             }

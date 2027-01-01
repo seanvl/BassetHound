@@ -29,6 +29,7 @@ struct HealthRecords
         Moment when;
         double value = 0; // from -1 (Very Unpleasant) to 1 (Very Pleasant)
         bool wholeDay = false; // how the day was, not how one moment was
+        std::string id = {}; // the one an app gave it, such as this one. See HealthLink.
     };
     struct Asleep
     {

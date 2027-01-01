@@ -5,8 +5,14 @@
 // For systems without a health app that Basset Hound can read.
 
 #include "healthreader.h"
+#include "healthwriter.h"
 
 std::unique_ptr<HealthReader> HealthReader::create()
+{
+    return nullptr;
+}
+
+std::unique_ptr<HealthWriter> HealthWriter::create()
 {
     return nullptr;
 }

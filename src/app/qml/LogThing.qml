@@ -36,22 +36,39 @@ Column {
                 font { pixelSize: 21; weight: Font.ExtraBold }
             }
             Words {
-                text: card.fromHealth
+                text: card.thing.savable
+                    ? qsTr("The app can save the moods you log here in Apple Health too, so your other apps have them. "
+                         + "Without that, they stay in this app.")
+                    : card.fromHealth
                     ? qsTr("An entry you add here stays in this app. Apple Health and your other apps won't have it.")
                     : qsTr("An entry you add here stays in this app. The file won't have it.")
             }
             Words {
-                text: card.fromHealth ? qsTr("If you log it in Apple Health instead, this app can read it from there.")
+                quiet: card.thing.savable
+                text: card.thing.savable
+                    ? qsTr("Your device asks whether you allow it. The seven levels are saved evenly from -1, Very "
+                         + "Unpleasant, to 1, Very Pleasant.")
+                    : card.fromHealth ? qsTr("If you log it in Apple Health instead, this app can read it from there.")
                                       : qsTr("If you add it to the file instead, you can import the file again.")
             }
             Tick {
                 id: never
                 text: qsTr("Do not remind me again")
             }
+            ErrorText { text: card.thing.savable ? App.healthSaver.problem : "" }
             Flow {
                 width: parent.width
                 spacing: 10
                 PushButton {
+                    visible: card.thing.savable
+                    look: "main"
+                    width: Math.min(implicitWidth, parent.width)
+                    enabled: !App.healthSaver.asking
+                    text: qsTr("Save them there too")
+                    onClicked: App.healthSaver.setOn(true)
+                }
+                PushButton {
+                    visible: !card.thing.savable
                     look: "main"
                     width: Math.min(implicitWidth, parent.width)
                     text: card.fromHealth ? qsTr("Log it in Apple Health") : qsTr("Add it to the file")
@@ -64,7 +81,7 @@ Column {
                 PushButton {
                     height: 54
                     width: Math.min(implicitWidth, parent.width)
-                    text: qsTr("Add it here anyway")
+                    text: card.thing.savable ? qsTr("Only in this app") : qsTr("Add it here anyway")
                     onClicked: {
                         card.agreed = true
                         if (never.checked)
@@ -93,9 +110,11 @@ Column {
     Words {
         visible: input.visible && card.thing.source !== ""
         quiet: true
-        text: card.fromHealth ? qsTr("Stays in this app. Apple Health won't have it.")
+        text: card.thing.saves ? qsTr("Moods you log here are saved in Apple Health too.")
+            : card.fromHealth ? qsTr("Stays in this app. Apple Health won't have it.")
                               : qsTr("Stays in this app. The file won't have it.")
     }
+    ErrorText { text: input.visible && card.thing.saves ? App.healthSaver.problem : "" }
     LogWhen {
         visible: input.visible
         width: parent.width
