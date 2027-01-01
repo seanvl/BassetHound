@@ -34,6 +34,11 @@ struct DataSet
     Json others = {}; // what a newer app saved about it
     Json otherUse = {}; // what a newer app saved about how this project shows it
     std::string onlyIn = {}; // the one project that may use it, or empty if all may
+    // What the project shows in place of the records, if it has a recipe of its own. It is
+    // worked out again each time, and never saved. See days.h.
+    std::optional<std::vector<Record>> workedOut = {};
+
+    const std::vector<Record> &shown() const { return workedOut ? *workedOut : records; }
 };
 
 // What My data says about a data set besides its name, source and records, and what a
@@ -81,6 +86,9 @@ struct Project
     std::optional<View> view = {};
     std::map<Layer, YesRule> yesRules = {}; // for what the app looks up, in NASA's units
     std::vector<std::pair<std::string, Json>> otherRules = {}; // for the layers of a newer app
+    // Whole recipes of its own, at most one for each source. They are copies, so that changing
+    // a file never changes the project.
+    std::vector<Json> recipes = {};
     std::vector<Memory> memories = {}; // apart from the data, and never part of a calculation
 
     // The view that fits the main measure now, whatever was chosen for an earlier one.

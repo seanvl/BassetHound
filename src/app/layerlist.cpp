@@ -200,7 +200,7 @@ QString LayerList::hint(const ChartItem &item) const
     case Kind::Category: {
         constexpr qsizetype MostWords = 3;
         std::vector<std::string> words;
-        dailyWords(someOf(set.records), words);
+        dailyWords(someOf(set.shown()), words);
         QStringList first;
         for (size_t i = 0; i < words.size() && first.size() < MostWords; ++i)
             first.append(toQt(words[i]));
@@ -208,7 +208,7 @@ QString LayerList::hint(const ChartItem &item) const
         return words.size() > size_t(MostWords) ? tr("Category: %1 and others").arg(text) : tr("Category: %1").arg(text);
     }
     case Kind::Medication: {
-        const Course course = courseOf(set.records, set.reading);
+        const Course course = courseOf(set.shown(), set.reading);
         QStringList doses;
         for (const Amounts &amounts : course.doses) {
             if (!amounts.empty())
@@ -229,7 +229,7 @@ QVariantList LayerList::shape(const ChartItem &item) const
     const DataSet *set = id ? m_project()->find(*id) : nullptr;
     if (!set || !set->reading.canBeCharted())
         return {};
-    const DailyValues days = daily(someOf(set->records), set->reading);
+    const DailyValues days = daily(someOf(set->shown()), set->reading);
     if (days.size() < 3)
         return {};
     const int first = days.begin()->first.number();

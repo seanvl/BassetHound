@@ -28,7 +28,7 @@ void GroupsModel::refresh()
     m_fits = m_made;
     if (set && set->reading.isAboutMood() && !m_fits) {
         const Reading mood = set->reading.asMood();
-        m_fits = std::any_of(set->records.begin(), set->records.end(),
+        m_fits = std::any_of(set->shown().begin(), set->shown().end(),
                              [&](const Record &record) { return mood.value(record.text).has_value(); });
     }
     emit refreshed();
@@ -41,7 +41,7 @@ void GroupsModel::start()
     if (!set || !m_fits)
         return;
     m_groups = m_made ? set->reading.groups : suggestedGroups();
-    m_days = daysAtLevels(daily(set->records, set->reading.asMood()));
+    m_days = daysAtLevels(daily(set->shown(), set->reading.asMood()));
     setError({}, -1);
     emit changed();
 }

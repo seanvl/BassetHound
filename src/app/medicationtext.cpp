@@ -118,7 +118,7 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
     const DataSet &data = *project.find(std::get<std::string>(layer.item));
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const DailyValues values = daily(set.records, reading);
+    const DailyValues values = daily(set.shown(), reading);
     const Measure measure = measureOf(reading);
     const QString name = toQt(reading.name);
 

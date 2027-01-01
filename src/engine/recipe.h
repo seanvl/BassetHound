@@ -54,6 +54,7 @@ struct DailyRecipe : RecipeItem
     bool overlapsOnce = true;
     std::vector<std::string> leaveOut; // the stages of a night that are not sleep
     std::string unit;
+    bool isLength = true; // of time, as sleep is, and not something that was counted
     double unitsInHour = 1; // for a length of time
     int decimals = 0;
     bool withToday = false; // although it is not over

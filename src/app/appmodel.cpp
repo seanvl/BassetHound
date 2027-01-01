@@ -9,6 +9,7 @@
 
 #include "answertext.h"
 #include "convert.h"
+#include "days.h"
 #include "importfile.h"
 #include "layertext.h"
 #include "medicationtext.h"
@@ -207,7 +208,7 @@ Reading AppModel::measureReading() const
 Series AppModel::measureSeries(int days) const
 {
     const DataSet *set = mainMeasure();
-    const Series all = set ? Series::from(daily(set->records, measureReading())) : Series();
+    const Series all = set ? Series::from(daily(set->shown(), measureReading())) : Series();
     return days > 0 ? all.last(size_t(days)) : all;
 }
 
@@ -700,6 +701,7 @@ void AppModel::openSample()
         project.weather = old->weather;
         project.others = old->others;
         project.memories = old->memories;
+        project.recipes = old->recipes;
     }
     m_memory.startOver();
     // Nobody wants made-up data among their own.
@@ -800,6 +802,24 @@ void AppModel::readHealth(HealthReader::Kinds kinds)
     m_health->start(kinds);
 }
 
+QStringList AppModel::useRecipe(const QByteArray &text)
+{
+    if (!current())
+        return {};
+    std::vector<RecipeMistake> mistakes;
+    const auto recipe = Recipe::read({text.constData(), size_t(text.size())}, mistakes);
+    QStringList wrong;
+    for (const RecipeMistake &mistake : mistakes)
+        wrong.append(tr("Line %1: %2 %3").arg(mistake.line).arg(toQt(mistake.title), toQt(mistake.fix)));
+    if (!recipe)
+        return wrong;
+    Project project = *current();
+    project.recipes = {*Json::read({text.constData(), size_t(text.size())})};
+    showAs(*recipe, project);
+    keep(project);
+    return {};
+}
+
 void AppModel::finishCheck()
 {
     const auto project = m_check.finished();
@@ -829,6 +849,8 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
     m_piecesUntil = records.today;
     if (m_isCheck && error.isEmpty() && !all.isEmpty() && m_check.read(records, missing)) {
         m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil);
+        if (!current()->recipes.empty())
+            allChanged(); // its days can be others now
         setPage(QStringLiteral("check"));
         return;
     }

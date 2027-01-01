@@ -125,6 +125,8 @@ private:
     static std::vector<basset::Use> usesOf(const basset::Project &project);
     // The other projects chose how to show it when it still was something else.
     bool startAnew(const std::string &data, const basset::Reading &reading, const std::string &except);
+    // Works out what it shows, if it has a recipe of its own.
+    void workOut(basset::Project &project) const;
     // Puts what is saved now in every project that uses it.
     void bringUpToDate(const Touched &touched);
     Held heldFrom(const basset::StoredData &data) const;

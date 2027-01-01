@@ -144,7 +144,7 @@ std::optional<MemoryMatch> MemoryModel::match(const Memory &memory) const
         if (own || other)
             recorded = daysWithRecords(own ? *own : *other, to);
     }
-    return matchMemory(daily(measure->records, m_source.reading()), memory, recorded, from, to);
+    return matchMemory(daily(measure->shown(), m_source.reading()), memory, recorded, from, to);
 }
 
 QString MemoryModel::whyNot() const

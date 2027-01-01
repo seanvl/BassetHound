@@ -83,7 +83,7 @@ void fillFrom(ChartLayer &layer, const DataSet &set, const Reading &reading, Day
     layer.name = toQt(set.reading.name);
     if (set.reading.kind == Kind::Medication) {
         layer.form = ChartLayer::Form::Doses;
-        layer.course = courseOf(set.records, set.reading);
+        layer.course = courseOf(set.shown(), set.reading);
         layer.byDose = set.reading.medication.byDose.value_or(false);
         DailyValues taken;
         for (const auto &[day, dose] : layer.course.days)
@@ -95,18 +95,18 @@ void fillFrom(ChartLayer &layer, const DataSet &set, const Reading &reading, Day
     }
     DailyValues all;
     if (holdsSpans(set)) {
-        all = spanDays(set.records, from, to);
+        all = spanDays(set.shown(), from, to);
     } else if (reading.kind == Kind::Category) {
         layer.form = ChartLayer::Form::Words;
         std::vector<std::string> words;
-        all = dailyWords(set.records, words);
+        all = dailyWords(set.shown(), words);
         for (const std::string &word : words)
             layer.words.append(toQt(word));
     } else if (reading.kind == Kind::YesNo && reading.detail && set.reading.asYesNo) {
-        for (const auto &[day, isYes] : yesDays(set.records, set.reading))
+        for (const auto &[day, isYes] : yesDays(set.shown(), set.reading))
             all.emplace_hint(all.end(), day, isYes ? 1 : 0);
     } else {
-        all = daily(set.records, reading);
+        all = daily(set.shown(), reading);
     }
     layer.values = between(all, from, to);
     const int gap = Series::from(all).usualGap();

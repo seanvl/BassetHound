@@ -169,6 +169,82 @@ private slots:
         QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
     }
 
+    // A project with a recipe of its own works out its days from the same data in another way.
+    void projectsHaveTheirOwnRecipe()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds) override {}
+        };
+        QTemporaryDir folder;
+        HealthRecords records;
+        records.today = Day(20003);
+        const auto at = [](int day, int hour) { return HealthRecords::Moment{(day * 24LL + hour) * 3'600'000, 0}; };
+        records.sleep = {{at(20000, 19), at(20001, 3)}, {at(20001, 23), at(20002, 6)}}; // 8 and 7 hours
+        const auto days = [](const DataSet &set) {
+            QString text;
+            for (const Record &record : set.shown())
+                text += QStringLiteral("%1=%2 ").arg(record.when.day.number() - 20000).arg(toQt(record.text));
+            return text;
+        };
+        const auto idOf = [](const AppModel &app, const QString &name) {
+            for (const QVariant &project : app.projects()) {
+                if (project.toMap()[QStringLiteral("name")].toString() == name)
+                    return project.toMap()[QStringLiteral("id")].toString();
+            }
+            return QString();
+        };
+        QFile file(QStringLiteral(":/recipes/apple-health.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray builtIn = file.readAll();
+        QByteArray own = builtIn;
+        own.replace("\"18:00\"", "\"20:00\"");
+        QString first;
+        QString second;
+        {
+            AppModel app(folder.path());
+            auto made = std::make_unique<MadeUp>();
+            MadeUp *health = made.get();
+            app.setHealth(std::move(made));
+            app.createProject(QStringLiteral("First"));
+            first = idOf(app, QStringLiteral("First"));
+            app.importHealth(false, true, false);
+            emit health->finished(records, {});
+            QVERIFY(app.finishTidy());
+            app.finishChoosing();
+            const QString id = toQt(app.mainMeasure()->id);
+            app.createProject(QStringLiteral("Second"));
+            second = idOf(app, QStringLiteral("Second"));
+            QCOMPARE(app.useData({id}), QString());
+
+            // A recipe with a mistake changes nothing.
+            QByteArray wrong = builtIn;
+            wrong.replace("\"18:00\"", "\"late\"");
+            QCOMPARE(app.useRecipe(wrong).size(), 1);
+            QCOMPARE(days(*app.mainMeasure()), QStringLiteral("1=8 2=7 "));
+            QVERIFY(app.useRecipe(own).isEmpty());
+            QCOMPARE(days(*app.mainMeasure()), QStringLiteral("0=8 2=7 "));
+            QCOMPARE(app.mainMeasure()->records.size(), size_t(2)); // what is saved is the same
+            QCOMPARE(app.mainMeasure()->records[0].when.day, Day(20001));
+
+            // A new night is in both, and there is nothing to ask.
+            records.today = Day(20004);
+            records.sleep.push_back({at(20002, 19), at(20003, 1)});
+            app.checkHealth();
+            emit health->finished(records, {});
+            QCOMPARE(app.check()->unanswered(), 0);
+            app.finishCheck();
+            QCOMPARE(days(*app.mainMeasure()), QStringLiteral("0=8 2=13 "));
+            app.openProject(first);
+            QCOMPARE(days(*app.mainMeasure()), QStringLiteral("1=8 2=7 3=6 "));
+        }
+        AppModel app(folder.path());
+        app.openProject(second);
+        QCOMPARE(days(*app.mainMeasure()), QStringLiteral("0=8 2=13 "));
+        QVERIFY(app.useRecipe(builtIn).isEmpty());
+        QCOMPARE(days(*app.mainMeasure()), QStringLiteral("1=8 2=7 3=6 "));
+    }
+
     // Doses come in as one medication, and skipped ones say so.
     void healthDosesAreImported()
     {

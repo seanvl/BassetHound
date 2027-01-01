@@ -5,6 +5,7 @@
 #include "projectstore.h"
 
 #include "convert.h"
+#include "days.h"
 #include "recipes.h"
 
 #include <QCoreApplication>
@@ -261,8 +262,10 @@ void ProjectStore::loadAll()
                 readUse(project->dataSets.back(), use.settings);
             }
         }
-        if (isWhole)
+        if (isWhole) {
+            workOut(*project);
             m_projects.append(std::move(*project));
+        }
         else
             ++unreadable;
     }
@@ -273,6 +276,20 @@ void ProjectStore::loadAll()
     else if (unreadable)
         m_notice = tr("%1 projects could not be opened, and were left as they are. A newer version of the app may "
                       "have saved them.").arg(unreadable);
+}
+
+void ProjectStore::workOut(Project &project) const
+{
+    for (const Json &own : project.recipes) {
+        // One that this app can't follow is kept, and the built-in one counts until it can.
+        std::vector<RecipeMistake> mistakes;
+        const auto recipe = Recipe::read(own.write(), mistakes);
+        for (DataSet &set : project.dataSets) {
+            if (recipe && set.source == recipe->source)
+                basset::workOut(set, m_store->pieces(set.id).value_or(std::vector<Piece>()),
+                                m_store->piecesUntil(set.id), *recipe, healthRecipe());
+        }
+    }
 }
 
 std::optional<DataSet> ProjectStore::read(const std::string &data) const
@@ -352,6 +369,11 @@ QString ProjectStore::save(const Project &project, const QString &imported)
         return notSaved();
     const auto old = std::find_if(m_projects.begin(), m_projects.end(),
                                   [&](const Project &other) { return other.id == project.id; });
+    const auto recipes = [](const Project &one) { return one.settings()["recipes"].write(); };
+    if (old != m_projects.end() ? recipes(*old) != recipes(project) : !project.recipes.empty()) {
+        for (const DataSet &set : project.dataSets)
+            touched.insert(set.id);
+    }
     if (old == m_projects.end())
         m_projects.append(project);
     else
@@ -601,6 +623,12 @@ bool ProjectStore::keepPieces(const QString &project, const std::map<std::string
     });
     if (!kept) // so that it shows if it keeps failing
         logRejected(toQt(healthRecipe().source), {QStringLiteral("smaller pieces: ") + toQt(m_store->lastError())});
+    Touched touched;
+    for (const DataSet &set : held->dataSets) {
+        if (kept && pieces.count(set.column) && set.source == healthRecipe().source)
+            touched.insert(set.id);
+    }
+    bringUpToDate(touched);
     return kept;
 }
 
@@ -631,6 +659,10 @@ void ProjectStore::bringUpToDate(const Touched &touched)
                 readUse(*mine, use.settings);
             }
         }
+    }
+    for (Project &project : m_projects) {
+        if (std::any_of(touched.begin(), touched.end(), [&](const std::string &data) { return project.find(data); }))
+            workOut(project);
     }
 }
 
