@@ -32,6 +32,7 @@ qt_add_qml_module(bassethound
         qml/GroupBar.qml
         qml/GroupCut.qml
         qml/GroupsDialog.qml
+        qml/GroupsEditor.qml
         qml/HealthSaving.qml
         qml/ImportPage.qml
         qml/LayerDialog.qml
@@ -70,6 +71,9 @@ qt_add_qml_module(bassethound
         qml/Title.qml
         qml/TopBar.qml
         qml/Words.qml
+        qml/WizardAnswers.qml
+        qml/WizardOption.qml
+        qml/WizardPage.qml
         qml/YesNoPanel.qml
         qml/YesNoRows.qml
         qml/YesRuleEditor.qml
@@ -106,6 +110,7 @@ qt_add_qml_module(bassethound
         tidymodel.cpp tidymodel.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h
+        wizardmodel.cpp wizardmodel.h
         yesnochart.cpp yesnochart.h
         yesnomodel.cpp yesnomodel.h
         yesnotext.cpp yesnotext.h

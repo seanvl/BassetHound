@@ -38,10 +38,14 @@ void GroupsModel::start()
 {
     const Project *project = m_project();
     const DataSet *set = project ? project->mainMeasure() : nullptr;
-    if (!set || !m_fits)
-        return;
-    m_groups = m_made ? set->reading.groups : suggestedGroups();
-    m_days = daysAtLevels(daily(set->shown(), set->reading.asMood()));
+    if (set && m_fits)
+        startWith(*set);
+}
+
+void GroupsModel::startWith(const DataSet &set)
+{
+    m_groups = set.reading.groups.empty() ? suggestedGroups() : set.reading.groups;
+    m_days = daysAtLevels(daily(set.shown(), set.reading.asMood()));
     setError({}, -1);
     emit changed();
 }
@@ -99,7 +103,7 @@ void GroupsModel::join(int group)
     emit changed();
 }
 
-bool GroupsModel::save()
+bool GroupsModel::check()
 {
     for (size_t i = 0; i < m_groups.size(); ++i) {
         const QString name = toQt(m_groups[i].name);
@@ -114,9 +118,14 @@ bool GroupsModel::save()
             }
         }
     }
+    return areWhole(m_groups);
+}
+
+bool GroupsModel::save()
+{
     const Project *old = m_project();
     const DataSet *set = old ? old->mainMeasure() : nullptr;
-    if (!set || !areWhole(m_groups))
+    if (!set || !check())
         return false;
     Project project = *old;
     const auto it = std::find_if(project.dataSets.begin(), project.dataSets.end(),

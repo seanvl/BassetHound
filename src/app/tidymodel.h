@@ -9,6 +9,7 @@
 #include "importer.h"
 #include "projectstore.h"
 
+#include <QHash>
 #include <QObject>
 #include <QUrl>
 #include <QVariant>
@@ -44,7 +45,7 @@ class TidyModel : public QObject
     Q_PROPERTY(int repeatsCount READ repeatsCount WRITE setRepeatsCount NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList mainChoices READ mainChoices NOTIFY changed)
-    // What the user can say they want to find out: key and text. It decides what the chart
+    // What the user can say they want to find out: key, text and name. It decides what the chart
     // opens on, and what is on it.
     Q_PROPERTY(QVariantList goals READ goals NOTIFY changed)
     Q_PROPERTY(QString goal READ goal WRITE setGoal NOTIFY changed)
@@ -87,6 +88,14 @@ public:
     QString goalText() const; // what the choice does
     // After finished(): what to put on the chart for it, as the key of a layer, or nothing.
     QString goalLayer() const { return m_goalLayer; }
+
+    // What a mood of the draft will hold once it is in the project, before that is saved. `key` is one of
+    // mainChoices(). Nothing if it isn't a mood, or if the project has it already.
+    std::optional<basset::DataSet> newMood(const QString &key) const;
+    // After finished(): the id of the data set that a column went into.
+    QString savedKey(const QString &key) const { return m_savedKeys.value(key, key); }
+    // The columns where the file has other values than the ones that are there, as their rows.
+    QList<int> changedRows() const;
 
     // Reads a file to import. Returns false if something in it is wrong.
     bool read(const QUrl &file);
@@ -148,4 +157,5 @@ private:
     QString m_mainKey;
     QString m_goal;
     QString m_goalLayer;
+    QHash<QString, QString> m_savedKeys;
 };

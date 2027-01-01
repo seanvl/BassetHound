@@ -43,6 +43,9 @@ int main(int argc, char *argv[])
         QStringLiteral("Show a dot for each day behind the line of the chart."));
     const QCommandLineOption import(QStringLiteral("import"),
         QStringLiteral("Start a project from <file>."), QStringLiteral("file"));
+    const QCommandLineOption ask(QStringLiteral("ask"),
+        QStringLiteral("With --import or --bring-in, show the questions. The answers, with commas between them, go on "
+                       "to the next one: a key such as levels, or usual."), QStringLiteral("answers"));
     const QCommandLineOption accept(QStringLiteral("accept"),
         QStringLiteral("With --import, accept what the app guessed and ticked, and show the chart."));
     const QCommandLineOption goal(QStringLiteral("goal"),
@@ -91,6 +94,8 @@ int main(int argc, char *argv[])
         QStringLiteral("Use <folder> for the recipes instead of the usual place."), QStringLiteral("folder"));
     const QCommandLineOption importPage(QStringLiteral("import-page"),
         QStringLiteral("Show the screen for importing."));
+    const QCommandLineOption bringIn(QStringLiteral("bring-in"),
+        QStringLiteral("With --health, start a project with all of its records."));
     const QCommandLineOption open(QStringLiteral("open"),
         QStringLiteral("Open the project with this <id>."), QStringLiteral("id"));
     const QCommandLineOption myData(QStringLiteral("my-data"),
@@ -106,7 +111,7 @@ int main(int argc, char *argv[])
         QStringLiteral("step"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({ask, bringIn, memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -123,9 +128,29 @@ int main(int argc, char *argv[])
         model.setWeatherAddress(QUrl::fromLocalFile(QFileInfo(parser.value(weather)).absoluteFilePath()));
     if (parser.isSet(health))
         model.setHealth(healthFromFile(parser.value(health)));
+    // Pictures of the other screens of an import go to those right away.
+    model.setGuided(!parser.isSet(import) || (parser.isSet(ask) && !parser.isSet(then)));
+    const auto answer = [&] {
+        for (const QString &key : parser.value(ask).split(u',', Qt::SkipEmptyParts)) {
+            if (key.startsWith(u'=')) { // stays on the question
+                model.wizard()->choose(key.mid(1));
+                return;
+            }
+            if (key != QStringLiteral("usual"))
+                model.wizard()->choose(key);
+            model.nextQuestion();
+        }
+    };
     if (parser.isSet(saveHealth)) {
         model.healthSaver()->setWriter(healthToFile(parser.value(health)));
         model.healthSaver()->setOn(parser.value(saveHealth) == QStringLiteral("on"));
+    }
+    if (parser.isSet(bringIn)) {
+        model.createProject(QStringLiteral("My days"));
+        model.importHealth(true, true, true, true);
+        answer();
+        if (parser.value(until) == QStringLiteral("chart"))
+            model.finishChoosing();
     }
     if (parser.isSet(open))
         model.openProject(parser.value(open));
@@ -156,15 +181,20 @@ int main(int argc, char *argv[])
             return 1;
         }
         model.importFile(QUrl::fromLocalFile(file.absoluteFilePath()));
+        if (!parser.isSet(then))
+            answer();
         if (parser.isSet(goal))
             model.tidy()->setGoal(model.tidy()->goals().value(parser.value(goal).toInt() - 1).toMap()[QStringLiteral("key")].toString());
         if (parser.isSet(accept)) {
             model.finishTidy();
             model.finishChoosing();
         }
-        if (parser.isSet(then))
+        if (parser.isSet(then)) {
+            model.setGuided(parser.isSet(ask));
             model.importFile(QUrl::fromLocalFile(QFileInfo(parser.value(then)).absoluteFilePath()));
-        if (parser.isSet(until))
+            answer();
+        }
+        if (parser.isSet(until) && model.tidy()->isImporting())
             model.finishTidy();
         if (parser.value(until) == QStringLiteral("chart"))
             model.finishChoosing();

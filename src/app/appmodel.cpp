@@ -84,6 +84,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     , m_check([this] { return current(); })
     , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
+    , m_wizard(m_tidy, m_groups, [this] { return current(); })
     , m_recipes(recipes.isEmpty() ? QDir(folder).filePath(QStringLiteral("Recipes")) : recipes,
                 {[this] { return current(); }, [this](const Project &project) { return keep(project); },
                  [this](Project &project) { m_store.workOut(project); }})
@@ -101,6 +102,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
+    connect(this, &AppModel::measureChanged, &m_wizard, &WizardModel::changed); // the answers
     connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
     connect(this, &AppModel::projectChanged, &m_recipes, &RecipesModel::changed);
     connect(this, &AppModel::measureChanged, &m_memory, &MemoryModel::refresh);
@@ -364,9 +366,22 @@ void AppModel::allowWeather()
 void AppModel::addLayer(const QString &key)
 {
     const auto item = itemFromKey(key.toStdString());
-    if (!item || !current() || current()->shows(*item) || !mayShow(*item))
+    if (!item || !current())
         return;
     Project project = *current();
+    const bool comesBack = project.canBringBack(*item);
+    if (comesBack) {
+        for (DataSet &set : project.dataSets) {
+            if (ChartItem(set.id) == *item) {
+                set.reading.kind = *set.reading.keptKind;
+                set.reading.keptKind.reset();
+            }
+        }
+        // Its old place on the chart is no reason to stop.
+        project.layers.erase(std::remove(project.layers.begin(), project.layers.end(), *item), project.layers.end());
+    } else if (project.shows(*item) || !mayShow(*item)) {
+        return;
+    }
     const auto shown = project.shownLayers();
     QString message;
     if (int(shown.size()) >= m_layerList.limit()) {
@@ -556,6 +571,7 @@ QString AppModel::createProject(const QString &name, const QString &folder,
     m_current.clear();
     m_memory.startOver();
     m_layerList.clear();
+    m_wizard.clear();
     Project project;
     project.id = newId();
     project.name = wanted.toStdString();
@@ -593,6 +609,7 @@ void AppModel::openProject(const QString &id)
     m_current = id;
     m_memory.startOver();
     m_layerList.clear();
+    m_wizard.clear();
     m_list.opened(id);
     emit projectChanged();
     emit measureChanged();
@@ -679,6 +696,7 @@ void AppModel::openSample()
         m_current = toQt(old->id);
         if (!own.isEmpty() && useData(own).isEmpty()) {
             m_layerList.clear();
+            m_wizard.clear();
             m_list.opened(m_current);
             return setPage(QStringLiteral("chart"));
         }
@@ -722,6 +740,7 @@ void AppModel::showProjects()
 {
     m_tidy.stop();
     m_layerList.clear();
+    m_wizard.clear();
     setNotice({});
     setPage(QStringLiteral("projects"));
 }
@@ -771,7 +790,7 @@ void AppModel::backToData()
 void AppModel::importFile(const QUrl &file)
 {
     if (m_tidy.read(file))
-        setPage(QStringLiteral("tidy"));
+        showDraft();
 }
 
 void AppModel::setHealth(std::unique_ptr<HealthReader> reader)
@@ -868,7 +887,7 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
     }
     // Why there is nothing to read is the same for both.
     if (m_tidy.read(records, error))
-        setPage(QStringLiteral("tidy"));
+        showDraft();
 }
 
 void AppModel::editData()
@@ -1147,15 +1166,19 @@ void AppModel::closeProblem()
 void AppModel::cancelTidy()
 {
     const bool wasImporting = m_tidy.isImporting();
+    if (wasImporting)
+        m_wizard.clear();
     m_tidy.cancel();
     setPage(!wasImporting && hasData() ? QStringLiteral("chart") : QStringLiteral("import"));
 }
 
 bool AppModel::finishTidy()
 {
-    const auto project = m_tidy.finished();
+    auto project = m_tidy.finished();
     if (!project)
         return false;
+    if (m_tidy.isImporting())
+        m_wizard.putIn(*project);
     const Project before = *current();
     if (!keep(*project, m_tidy.isImporting() ? m_tidy.fileName() : QString()))
         return false;
@@ -1163,8 +1186,85 @@ bool AppModel::finishTidy()
     const QString file = m_tidy.fileName();
     if (imported && m_tidy.fromHealth())
         m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil);
+    const auto sets = changedSets(before, *project);
+    const bool isGuided = m_wizard.isImporting();
+    m_wizard.imported(int(sets.size()));
     m_tidy.stop();
-    const bool asks = imported && m_layerList.ask(file, changedSets(before, *project), m_tidy.goalLayer());
-    setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));
+    const bool asks = imported && m_layerList.ask(file, sets, m_tidy.goalLayer());
+    if (asks && isGuided && m_layerList.allTicked())
+        finishChoosing(); // no question, as the chart holds all of it
+    if (m_layerList.isAsking() || !asks)
+        setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));
     return true;
+}
+
+void AppModel::showDraft()
+{
+    if (!m_isGuided) {
+        m_wizard.clear();
+        setPage(QStringLiteral("tidy"));
+        return;
+    }
+    const bool asks = m_wizard.start();
+    setPage(QStringLiteral("ask"));
+    if (!asks && !finishTidy())
+        showDetails(); // it says what has to change
+}
+
+void AppModel::nextQuestion()
+{
+    if (m_page != QStringLiteral("ask") || m_wizard.next())
+        return;
+    if (!m_wizard.isChanging()) {
+        // What is wrong is about a column, and those are on the other screen.
+        if (!finishTidy() && m_problem.isEmpty())
+            showDetails();
+        return;
+    }
+    Project project = *current();
+    m_wizard.putIn(project);
+    if (!keep(project))
+        return;
+    m_wizard.stopChanging();
+    setPage(QStringLiteral("chart"));
+}
+
+void AppModel::skipQuestions()
+{
+    while (m_page == QStringLiteral("ask") && m_wizard.isReady()) {
+        const QString step = m_wizard.step();
+        nextQuestion();
+        if (m_wizard.step() == step)
+            return;
+    }
+}
+
+void AppModel::previousQuestion()
+{
+    if (m_wizard.back())
+        return;
+    if (m_wizard.isChanging()) {
+        m_wizard.stopChanging();
+        setPage(QStringLiteral("chart"));
+    } else {
+        cancelTidy();
+    }
+}
+
+void AppModel::changeAnswer(const QString &step)
+{
+    if (m_wizard.change(step))
+        setPage(QStringLiteral("ask"));
+}
+
+void AppModel::showDetails()
+{
+    if (m_tidy.isImporting())
+        setPage(QStringLiteral("tidy"));
+}
+
+void AppModel::showQuestions()
+{
+    if (m_tidy.isImporting() && m_wizard.isImporting() && !m_wizard.step().isEmpty())
+        setPage(QStringLiteral("ask"));
 }

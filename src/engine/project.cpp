@@ -289,8 +289,11 @@ void readUse(DataSet &set, const Json &use)
         keepUnknown(set.otherUse, use, "groups");
     if (use["byDose"].type() == Json::Bool)
         reading.medication.byDose = use["byDose"].toBool();
-    if (use["leftOut"].toBool())
+    if (use["leftOut"].toBool()) {
+        if (reading.kind != Kind::LeaveOut)
+            reading.keptKind = reading.kind;
         reading.kind = Kind::LeaveOut;
+    }
 }
 
 std::string itemKey(const ChartItem &item)
@@ -327,6 +330,14 @@ bool Project::canShow(const ChartItem &item) const
         return true;
     const DataSet *set = find(*id);
     return set && set != mainMeasure() && set->reading.kind != Kind::Note && set->reading.kind != Kind::LeaveOut;
+}
+
+bool Project::canBringBack(const ChartItem &item) const
+{
+    const auto *id = std::get_if<std::string>(&item);
+    const DataSet *set = id ? find(*id) : nullptr;
+    return set && set->reading.kind == Kind::LeaveOut && set->reading.keptKind
+        && *set->reading.keptKind != Kind::Note && *set->reading.keptKind != Kind::LeaveOut;
 }
 
 std::vector<ChartItem> Project::shownLayers() const

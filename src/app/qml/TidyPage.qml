@@ -18,6 +18,12 @@ Page {
         text: "\u2039 " + (App.hasData ? qsTr("Chart") : qsTr("Back"))
         onClicked: App.cancelTidy()
     }
+    PushButton {
+        visible: App.tidy.importing && App.wizard.step !== ""
+        look: "link"
+        text: "\u2039 " + qsTr("Back to the questions")
+        onClicked: App.showQuestions()
+    }
     Title {
         text: App.tidy.nothingNew ? qsTr("You already have this data")
             : App.tidy.fromHealth ? qsTr("Your Apple Health data")

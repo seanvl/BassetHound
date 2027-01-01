@@ -214,6 +214,7 @@ std::optional<Project> TidyModel::finished()
     }
 
     m_goalLayer.clear();
+    m_savedKeys.clear();
     const QString about = m_goal.section(u':', 0, 0) == QStringLiteral("dose") || m_goal.section(u':', 0, 0) == QStringLiteral("skip")
         ? m_goal.section(u':', 1) : QString();
     Project project = *m_project();
@@ -259,6 +260,7 @@ std::optional<Project> TidyModel::finished()
             addTo(set, m_draft->records(i, set.reading), columns[int(i)].reading, columns[int(i)].join);
             if (const auto it = m_draft->aboutDay.find(i); it != m_draft->aboutDay.end())
                 addAboutDay(set, it->second);
+            m_savedKeys.insert(columns[int(i)].key, toQt(set.id));
             if (columns[int(i)].key == about)
                 m_goalLayer = toQt(itemKey(set.id));
             m_draft->readings[i].kind = Kind::LeaveOut; // so it is not a new data set too
@@ -269,6 +271,8 @@ std::optional<Project> TidyModel::finished()
         // The choice of main measure was made before the new data sets had ids.
         for (const auto &column : columns) {
             for (const DataSet &set : added) {
+                if (column.shown && set.reading.name == column.reading.name)
+                    m_savedKeys.insert(column.key, toQt(set.id));
                 if (column.key == main && set.reading.name == column.reading.name)
                     project.mainSet = set.id;
                 if (column.key == about && set.reading.name == column.reading.name)
@@ -286,6 +290,52 @@ std::optional<Project> TidyModel::finished()
         project.mainSet = main.toStdString();
     }
     return project;
+}
+
+std::optional<DataSet> TidyModel::newMood(const QString &key) const
+{
+    if (!m_draft || !m_draft->dateColumnIsKnown() || !m_draft->dateOrder() || !m_project())
+        return std::nullopt;
+    const auto &columns = m_columns.columns();
+    for (int i = 0; i < columns.size(); ++i) {
+        const auto &column = columns[i];
+        const auto place = size_t(i);
+        const bool isHeld = column.shown && column.isJoined() && isElsewhere(place);
+        const bool isNew = column.shown && !column.isJoined() && column.reading.kind != Kind::LeaveOut;
+        if (!(isHeld && toQt(matched(place).id) == key) && !(isNew && column.key == key))
+            continue;
+        DataSet set;
+        if (isHeld)
+            set = matched(place);
+        else
+            set.reading = column.reading;
+        if (!set.reading.isAboutMood())
+            return std::nullopt;
+        set.column = m_draft->columnNames()[place];
+        const auto records = m_draft->records(place, set.reading);
+        if (isHeld)
+            addTo(set, records, column.reading, column.join == Join::Ask ? Join::KeepOld : column.join);
+        else
+            set.records = records;
+        if (const auto it = m_draft->aboutDay.find(place); it != m_draft->aboutDay.end())
+            addAboutDay(set, it->second);
+        return set;
+    }
+    return std::nullopt;
+}
+
+QList<int> TidyModel::changedRows() const
+{
+    QList<int> rows;
+    int row = 0;
+    for (const auto &column : m_columns.columns()) {
+        if (!column.shown)
+            continue;
+        if (column.reading.kind != Kind::LeaveOut && column.match[QStringLiteral("changed")].toInt() > 0)
+            rows.append(row);
+        ++row;
+    }
+    return rows;
 }
 
 void TidyModel::stop()
@@ -320,7 +370,7 @@ QString TidyModel::text() const
         return tr("This is how the app reads your data. Your records are never changed, only how "
                   "they are read and shown.");
     if (fromHealth() && !nothingNew())
-        return tr("This is what Apple Health has for you. Leave out what you don't need, or just carry on.");
+        return tr("This is what Apple Health has for you. All of it is kept, and you choose what goes on the chart.");
     if (nothingNew())
         return tr("Everything in %1 is in this project, so there is nothing to add.").arg(m_fileName);
     return tr("The app looked at the %1 records in %2 and made a guess for each column. Correct "
@@ -500,8 +550,8 @@ void TidyModel::setMainKey(const QString &key)
 QVariantList TidyModel::goals() const
 {
     QVariantList goals;
-    const auto add = [&](const QString &key, const QString &text) {
-        goals.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("text"), text}});
+    const auto add = [&](const QString &key, const QString &text, const QString &name = {}) {
+        goals.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("text"), text}, {QStringLiteral("name"), name}});
     };
     QVariantList mains = mainChoices();
     std::stable_sort(mains.begin(), mains.end(), [](const QVariant &a, const QVariant &b) {
@@ -517,7 +567,7 @@ QVariantList TidyModel::goals() const
     for (const QVariant &main : mains) {
         const QString name = main.toMap()[QStringLiteral("name")].toString();
         add(QStringLiteral("with:") + main.toMap()[QStringLiteral("key")].toString(),
-            tr("What goes with %1").arg(name.isEmpty() ? tr("(no name)") : isMood(name) ? tr("my mood") : name));
+            tr("What goes with %1").arg(name.isEmpty() ? tr("(no name)") : isMood(name) ? tr("my mood") : name), name);
     }
     // What a medication does is asked about the main measure, whichever that is.
     constexpr size_t MostNamed = 3;

@@ -56,14 +56,13 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap, bool 
     };
     QString title;
     QStringList text;
+    QString example;
     QVariantList options;
     if (overlap.nothingNew()) {
         title = isElsewhere ? tr("Already in My data") : tr("Already in this project");
         text.append(overlap.same == 0 ? tr("This column is blank, and so is %1.").arg(name)
                     : overlap.same == 1 ? tr("Its one record is in %1.").arg(name)
                                         : tr("All %1 records are in %2.").arg(number(overlap.same), name));
-        options = {option(Join::KeepOld, isElsewhere ? tr("Use it in this project") : tr("Don't add it again")),
-                   option(Join::Separate, tr("Add a second copy"))};
     } else if (!overlap.fits) {
         title = tr("Not added to %1").arg(name);
         text.append(tr("Some of these values don't fit how %1 is read, so this becomes a data set of "
@@ -77,10 +76,11 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap, bool 
                 when = tr("%1 at %2").arg(when, locale.toString(QTime::fromMSecsSinceStartOfDay(overlap.when.milliseconds),
                                                                 QLocale::ShortFormat));
             const auto value = [](const std::string &from) { return toQt(shortened(simplified(from), 60)); };
-            text.append(tr("On %1, %2 is there and this import has %3.")
-                            .arg(when, value(overlap.oldText), value(overlap.newText)));
+            example = tr("On %1, %2 is there and this import has %3.").arg(when, value(overlap.oldText), value(overlap.newText));
+            text.append(example);
             text.append(overlap.changed == 1 ? tr("That is the only difference.")
                                              : tr("%1 records differ like this.").arg(number(overlap.changed)));
+            example += u' ' + text.last();
         }
         if (overlap.added) {
             text.append(overlap.added == 1 ? tr("There is 1 new record.")
@@ -105,5 +105,7 @@ QVariantMap ImportText::match(const QString &name, const Overlap &overlap, bool 
             {QStringLiteral("title"), title},
             {QStringLiteral("text"), text.join(u' ')},
             {QStringLiteral("options"), options},
+            {QStringLiteral("changed"), overlap.changed},
+            {QStringLiteral("example"), example},
             {QStringLiteral("nothingNew"), overlap.nothingNew() && !isElsewhere}};
 }

@@ -185,7 +185,7 @@ void ColumnsModel::setLeftOut(int row, bool leftOut)
     if (!column || leftOut == (column->reading.kind == Kind::LeaveOut))
         return;
     if (leftOut) {
-        column->kindBefore = column->reading.kind;
+        column->reading.keptKind = column->reading.kind;
         column->reading.kind = Kind::LeaveOut;
     } else {
         // Left out in an earlier session, or empty: make a fresh guess.
@@ -193,7 +193,8 @@ void ColumnsModel::setLeftOut(int row, bool leftOut)
         guess(fresh, column->facts);
         if (fresh.kind == Kind::LeaveOut)
             fresh.kind = Kind::Note;
-        column->reading.kind = column->kindBefore.value_or(fresh.kind);
+        column->reading.kind = column->reading.keptKind.value_or(fresh.kind);
+        column->reading.keptKind.reset();
     }
     column->nameError.clear();
     changed(row);

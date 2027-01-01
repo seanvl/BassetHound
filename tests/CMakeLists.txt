@@ -28,6 +28,7 @@ add_library(app_models STATIC
     ${app}/recipetext.cpp ${app}/recipetext.h
     ${app}/tidymodel.cpp ${app}/tidymodel.h
     ${app}/weatherlookup.cpp ${app}/weatherlookup.h
+    ${app}/wizardmodel.cpp ${app}/wizardmodel.h
     ${app}/yesnomodel.cpp ${app}/yesnomodel.h
     ${app}/yesnotext.cpp ${app}/yesnotext.h
 )
@@ -37,7 +38,7 @@ target_include_directories(app_models PUBLIC ${PROJECT_SOURCE_DIR}/src/engine/te
 target_link_libraries(app_models PUBLIC basset_engine basset_store Qt6::Network Qt6::Qml)
 # Only for opening a folder. The tests need no screen.
 target_link_libraries(app_models PRIVATE Qt6::Gui)
-foreach(name mydata projects import recipes layers log medication memory yesno groups)
+foreach(name mydata projects import recipes layers log medication memory yesno groups wizard)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -151,6 +152,20 @@ add_screen_test(memory_answer_phone ${counted} --memory-step count --size 390x84
 add_screen_test(memory_log ${memory} --log= --size 390x1400)
 add_screen_test(memory_manage ${memory} --edit --size 900x1100)
 add_screen_test(memory_my_data ${memory} --my-data --size 390x1100)
+# The questions of an import, one at a time, and the answers on the chart.
+set(everything --health ${CMAKE_CURRENT_SOURCE_DIR}/health/all-kinds.json --bring-in)
+add_screen_test(ask_goal ${everything} --ask= --size 390x844)
+add_screen_test(ask_good ${everything} --ask usual --size 1210x834)
+add_screen_test(ask_groups_phone ${everything} --ask usual,=groups --size 390x1900 --theme dark)
+add_screen_test(ask_kinds_phone ${everything} --ask usual,usual --size 390x844)
+add_screen_test(ask_done ${everything} --ask usual,usual,usual --until chart --size 1210x834)
+add_screen_test(ask_done_phone ${everything} --ask usual,groups,daily --until chart --size 390x1400)
+add_screen_test(ask_date_phone --import ${samples}/two-dates.csv --ask= --size 390x844)
+add_screen_test(ask_many_phone --import ${samples}/home-sensors.csv --ask= --size 390x844)
+add_screen_test(ask_many_choose_phone --import ${samples}/home-sensors.csv --ask usual --size 390x844)
+add_screen_test(ask_repeats_phone --import ${samples}/spending.csv --ask= --size 390x844)
+add_screen_test(ask_changed_phone --import ${samples}/house-log.csv --accept --then ${samples}/house-log-later.csv --ask= --size 390x844)
+add_screen_test(ask_nothing_new --import ${samples}/house-log.csv --accept --then ${samples}/house-log.csv --ask= --size 390x844)
 add_screen_test(mistakes --import ${samples}/mood-with-mistakes.csv --size 390x844)
 add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 
