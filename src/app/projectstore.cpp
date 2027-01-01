@@ -504,12 +504,15 @@ bool ProjectStore::keepPieces(const QString &project, const std::map<std::string
     if (!isOpen() || !held)
         return false;
     copyForToday();
-    return m_store->change([&] {
+    const bool kept = m_store->change([&] {
         return std::all_of(held->dataSets.begin(), held->dataSets.end(), [&](const DataSet &set) {
             const auto own = set.source == healthRecipe().source ? pieces.find(set.column) : pieces.end();
             return own == pieces.end() || m_store->keepPieces(set.id, own->second, until);
         });
     });
+    if (!kept) // so that it shows if it keeps failing
+        logRejected(toQt(healthRecipe().source), {QStringLiteral("smaller pieces: ") + toQt(m_store->lastError())});
+    return kept;
 }
 
 void ProjectStore::bringUpToDate(const Touched &touched)
@@ -592,6 +595,8 @@ QString ProjectStore::saveJoined(const Project &project, const std::string &kept
             if (!m_store->setUses(other.id, next))
                 return false;
         }
+        // Doses are all that is joined, and they have no pieces. Those of anything else would
+        // have to move to the kept one first.
         return rest && m_store->erase(joined);
     });
     if (!done)

@@ -253,8 +253,9 @@ std::map<std::string, std::vector<Piece>> piecesOf(const HealthRecords &records)
     for (const auto &part : records.sleep)
         add(Sleep, {part.start.utc, part.end.utc, part.start.offset, part.stage});
     for (const auto &hour : records.stepHours) {
+        // Rounded, so that another last digit in the next look is no change.
         if (hour.count > 0)
-            add(StepCount, {hour.start.utc, hour.start.utc + Hour, hour.start.offset, plain(hour.count)});
+            add(StepCount, {hour.start.utc, hour.start.utc + Hour, hour.start.offset, rounded(hour.count, 2)});
     }
     return pieces;
 }

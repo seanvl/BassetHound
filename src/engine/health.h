@@ -45,7 +45,9 @@ struct HealthRecords
         Day day;
         double count = 0;
     };
-    // What went into that, with a watch and a phone counted once.
+    // What went into that, with a watch and a phone counted once. They start on whole hours in
+    // UTC, so with a clock that is half an hour off, midnight falls inside one. The figure for a
+    // whole day is the one above.
     struct StepHour
     {
         Moment start;
