@@ -310,6 +310,23 @@ static void keepsPieces()
     }
 }
 
+// An app that can't tell what is from memory must not open it. Only from then on.
+static void saysThatItHoldsMemories()
+{
+    const fs::path file = folder / "memories.db";
+    auto store = opened(file);
+    CHECK(store->save(StoredData{"sleep", "Sleep", {}, {}, Json::object()}));
+    SAME(numberIn(file, "PRAGMA user_version"), 1);
+    CHECK(!store->change([&] { return store->holdsMemories() && false; }));
+    SAME(numberIn(file, "PRAGMA user_version"), 1); // all or nothing
+    CHECK(store->holdsMemories());
+    SAME(numberIn(file, "PRAGMA user_version"), 3);
+    CHECK(store->keepPieces("sleep", {{0, 1, 0, "deep"}}, Day(2)));
+    SAME(numberIn(file, "PRAGMA user_version"), 3); // pieces don't lower it
+    store = nullptr;
+    SAME(opened(file)->pieces("sleep")->size(), 1u);
+}
+
 static void leavesFilesWithProblemsAlone()
 {
     const fs::path good = folder / "good.db";
@@ -325,7 +342,7 @@ static void leavesFilesWithProblemsAlone()
     };
     const fs::path newer = folder / "newer.db";
     fs::copy_file(good, newer);
-    sql(newer, "PRAGMA user_version=3");
+    sql(newer, "PRAGMA user_version=4");
     unchanged(newer, Store::Problem::Newer);
 
     const fs::path another = folder / "another.db";
@@ -488,6 +505,7 @@ int main(int count, char **arguments)
     correctionsKeepWhatWasThere();
     erasingIsForGood();
     keepsPieces();
+    saysThatItHoldsMemories();
     leavesFilesWithProblemsAlone();
     keepsWhatANewerAppAdded();
     changesAllOrNothing();

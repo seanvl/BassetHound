@@ -240,7 +240,8 @@ app shows it as words and loses nothing.
    `memorytext` has the words of that answer.
 
 In My data each is a note with `fromMemory` in its facts and one record: the words, the first
-day, and the last one in `until`. An older app shows a note, which it never compares.
+day, and the last one in `until`. An app that doesn't know about memory would show an ordinary
+note, so the first one that is saved raises the format of the database.
 Deleting one keeps it in the database, so it can come back. Only "Delete for good" in
 My data erases it.
 

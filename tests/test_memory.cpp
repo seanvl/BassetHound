@@ -115,6 +115,22 @@ private slots:
             QVERIFY(thing.toMap()[QStringLiteral("name")] != Words);
     }
 
+    // An app that can't tell what is from memory would show it unmarked.
+    void olderAppsLeaveItAlone()
+    {
+        const auto format = [](const QTemporaryDir &folder) {
+            QFile file(folder.filePath(QStringLiteral("my-data/my-data.db")));
+            // Where SQLite keeps PRAGMA user_version.
+            return file.open(QIODevice::ReadOnly) && file.seek(60) ? file.read(4).toHex() : QByteArray();
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        makeProject(app);
+        QCOMPARE(format(folder), QByteArray("00000001"));
+        QVERIFY(enter(app, Words, QStringLiteral("2026-02-01"), QStringLiteral("2026-02-20")));
+        QCOMPARE(format(folder), QByteArray("00000003"));
+    }
+
     // No answer and no day changes, whatever is written down.
     void isBackgroundOnly()
     {

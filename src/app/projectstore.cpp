@@ -420,6 +420,8 @@ bool ProjectStore::writeMemory(const Memory &memory, const Project *before, Touc
         && old->last == memory.last && old->stillGoing == memory.stillGoing)
         return true;
     touched.insert(memory.id);
+    if (!m_store->holdsMemories())
+        return false;
     if (old && memory.deleted)
         return old->deleted || m_store->remove(old->record);
     if (old && old->deleted && !m_store->bringBack(old->record))

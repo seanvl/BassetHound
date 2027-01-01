@@ -15,9 +15,12 @@ namespace {
 // Says that the file is one of ours: "Bass" in ASCII.
 constexpr int ApplicationId = 0x42617373;
 // Raise it when an older app could misread the database. An added column or table is no
-// reason, because an older app leaves those alone. But it can't delete data that has pieces.
-constexpr int Format = 2;
-constexpr int WithoutPieces = 1; // what a database has until the first pieces are kept
+// reason, because an older app leaves those alone. A database has the lowest one that fits what
+// is in it, so an older app can open it until there is something it can't handle.
+constexpr int FirstFormat = 1;
+constexpr int WithPieces = 2; // an older app can't delete data that has pieces
+constexpr int WithMemories = 3; // it would show what is from memory as a note, without saying so
+constexpr int Format = WithMemories;
 
 constexpr const char *Tables = R"(
 CREATE TABLE data(
@@ -234,7 +237,7 @@ std::unique_ptr<Store> Store::open(const std::filesystem::path &file, Problem &p
         return nullptr;
     if (isNew && !store->change([&] {
             const std::string marks = "PRAGMA application_id=" + std::to_string(ApplicationId)
-                + "; PRAGMA user_version=" + std::to_string(WithoutPieces);
+                + "; PRAGMA user_version=" + std::to_string(FirstFormat);
             return store->run(Tables) && store->run(marks.c_str());
         }))
         return nullptr;
@@ -517,6 +520,19 @@ bool Store::takeBack(std::int64_t earlier)
     });
 }
 
+bool Store::raiseFormat(int format)
+{
+    Statement now(*this, "PRAGMA user_version");
+    if (!now.next())
+        return false;
+    return now.number(0) >= format || run(("PRAGMA user_version=" + std::to_string(format)).c_str());
+}
+
+bool Store::holdsMemories()
+{
+    return change([&] { return raiseFormat(WithMemories); });
+}
+
 bool Store::hasPieces() const
 {
     return Statement(*this, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pieces'").next();
@@ -527,7 +543,7 @@ bool Store::keepPieces(const std::string &data, const std::vector<Piece> &now, D
     return change([&] {
         // Only now, so that an older app can open My data until it has something it can't handle.
         if (!hasPieces()
-            && !(run(PieceTables) && run(("PRAGMA user_version=" + std::to_string(Format)).c_str())))
+            && !(run(PieceTables) && raiseFormat(WithPieces)))
             return false;
         const auto before = pieces(data);
         if (!before)
