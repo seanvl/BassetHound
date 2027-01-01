@@ -108,6 +108,7 @@ qt_add_qml_module(bassethound
         sketch.cpp sketch.h
         stripes.cpp stripes.h
         tidymodel.cpp tidymodel.h
+        trackpad.cpp trackpad.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h
         wizardmodel.cpp wizardmodel.h

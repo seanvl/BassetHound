@@ -59,6 +59,13 @@ foreach(name mydata projects import recipes layers log medication memory yesno g
     add_test(NAME app_${name} COMMAND test_${name})
 endforeach()
 
+# Scrolling needs a real window with a page in it.
+qt_add_executable(test_trackpad test_trackpad.cpp ${app}/trackpad.cpp ${app}/trackpad.h)
+target_include_directories(test_trackpad PRIVATE ${app})
+target_link_libraries(test_trackpad PRIVATE Qt6::Quick Qt6::Test)
+add_test(NAME app_trackpad COMMAND test_trackpad)
+set_tests_properties(app_trackpad PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
 # Starts the real app without a display and checks that each screen draws. A
 # mistake in a screen's QML makes the app print a warning, which fails the test.
 set(samples ${PROJECT_SOURCE_DIR}/samples)

@@ -369,6 +369,7 @@ keep all of these without using them.
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |
 | Which screen shows, opening projects, and what is on the chart | `src/app/appmodel.cpp` |
+| Scrolling with a trackpad or mouse on an iPad | `src/app/trackpad.cpp` |
 | How one screen looks | the file named after it in `src/app/qml` |
 
 ## Tests
