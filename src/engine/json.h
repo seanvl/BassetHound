@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -50,6 +51,9 @@ public:
     static std::optional<Json> read(std::string_view text, int *line = nullptr);
     // Where it was in the text that was read, for telling a person. 0 if it was made here.
     int line() const { return m_line; }
+    // The same as places in that text, from the first letter to the one after the last.
+    std::size_t start() const { return m_start; }
+    std::size_t end() const { return m_end; }
 
 private:
     explicit Json(Type type) : m_type(type) {}
@@ -58,6 +62,8 @@ private:
 
     Type m_type = Null;
     int m_line = 0;
+    std::size_t m_start = 0;
+    std::size_t m_end = 0;
     bool m_bool = false;
     double m_number = 0;
     std::string m_text;

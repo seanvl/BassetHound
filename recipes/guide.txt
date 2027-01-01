@@ -1,0 +1,53 @@
+How to make your own recipe
+
+A recipe tells Basset Hound how to read one source of data, such as Apple Health. It is a text file that you can change. A recipe only changes what a project shows. Your records always stay as they are.
+
+# Start with a copy
+
+1. In a project, choose Manage data, and then the link under Apple Health that says how this project reads it.
+2. Under the built-in recipe, choose Make my own copy, and give it a name. The copy is a file in the folder My recipes.
+3. Choose Change it to do that in the app. On a computer, you can also open the file with any text editor.
+4. Choose See what changes, and then Use it in this project.
+
+A project keeps a copy of the recipe it uses. If you change the file later, choose it again. Other projects stay as they are.
+
+The files in the folder Built-in are for looking at and copying. An update of the app replaces them.
+
+# An example
+
+A night that starts at 6 PM looks like this, under Sleep:
+
+  "dayStartsAt": "18:00",
+
+To start it at 8 PM, write:
+
+  "dayStartsAt": "20:00",
+
+Keep the quotation marks and the comma at the end.
+
+# The three parts of each item
+
+bringIn says what to read from the source.
+workOut says how the records of a day become one figure.
+show says how you see it at first. You can still change that on the chart.
+
+A line that is called note is for people. The app skips it, and you can add your own.
+
+# If there is a mistake
+
+The app checks the whole file before it uses any of it. It names the line and says how to fix it. Until then, a project keeps the recipe it has.
+
+"The app can't read this line" mostly means that a comma, a quotation mark or a bracket is missing there or on the line above.
+"The app doesn't know the setting" means that a name is not spelled like the one in the list below.
+
+# What a recipe can't do
+
+It can't hold formulas or add a new kind of calculation. It can't save anything in Apple Health, read more than you allow, or use the internet.
+
+# Share with care
+
+A recipe holds none of your records. But names that you typed are in it, such as those of your groups, so read it before you give it to anyone.
+
+# Every setting
+
+A setting inside another one is written here with a dot between them. Those with a star do nothing in a recipe of your own yet. For them, the app follows the built-in recipe.

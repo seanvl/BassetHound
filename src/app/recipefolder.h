@@ -8,8 +8,8 @@
 #include <QList>
 
 // The folder with recipes that the user can reach, on an iPhone with the Files app. It has the
-// built-in ones, for looking at and copying, and those of the user. The app never changes or
-// deletes anything in the second part.
+// built-in ones, for looking at and copying, with a guide, and those of the user. The app never
+// deletes anything in the second part, and changes a file there only when the user saves it.
 class RecipeFolder
 {
 public:
@@ -30,11 +30,17 @@ public:
     QList<File> files() const;
     // Saves a recipe as a new file of the user. Returns an error to show, or nothing.
     QString add(const QString &name, const QByteArray &text);
+    // Puts a new text in a file of the user, unless the file is no longer what it was `before`.
+    QString change(const QString &key, const QByteArray &before, const QByteArray &text);
     // The name for its file, without what a file can't be called. Empty if nothing is left.
     static QString fileName(const QString &name);
 
+    // How to make a recipe, with every setting. People read it in the app and in the folder.
+    static QString guide();
+
 private:
-    QString freeName(const QString &name) const; // that no file has yet, as a path
+    bool putBuiltIn(const QString &name, const QByteArray &ours);
+    QString freeName(const QString &name, const QString &ending) const; // that no file has yet, as a path
 
     QDir m_folder;
 };

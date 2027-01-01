@@ -207,6 +207,117 @@ private slots:
         QCOMPARE(recipes->chosen()[QStringLiteral("changes")].toStringList(), QStringList());
     }
 
+    void changeOne()
+    {
+        QTemporaryDir place;
+        AppModel app(place.path());
+        bringIn(app);
+        app.showRecipes();
+        RecipesModel *recipes = app.recipes();
+        recipes->edit(BuiltIn); // only the user's own
+        QCOMPARE(recipes->editing()[QStringLiteral("key")].toString(), QString());
+        const QString path = place.filePath(QStringLiteral("Recipes/")) + Nights;
+        write(path, nights());
+        recipes->look();
+        recipes->edit(Nights);
+        QCOMPARE(recipes->editingItems().size(), 4);
+        const QString sleep = QStringLiteral("Sleep");
+        recipes->enter(sleep, QStringLiteral("workOut.dayStartsAt"), QStringLiteral("25:00"));
+        QVERIFY(!recipes->editing()[QStringLiteral("error")].toString().isEmpty());
+        QVERIFY(!recipes->saveEdited());
+        QCOMPARE(read(path), nights());
+        recipes->enter(sleep, QStringLiteral("workOut.dayStartsAt"), QStringLiteral("21:00"));
+        recipes->enter(sleep, QStringLiteral("workOut.leaveOut"), QStringLiteral("awake"));
+        recipes->enter(sleep, QStringLiteral("show.yes.value"), QStringLiteral("7.5"));
+        recipes->enter(QStringLiteral("Mood"), QStringLiteral("show.yes.name"), QStringLiteral("My \"best\" days"));
+        QCOMPARE(recipes->editing()[QStringLiteral("error")].toString(), QString());
+        QCOMPARE(read(path), nights());
+        QVERIFY(recipes->saveEdited());
+        // Only those values are different, and the version is the next one.
+        const QByteArray wanted = nights().replace("\"version\": 1", "\"version\": 2").replace("20:00", "21:00")
+            .replace("[\"in bed\", \"awake\"]", "[\"awake\"]")
+            .replace("\"name\": \"Good days\", \"when\"", "\"name\": \"My \\\"best\\\" days\", \"when\"");
+        QByteArray there = read(path);
+        QCOMPARE(there.count("7.5"), 1);
+        QCOMPARE(there.replace("7.5", "\"the middle of your own days\""), wanted);
+        QCOMPARE(recipes->chosen()[QStringLiteral("key")].toString(), Nights); // what it would do
+
+        // Without a change the file isn't written. And what someone else wrote is never lost.
+        recipes->edit(Nights);
+        QVERIFY(recipes->saveEdited());
+        QVERIFY(read(path).contains("\"version\": 2"));
+        recipes->edit(Nights);
+        recipes->enter(sleep, QStringLiteral("workOut.decimals"), QStringLiteral("1"));
+        write(path, "someone else's");
+        QVERIFY(!recipes->saveEdited());
+        QCOMPARE(read(path), QByteArray("someone else's"));
+    }
+
+    void saveChoices()
+    {
+        QTemporaryDir place;
+        AppModel app(place.path());
+        bringIn(app);
+        app.showRecipes();
+        RecipesModel *recipes = app.recipes();
+        QCOMPARE(recipes->choices(), QStringList());
+        QVERIFY(app.useRecipe(builtIn().replace("\"as\": \"number\"", "\"as\": \"yes or no\"")).isEmpty());
+        QCOMPARE(recipes->choices(), QStringList()); // that is in its recipe
+        QVERIFY(app.useRecipe(builtIn()).isEmpty());
+        Project project;
+        project.dataSets = {*app.mainMeasure()};
+        project.dataSets[0].reading.yes.from = 7.5;
+        project.dataSets.emplace_back();
+        DataSet &mood = project.dataSets.back();
+        mood.source = "Apple Health";
+        mood.column = "Mood";
+        mood.reading.kind = Kind::Mood;
+        mood.reading.asYesNo = true;
+        mood.reading.combine = Combine::Highest;
+        mood.reading.yes.from = 2;
+        mood.reading.yes.no = "Other days";
+        mood.reading.groups = {{"Up", 2}, {"Down", -3}};
+        // What is written down and read again shows everything in the same way.
+        const auto file = Json::read(withChoices(builtIn().toStdString(), project));
+        QVERIFY(file.has_value());
+        QCOMPARE(mistakesIn(QByteArray::fromStdString(file->write())), QStringList());
+        Project other = project;
+        for (DataSet &set : other.dataSets) {
+            const Kind kind = set.reading.kind;
+            set.reading = {};
+            set.reading.kind = kind;
+            set.reading.asYesNo = kind == Kind::Mood;
+        }
+        other = withRecipe(other, *file);
+        QCOMPARE(other.dataSets[0].reading.yes.from, std::optional<double>(7.5));
+        const Reading &read = other.dataSets[1].reading;
+        QVERIFY(read.combine == Combine::Highest && read.asYesNo);
+        QCOMPARE(read.yes.from, std::optional<double>(2));
+        QCOMPARE(read.yes.no, std::string("Other days"));
+        QCOMPARE(read.groups.size(), size_t(2));
+        QCOMPARE(read.groups[0].name, std::string("Up"));
+
+        QTemporaryDir folder;
+        RecipesModel screen(folder.path(), {[&] { return &project; }, [](const Project &) { return true; }, [](Project &) {}});
+        screen.open();
+        const QStringList choices = screen.choices();
+        QCOMPARE(choices.size(), 5);
+        QVERIFY(!screen.saveChoices(QStringLiteral("Apple Health")).isEmpty());
+        QCOMPARE(screen.saveChoices(QStringLiteral("As I like it")), QString());
+        screen.choose(QStringLiteral("My recipes/As I like it.json"));
+        QCOMPARE(screen.chosen()[QStringLiteral("changes")].toStringList(), choices);
+    }
+
+    void theGuide()
+    {
+        QTemporaryDir place;
+        AppModel app(place.path());
+        QCOMPARE(app.recipes()->guide()[0].toMap()[QStringLiteral("title")].toString(),
+                 QStringLiteral("How to make your own recipe"));
+        QVERIFY(RecipeFolder::guide().contains(QStringLiteral("workOut.overlaps: \"count once\" or \"add up\"")));
+        QVERIFY(RecipeFolder::guide().contains(QStringLiteral("workOut.today*")));
+    }
+
     // Without the smaller pieces there is nothing to work out, and the app says what helps.
     void olderData()
     {

@@ -5,11 +5,13 @@
 #include "recipesmodel.h"
 
 #include "convert.h"
+#include "days.h"
 #include "recipefile.h"
 #include "recipes.h"
 #include "recipetext.h"
 
 #include <QDesktopServices>
+#include <QLocale>
 #include <QUrl>
 
 #include <algorithm>
@@ -141,6 +143,9 @@ void RecipesModel::open()
     m_before.reset();
     m_hasChanged = false;
     m_chosen = {};
+    m_editing = {};
+    m_edited.clear();
+    m_editError.clear();
     look();
 }
 
@@ -206,7 +211,7 @@ void RecipesModel::undo()
     emit changed();
 }
 
-QString RecipesModel::copy(const QString &key, const QString &name)
+QString RecipesModel::nameProblem(const QString &name) const
 {
     const QString file = RecipeFolder::fileName(name);
     if (file.isEmpty())
@@ -218,16 +223,186 @@ QString RecipesModel::copy(const QString &key, const QString &name)
             || other.key.section(u'/', -1).compare(file + QStringLiteral(".json"), Qt::CaseInsensitive) == 0)
             return tr("There is a recipe with that name already. Type a different one.");
     }
-    const RecipeFolder::File *from = find(key);
-    if (!key.isEmpty() && (!from || !mistakesIn(from->text).isEmpty()))
-        return tr("That recipe can't be copied. Look in the folder again.");
-    const std::string text = from ? from->text.toStdString() : writtenOut(used());
+    return {};
+}
+
+QString RecipesModel::saveAs(const QString &name, const std::string &text)
+{
+    const QString wanted = name.simplified();
+    const QString file = RecipeFolder::fileName(name);
     const std::string id = "me/" + file.toLower().replace(u' ', u'-').toStdString();
     const QString problem = m_folder.add(file, QByteArray::fromStdString(copyOfRecipe(text, wanted.toStdString(), id)));
     if (problem.isEmpty())
         m_message = tr("%1 is in My recipes now.").arg(wanted);
     look();
     return problem;
+}
+
+QString RecipesModel::copy(const QString &key, const QString &name)
+{
+    const QString problem = nameProblem(name);
+    if (!problem.isEmpty())
+        return problem;
+    const RecipeFolder::File *from = find(key);
+    if (!key.isEmpty() && (!from || !mistakesIn(from->text).isEmpty()))
+        return tr("That recipe can't be copied. Look in the folder again.");
+    return saveAs(name, from ? from->text.toStdString() : writtenOut(used()));
+}
+
+QStringList RecipesModel::choices() const
+{
+    QStringList lines;
+    const Project *project = m_source.project();
+    const auto now = project ? Json::read(withChoices(writtenOut(used()), *project)) : std::nullopt;
+    for (const RecipeChange &change : now ? changesIn(used(), *now) : std::vector<RecipeChange>())
+        lines.append(changeText(change));
+    return lines;
+}
+
+QString RecipesModel::saveChoices(const QString &name)
+{
+    const QString problem = nameProblem(name);
+    if (!problem.isEmpty() || !m_source.project())
+        return problem;
+    // The file in the folder may have lines and notes that are nicer to read.
+    std::string text = writtenOut(used());
+    for (const RecipeFolder::File &file : m_files) {
+        const auto json = read(file.text);
+        if (json && json->write() == used().write())
+            text = file.text.toStdString();
+    }
+    return saveAs(name, withChoices(text, *m_source.project()));
+}
+
+void RecipesModel::edit(const QString &key)
+{
+    const RecipeFolder::File *file = find(key);
+    m_editing = file && !file->isBuiltIn && mistakesIn(file->text).isEmpty() ? *file : RecipeFolder::File();
+    m_edited = m_editing.text.toStdString();
+    m_editError.clear();
+    m_message.clear();
+    emit editingStarted();
+    emit changed();
+}
+
+QVariantList RecipesModel::editingItems() const
+{
+    std::vector<RecipeMistake> mistakes;
+    std::vector<RecipeSetting> settings;
+    if (!m_editing.key.isEmpty())
+        Recipe::read(m_edited, mistakes, &settings);
+    QVariantList items;
+    QVariantList rows;
+    QString item;
+    const auto finish = [&] {
+        if (!rows.isEmpty())
+            items.append(QVariantMap{{QStringLiteral("name"), item}, {QStringLiteral("settings"), rows}});
+        rows.clear();
+    };
+    for (const RecipeSetting &setting : settings) {
+        if (toQt(setting.item) != item) {
+            finish();
+            item = toQt(setting.item);
+        }
+        // What can't be changed, or does nothing in a project, would only be in the way.
+        if (setting.item.empty() || setting.setting == "id" || setting.setting == "bringIn.read"
+            || (setting.kind == RecipeSetting::Choice && setting.choices.size() < 2)
+            || setting.kind == RecipeSetting::Groups || !countsInProject(setting.setting))
+            continue;
+        const QString value = toQt(valueOf(m_edited, setting.item, setting.setting));
+        QStringList options;
+        for (const std::string &choice : setting.choices)
+            options.append(toQt(choice));
+        const bool isNumber = setting.kind == RecipeSetting::Whole || setting.kind == RecipeSetting::ChoiceOrWhole
+            || setting.kind == RecipeSetting::ChoiceOrNumber;
+        QString label = settingName(setting.setting);
+        label[0] = label[0].toUpper();
+        QString hint;
+        if (setting.kind == RecipeSetting::Time)
+            hint = tr("A time such as 18:00");
+        else if (setting.kind == RecipeSetting::Whole || setting.kind == RecipeSetting::ChoiceOrWhole)
+            hint = tr("A whole number from %1 to %2").arg(setting.lowest).arg(setting.highest);
+        const QString kind = setting.kind == RecipeSetting::Choice ? QStringLiteral("choice")
+            : setting.kind == RecipeSetting::Several ? QStringLiteral("several")
+            : setting.kind == RecipeSetting::Time ? QStringLiteral("time")
+            : isNumber ? QStringLiteral("number") : QStringLiteral("text");
+        rows.append(QVariantMap{{QStringLiteral("item"), item},
+                                {QStringLiteral("setting"), toQt(setting.setting)},
+                                {QStringLiteral("label"), label},
+                                {QStringLiteral("kind"), kind},
+                                {QStringLiteral("value"), value},
+                                {QStringLiteral("options"), options},
+                                {QStringLiteral("picked"), value.split(QStringLiteral(", "), Qt::SkipEmptyParts)},
+                                {QStringLiteral("hint"), hint}});
+    }
+    finish();
+    return items;
+}
+
+QVariantMap RecipesModel::editing() const
+{
+    return {{QStringLiteral("key"), m_editing.key},
+            {QStringLiteral("name"), toQt(valueOf(m_edited, {}, "name"))},
+            {QStringLiteral("error"), m_editError}};
+}
+
+void RecipesModel::enter(const QString &item, const QString &setting, const QString &value)
+{
+    std::vector<RecipeMistake> mistakes;
+    std::vector<RecipeSetting> settings;
+    Recipe::read(m_edited, mistakes, &settings);
+    const auto it = std::find_if(settings.begin(), settings.end(), [&](const RecipeSetting &one) {
+        return toQt(one.item) == item && toQt(one.setting) == setting;
+    });
+    if (m_editing.key.isEmpty() || it == settings.end())
+        return;
+    const std::string text = value.trimmed().toStdString();
+    Json json(text);
+    if (it->kind == RecipeSetting::Several) {
+        json = Json::list();
+        for (const QString &word : value.split(u'|', Qt::SkipEmptyParts))
+            json.add(word.toStdString());
+    } else if (it->kind == RecipeSetting::Whole || it->kind == RecipeSetting::ChoiceOrWhole
+               || it->kind == RecipeSetting::ChoiceOrNumber) {
+        bool isNumber = false;
+        const double number = QLocale().toDouble(value.trimmed(), &isNumber);
+        if (isNumber)
+            json = Json(number);
+    }
+    m_edited = withSetting(m_edited, it->item, it->setting, json);
+    Recipe::read(m_edited, mistakes);
+    // The line says nothing to someone who doesn't see the file.
+    m_editError = mistakes.empty() ? QString() : toQt(mistakes.front().title) + u' ' + toQt(mistakes.front().fix);
+    emit changed();
+}
+
+bool RecipesModel::saveEdited()
+{
+    if (m_editing.key.isEmpty() || !m_editError.isEmpty())
+        return false;
+    const QString key = m_editing.key;
+    if (m_edited != m_editing.text.toStdString()) {
+        const int version = int(Json::read(m_edited).value_or(Json())["version"].toNumber());
+        const std::string text = withSetting(m_edited, {}, "version", version + 1);
+        m_editError = m_folder.change(key, m_editing.text, QByteArray::fromStdString(text));
+        if (!m_editError.isEmpty()) {
+            emit changed();
+            return false;
+        }
+    }
+    m_files = m_folder.files();
+    edit({});
+    choose(key); // to see what it does
+    return true;
+}
+
+QVariantList RecipesModel::guide() const
+{
+    QVariantList parts;
+    for (const QString &part : RecipeFolder::guide().split(QStringLiteral("\n# ")))
+        parts.append(QVariantMap{{QStringLiteral("title"), part.section(u'\n', 0, 0)},
+                                 {QStringLiteral("text"), part.section(u'\n', 1).trimmed()}});
+    return parts;
 }
 
 void RecipesModel::openFolder() const

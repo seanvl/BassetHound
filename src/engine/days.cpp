@@ -4,7 +4,9 @@
 
 #include "days.h"
 
+#include "groups.h"
 #include "medication.h"
+#include "recipefile.h"
 #include "text.h"
 
 #include <algorithm>
@@ -191,6 +193,46 @@ void showAs(const Recipe &recipe, const Recipe &before, Project &project)
             change(reading.medication.unmarked, recipe.medications->choices.unmarked, then.unmarked);
         }
     }
+}
+
+std::string withChoices(std::string text, const Project &project)
+{
+    std::vector<RecipeMistake> mistakes;
+    const auto recipe = Recipe::read(text, mistakes);
+    if (!recipe)
+        return text;
+    for (const DataSet &set : project.dataSets) {
+        if (set.source != recipe->source)
+            continue;
+        const Reading &reading = set.reading;
+        const YesRule &yes = reading.yes;
+        const auto say = [&](const std::string &item, std::string_view setting, const Json &value) {
+            text = withSetting(text, item, setting, value);
+        };
+        if (set.column == "Mood" && reading.kind == Kind::Mood) {
+            say("Mood", "workOut.severalInOneDay", combineName(reading.combine));
+            say("Mood", "show.as", reading.asYesNo ? "yes or no" : "mood");
+            say("Mood", "show.yes.name", yes.yes.empty() ? GoodDays : yes.yes);
+            say("Mood", "show.no.name", yes.no.empty() ? RoughDays : yes.no);
+            // A recipe has no way to say that every mood is a yes, or only the low ones.
+            const int above = static_cast<int>(yes.from.value_or(1)) - 1;
+            if (!yes.below && above >= -3)
+                say("Mood", "show.yes.level", std::string(moodLevelName(above)));
+            Json groups = Json::list();
+            for (const MoodGroup &group : reading.groups.empty() ? suggestedGroups() : reading.groups) {
+                Json one = Json::object();
+                one.set("name", group.name);
+                one.set("lowest", std::string(moodLevelName(group.from)));
+                groups.add(std::move(one));
+            }
+            say("Mood", "show.groupsToStartWith", groups);
+        } else if ((set.column == "Sleep" || set.column == "Steps") && reading.kind == Kind::Number) {
+            say(set.column, "show.as", reading.asYesNo ? "yes or no" : "number");
+            say(set.column, "show.yes.when", yes.below ? "at most" : "at least");
+            say(set.column, "show.yes.value", yes.from ? Json(*yes.from) : Json(MiddleOfDays));
+        }
+    }
+    return text;
 }
 
 }

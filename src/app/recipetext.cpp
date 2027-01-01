@@ -18,7 +18,7 @@ static QString tr(const char *text)
     return QCoreApplication::translate("RecipeText", text);
 }
 
-static QString settingName(const std::string &setting)
+QString settingName(const std::string &setting)
 {
     static const std::map<std::string, const char *> Names{
         {"name", QT_TRANSLATE_NOOP("RecipeText", "name")},

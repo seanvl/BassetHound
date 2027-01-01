@@ -59,6 +59,8 @@ qt_add_qml_module(bassethound
         qml/ProjectRow.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml
+        qml/RecipeEditor.qml
+        qml/RecipeGuide.qml
         qml/RecipesPage.qml
         qml/Sheet.qml
         qml/SpanInput.qml
@@ -124,7 +126,7 @@ qt_add_resources(bassethound cities
 qt_add_resources(bassethound recipes
     PREFIX /recipes
     BASE ${PROJECT_SOURCE_DIR}/recipes
-    FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json
+    FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json ${PROJECT_SOURCE_DIR}/recipes/guide.txt
 )
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

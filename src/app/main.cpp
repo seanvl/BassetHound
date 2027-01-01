@@ -85,7 +85,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption recipe(QStringLiteral("recipe"),
         QStringLiteral("With --open, let the project read its data by the recipe in <file>."), QStringLiteral("file"));
     const QCommandLineOption recipes(QStringLiteral("recipes"),
-        QStringLiteral("With --open, show the recipes, or look at the one with this <name>, or use it after =."),
+        QStringLiteral("With --open, show the recipes, or look at the one with this <name>, or use it after =, or change it after ~."),
         QStringLiteral("name"));
     const QCommandLineOption recipesFolder(QStringLiteral("recipes-folder"),
         QStringLiteral("Use <folder> for the recipes instead of the usual place."), QStringLiteral("folder"));
@@ -285,8 +285,13 @@ int main(int argc, char *argv[])
     if (parser.isSet(recipes)) {
         model.showRecipes();
         for (const QVariant &file : model.recipes()->files()) {
-            if (file.toMap()[QStringLiteral("name")] == QString(parser.value(recipes)).remove(u'='))
-                model.recipes()->choose(file.toMap()[QStringLiteral("key")].toString());
+            if (file.toMap()[QStringLiteral("name")] == QString(parser.value(recipes)).remove(u'=').remove(u'~')) {
+                const QString key = file.toMap()[QStringLiteral("key")].toString();
+                if (parser.value(recipes).startsWith(u'~'))
+                    model.recipes()->edit(key);
+                else
+                    model.recipes()->choose(key);
+            }
         }
         if (parser.value(recipes).startsWith(u'='))
             model.recipes()->use();
@@ -295,6 +300,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)},
                                  {QStringLiteral("showList"), parser.isSet(showList)},
+                                 {QStringLiteral("showGuide"), parser.value(recipes) == QStringLiteral("guide")},
                                  {QStringLiteral("showGroups"), parser.value(groups) == QStringLiteral("edit")}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/BassetHound/Main.qml")));
     if (engine.rootObjects().isEmpty())
