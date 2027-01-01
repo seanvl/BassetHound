@@ -144,10 +144,12 @@ free one. So use a new ID once:
 
 1. In Xcode, open Settings, then Accounts, and check that your account lists the new team.
    If it doesn't, remove the account there and add it again.
-2. Run this. The ID can be any that nobody used before, and has to be the same every time:
+2. Run this with an ID that nobody used before, and the same one every time. The team that
+   publishes Basset Hound uses the ID below. Then a later version from TestFlight goes over
+   this one, and what is in it stays. Anyone else needs an ID of their own:
 
    ```
-   make iphone APP_ID=io.github.seanvl.bassethound.mine QT=~/Qt/6.11.3/macos QT_IOS=~/Qt/6.11.3/ios
+   make iphone APP_ID=io.github.seanvl.bassethound QT=~/Qt/6.11.3/macos QT_IOS=~/Qt/6.11.3/ios
    ```
 
 3. Under Signing & Capabilities, choose the team that doesn't say Personal Team, and press Run.
@@ -157,8 +159,8 @@ you delete it.
 
 #### Which ID it has
 
-This copy has an ID of its own, ending in `.test` unless you chose another. The
-one from the App Store will be a separate app that doesn't see its projects.
+Without `APP_ID`, this copy has an ID of its own, ending in `.test`. The one from the
+App Store will be a separate app that doesn't see its projects.
 
 `make ios-sim` builds for the iPhone simulator. Qt's simulator libraries are
 Intel only, so a Mac with Apple silicon also needs Rosetta and
