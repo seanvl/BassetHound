@@ -99,6 +99,8 @@ jobs:
       - name: Check that Files shows the recipes
         run: |
           app=$(find build/ios -name bassethound.app -path '*iphoneos*' | head -1)
+          plutil -p "$app/Info.plist"
+          test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = "Basset Hound"
           test "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = true
           test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
 

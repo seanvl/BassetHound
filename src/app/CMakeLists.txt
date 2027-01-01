@@ -156,15 +156,12 @@ if(APPLE)
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2" # iPhone and iPad
     )
     if(IOS)
-        # Xcode adds the INFOPLIST_KEY lines to the Info.plist that Qt writes.
+        # Qt fills in this Info.plist, and Xcode adds the INFOPLIST_KEY lines to it.
         set_target_properties(bassethound PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
             XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
-            XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
-            # Files shows the app's Documents folder, which has the recipes and nothing else.
-            XCODE_ATTRIBUTE_INFOPLIST_KEY_UIFileSharingEnabled YES
-            XCODE_ATTRIBUTE_INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace YES
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthUpdateUsageDescription
                 "Basset Hound can save the moods you log in it to Apple Health, if you turn that on."
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription
