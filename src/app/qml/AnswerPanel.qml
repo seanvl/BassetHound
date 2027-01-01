@@ -134,6 +134,8 @@ Column {
             medication: panel.answer?.medication ?? ({})
             fromMiddle: panel.answer?.fromMiddle ?? false
             onUnmarkedChosen: index => App.setUnmarked(panel.compared.key, index)
+            onHoursChosen: hours => App.setHoursAfterDose(panel.compared.key, hours)
+            onMorningChosen: hour => App.setMorningUntil(panel.compared.key, hour)
         }
 
         Words {

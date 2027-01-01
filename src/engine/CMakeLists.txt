@@ -12,6 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(basset_engine STATIC
+    afterdose.cpp afterdose.h
     cities.cpp cities.h
     column.cpp column.h
     csv.cpp csv.h
@@ -55,7 +56,7 @@ include(CTest)
 if(NOT BUILD_TESTING OR IOS OR ANDROID)
     return()
 endif()
-foreach(name files dates import groups days health medication memory operations overlap pieces recipe recipefile recordid refresh spans saving link daylight weather yesno)
+foreach(name afterdose files dates import groups days health medication memory operations overlap pieces recipe recipefile recordid refresh spans saving link daylight weather yesno)
     add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h tests/wholeproject.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)
     target_compile_definitions(engine_${name} PRIVATE

@@ -4,6 +4,7 @@
 
 #include "medicationtext.h"
 
+#include "afterdose.h"
 #include "convert.h"
 #include "link.h"
 #include "words.h"
@@ -11,6 +12,7 @@
 
 #include <QLocale>
 #include <QStringList>
+#include <QTime>
 
 #include <algorithm>
 #include <cmath>
@@ -109,6 +111,114 @@ QVariantList barsOf(const std::vector<Group> &groups, const QStringList &names, 
     }
     return bars;
 }
+
+QString hourText(int hour)
+{
+    return QLocale().toString(QTime(hour, 0), QLocale::ShortFormat);
+}
+
+QString afterText(int minutes)
+{
+    const QString text = minutes < 60 ? MedicationText::tr("%1 min after").arg(minutes)
+                                      : MedicationText::tr("%1 h after").arg(QLocale().toString(std::round(minutes / 6.0) / 10));
+    return QString(text).replace(u' ', QChar::Nbsp); // stays on one line
+}
+
+// What the user can pick, with the one that is used now.
+QVariantMap choiceOf(std::vector<int> values, int now, QString (*inWords)(int))
+{
+    if (std::find(values.begin(), values.end(), now) == values.end())
+        values.push_back(now);
+    std::sort(values.begin(), values.end());
+    QVariantList numbers;
+    QStringList texts;
+    for (const int value : values) {
+        numbers.append(value);
+        texts.append(inWords(value));
+    }
+    return {{QStringLiteral("values"), numbers}, {QStringLiteral("texts"), texts},
+            {QStringLiteral("current"), numbers.indexOf(now)}};
+}
+
+// The doses of one part of the day, as a section. Adds the answer, and what was found.
+QVariantMap sectionOf(const AfterPart &part, bool isMorning, const Measure &measure, const Reading &reading,
+                      std::vector<Answer> &answers, QStringList &links)
+{
+    std::vector<Group> groups;
+    QStringList names;
+    Kinds known; // without the doses that don't say how much they were
+    for (const AfterAmount &amount : part.amounts) {
+        groups.push_back({amount.average, amount.doses});
+        names.append(amount.amounts.empty() ? MedicationText::tr("Amount not known") : toQt(inWords(amount.amounts)));
+    }
+    std::copy_if(part.pairs.begin(), part.pairs.end(), std::back_inserter(known.pairs),
+                 [&](const Pair &pair) { return !part.amounts[size_t(pair.second)].amounts.empty(); });
+    known.groups = byCategory(known.pairs, part.amounts.size());
+
+    QVariantList bars = barsOf(groups, names, reading);
+    for (qsizetype i = 0; i < bars.size(); ++i) {
+        const AfterAmount &amount = part.amounts[size_t(i)];
+        QVariantMap bar = bars[i].toMap();
+        bar[QStringLiteral("days")] = amount.values == 1
+            ? MedicationText::tr("1 mood, %1").arg(afterText(amount.minutes))
+            : MedicationText::tr("%1 moods, %2").arg(amount.values).arg(afterText(amount.minutes));
+        bars[i] = bar;
+    }
+
+    QString note;
+    const auto several = std::count_if(known.groups.begin(), known.groups.end(), [](const Group &group) { return group.days > 0; });
+    if (several < 2) {
+        note = MedicationText::tr("There is only one known amount here, so there is nothing to compare.");
+    } else {
+        const Answer found = compared(known);
+        answers.push_back(found);
+        switch (found.verdict) {
+        case Verdict::NotEnoughData:
+            note = MedicationText::tr("Too few moods to compare the amounts yet. It takes at least 30 doses with a mood after "
+                                      "them, and %1 of each amount.").arg(EnoughDays);
+            break;
+        case Verdict::NoClearLink:
+            note = MedicationText::tr("The difference is small enough to be chance.");
+            break;
+        case Verdict::MayBeChance:
+            note = MedicationText::tr("They did differ, but that could be chance.");
+            break;
+        case Verdict::Link:
+        case Verdict::StrongLink: {
+            note = MedicationText::tr("They differ by more than chance alone would often give.");
+            const auto [most, least] = ends(known.groups);
+            const auto dose = [&names](size_t place) { return QString(names[qsizetype(place)]).replace(u' ', QChar::Nbsp); };
+            links.append((isMorning ? MedicationText::tr("In the hours after a morning dose, %1 was %2 on %3 than on %4.")
+                                    : MedicationText::tr("In the hours after a later dose, %1 was %2 on %3 than on %4."))
+                             .arg(MedicationText::tr("your mood"), measure.better, dose(most), dose(least)));
+        }
+        }
+    }
+    const QString name = toQt(reading.name);
+    return {{QStringLiteral("title"), isMorning ? MedicationText::tr("%1 after a morning dose").arg(name)
+                                                : MedicationText::tr("%1 after a later dose").arg(name)},
+            {QStringLiteral("groups"), bars},
+            {QStringLiteral("note"), note}};
+}
+
+// Which moods go with no dose, and why.
+QString leftOutText(const AfterDose &after, int hours)
+{
+    QStringList parts;
+    if (after.noDose)
+        parts.append(MedicationText::tr("%1 with no dose in the %2 hours before").arg(after.noDose).arg(hours));
+    if (after.wholeDay)
+        parts.append(MedicationText::tr("%1 about a whole day or without a time").arg(after.wholeDay));
+    if (after.sameTime)
+        parts.append(MedicationText::tr("%1 at the same time as a dose").arg(after.sameTime));
+    if (after.noTime)
+        parts.append(MedicationText::tr("%1 near a dose that has no time").arg(after.noTime));
+    if (parts.isEmpty())
+        return {};
+    const QString why = QLocale().createSeparatedList(parts);
+    return after.leftOut() == 1 ? MedicationText::tr("1 mood is left out: %1.").arg(why)
+                                : MedicationText::tr("%1 moods are left out: %2.").arg(after.leftOut()).arg(why);
+}
 }
 
 QVariantMap MedicationText::of(const Project &project, const DataSet &set, const ChartLayer &layer, const Series &series)
@@ -203,6 +313,27 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
         addSection(tr("%1 by days since the last dose").arg(name), since, sinceNames);
     }
 
+    // The hours after a dose, where the records have times.
+    const AfterChoices &choices = data.reading.medication.after;
+    const AfterDose after = reading.isAboutMood() ? afterDose(set, reading, data, choices, from, to) : AfterDose();
+    QVariantMap afterMap;
+    if (after.isPossible) {
+        QVariantList parts;
+        if (!after.morning.amounts.empty())
+            parts.append(sectionOf(after.morning, true, measure, reading, answers, links));
+        if (!after.later.amounts.empty())
+            parts.append(sectionOf(after.later, false, measure, reading, answers, links));
+        if (parts.isEmpty())
+            parts.append(QVariantMap{{QStringLiteral("title"), tr("%1 after a dose").arg(name)},
+                                     {QStringLiteral("groups"), QVariantList()},
+                                     {QStringLiteral("note"), tr("No mood in these dates goes with a dose.")}});
+        afterMap = {{QStringLiteral("sections"), parts},
+                    {QStringLiteral("leftOut"), leftOutText(after, choices.hours)},
+                    {QStringLiteral("hours"), choiceOf({4, 8, 12, 24}, choices.hours,
+                                                       [](int hours) { return hours == 1 ? tr("1 hour") : tr("%1 hours").arg(hours); })},
+                    {QStringLiteral("morningUntil"), choiceOf({10, 12, 14, 16}, choices.morningUntil, hourText)}};
+    }
+
     QString verdict;
     QString sentence;
     QString more;
@@ -255,6 +386,11 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
     how.append(tr("Several doses in one day are one daily total. A skipped dose is never counted as a smaller one."));
     if (hasSkips)
         how.append(tr("The day of a skipped dose and the two days after it are compared with all other days."));
+    if (after.isPossible)
+        how.append(tr("After a dose, each mood with a time goes with the last dose taken before it, if that was at most %1 hours "
+                      "earlier. Doses less than 5 minutes apart are one dose, and moods after the same dose count as one, their "
+                      "average. Morning doses, from %2 to %3, are never compared with later ones.")
+                       .arg(choices.hours).arg(hourText(AfterChoices::MorningFrom), hourText(choices.morningUntil)));
     how.append(tr("Only groups with at least %1 days are compared, and a link has to be larger than chance alone would often give.").arg(EnoughDays));
     how.append(tr("Based on %1 days from %2 to %3.").arg(recorded).arg(date(from), date(to)));
     if (unmarked)
@@ -274,5 +410,6 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
                          {QStringLiteral("skipped"), skipped},
                          {QStringLiteral("unmarked"), unmarked},
                          {QStringLiteral("unmarkedAs"), int(as)},
-                         {QStringLiteral("sections"), sections}}}};
+                         {QStringLiteral("sections"), sections},
+                         {QStringLiteral("after"), afterMap}}}};
 }

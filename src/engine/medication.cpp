@@ -100,7 +100,7 @@ std::string inWords(const Amounts &amounts)
     return text;
 }
 
-static bool less(const Amounts &a, const Amounts &b)
+bool isLess(const Amounts &a, const Amounts &b)
 {
     if (a.size() == 1 && b.size() == 1 && a.begin()->first == b.begin()->first)
         return a.begin()->second < b.begin()->second;
@@ -169,7 +169,7 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
         for (auto it = course.days.find(stretch.first); it != course.days.end() && !(stretch.last < it->first); ++it) {
             const DoseDay &dose = it->second;
             const bool isWhole = dose.skipped == 0 && !dose.amounts.empty()
-                && (it->first < end || !less(dose.amounts, span.amounts));
+                && (it->first < end || !isLess(dose.amounts, span.amounts));
             if (isWhole && dose.amounts != span.amounts) {
                 span.last = Day(it->first.number() - 1);
                 if (!(span.last < span.first))
@@ -185,7 +185,7 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
         if (std::find(course.doses.begin(), course.doses.end(), span.amounts) == course.doses.end())
             course.doses.push_back(span.amounts);
     }
-    std::sort(course.doses.begin(), course.doses.end(), less);
+    std::sort(course.doses.begin(), course.doses.end(), isLess);
     return course;
 }
 

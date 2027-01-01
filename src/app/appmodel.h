@@ -202,6 +202,10 @@ public:
     // a record were, as in basset::Unmarked. Its records stay as they are.
     Q_INVOKABLE void setByDose(const QString &key, bool byDose);
     Q_INVOKABLE void setUnmarked(const QString &key, int unmarked);
+    // How many hours after a dose a mood still goes with it, and the hour when a dose is no
+    // morning dose any more.
+    Q_INVOKABLE void setHoursAfterDose(const QString &key, int hours);
+    Q_INVOKABLE void setMorningUntil(const QString &key, int hour);
     // Looks up the weather that the chart needs and does not have.
     Q_INVOKABLE void lookUpWeather();
 
