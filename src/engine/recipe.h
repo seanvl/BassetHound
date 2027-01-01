@@ -78,6 +78,9 @@ struct Recipe
     std::string name;
     int version = 1;
     std::string author;
+    // The recipe that this one started as a copy of, and its version then. Or empty.
+    std::string copiedFrom;
+    int copiedVersion = 0;
     std::string source; // such as "Apple Health"
     // Nothing for what the recipe leaves out.
     std::optional<MoodRecipe> mood;

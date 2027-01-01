@@ -59,6 +59,7 @@ qt_add_qml_module(bassethound
         qml/ProjectRow.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml
+        qml/RecipesPage.qml
         qml/Sheet.qml
         qml/SpanInput.qml
         qml/Theme.qml
@@ -94,7 +95,10 @@ qt_add_qml_module(bassethound
         mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
+        recipefolder.cpp recipefolder.h
         recipes.cpp recipes.h
+        recipesmodel.cpp recipesmodel.h
+        recipetext.cpp recipetext.h
         sketch.cpp sketch.h
         stripes.cpp stripes.h
         tidymodel.cpp tidymodel.h
@@ -152,12 +156,12 @@ if(APPLE)
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2" # iPhone and iPad
     )
     if(IOS)
-        # Xcode adds the INFOPLIST_KEY lines to the Info.plist that Qt writes.
+        # Qt fills in this Info.plist, and Xcode adds the INFOPLIST_KEY lines to it.
         set_target_properties(bassethound PROPERTIES
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
             XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
-            XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthUpdateUsageDescription
                 "Basset Hound can save the moods you log in it to Apple Health, if you turn that on."
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription

@@ -1,0 +1,150 @@
+{
+  "recipeFormat": 1,
+  "id": "example/nights",
+  "name": "Nights from 8 PM",
+  "version": 1,
+  "author": "Example",
+  "from": "https://github.com/seanvl/bassethound",
+  "license": "MPL-2.0",
+  "note": "How the app reads and shows data from Apple Health. bringIn says what to read, workOut how it becomes a value for each day, and show how you see it. Lines called note are for people. The app skips them.",
+
+  "source": {
+    "type": "Apple Health",
+    "clock": "where it was recorded",
+    "note": "This decides which day a record belongs to. If a record does not say where it was made, this device's clock is used."
+  },
+
+  "items": [
+    {
+      "id": "mood",
+      "name": "Mood",
+      "needs": { "iOS": 18 },
+      "pickedAtFirst": true,
+
+      "bringIn": {
+        "read": "State of Mind",
+        "kinds": ["daily", "momentary"],
+        "keep": "each entry",
+        "whenChanged": "ask",
+        "sameEntryWithin": "30 minutes",
+        "note": "Used by Check for new data. An entry you logged here and one from Health this close together may be the same one, so the app asks."
+      },
+
+      "workOut": {
+        "severalInOneDay": "average"
+      },
+
+      "show": {
+        "as": "yes or no",
+        "detail": "mood",
+        "scale": { "Very Unpleasant": -1, "Very Pleasant": 1 },
+        "yes": { "name": "Bright days", "when": "above", "level": "Neutral" },
+        "no": { "name": "Rough days" },
+        "groupsToStartWith": [
+          { "name": "Good days", "lowest": "Slightly Pleasant" },
+          { "name": "Okay days", "lowest": "Neutral" },
+          { "name": "Rough days", "lowest": "Very Unpleasant" }
+        ]
+      }
+    },
+
+    {
+      "id": "sleep",
+      "name": "Sleep",
+      "pickedAtFirst": true,
+
+      "bringIn": {
+        "read": "Sleep",
+        "keep": "each stretch",
+        "whenChanged": "use the new figure"
+      },
+
+      "workOut": {
+        "leaveOut": ["in bed", "awake"],
+        "severalInOneDay": "total",
+        "dayStartsAt": "20:00",
+        "countsFor": "the day it ends",
+        "overlaps": "count once",
+        "unit": "hours",
+        "decimals": 2,
+        "today": "leave out",
+        "note": "A day runs from 6 PM to 6 PM, so a night counts for the day you woke up. Naps are added. Today is left out until it is over."
+      },
+
+      "show": {
+        "as": "number",
+        "yes": { "when": "at least", "value": "the middle of your own days" }
+      }
+    },
+
+    {
+      "id": "steps",
+      "name": "Steps",
+      "pickedAtFirst": true,
+
+      "bringIn": {
+        "read": "Steps",
+        "keep": "total for each hour",
+        "whenChanged": "use the new figure",
+        "note": "Health has already counted a watch and a phone once in these totals."
+      },
+
+      "workOut": {
+        "severalInOneDay": "total",
+        "dayStartsAt": "00:00",
+        "decimals": 0,
+        "today": "leave out"
+      },
+
+      "show": {
+        "as": "number",
+        "yes": { "when": "at least", "value": "the middle of your own days" }
+      }
+    },
+
+    {
+      "id": "medications",
+      "name": "Medications",
+      "needs": { "iOS": 26 },
+      "pickedAtFirst": false,
+
+      "bringIn": {
+        "read": "Medications",
+        "keep": "each dose",
+        "statuses": ["taken", "skipped"],
+        "whenChanged": "ask",
+        "sameEntryWithin": "30 minutes",
+        "note": "A dose without a status in this list is left out."
+      },
+
+      "workOut": {
+        "oneItemFor": "each medication",
+        "joinStrengths": false,
+        "strengthUnits": ["mg", "mcg", "IU", "mEq"],
+        "liquids": {
+          "usedUpAtOnce": ["auto-injector", "autoinjector", "auto injector", "prefilled syringe", "single-dose", "single dose", "single-use", "single use"],
+          "poured": ["oral", "syrup", "suspension", "drop", "elixir", "liquid"],
+          "note": "Words in a name with a volume, such as Example 2.5 mg/0.5 ml Pen. What is used up at once has its strength as the dose. For what is poured, the amount is not known."
+        },
+        "amount": "quantity times strength",
+        "severalInOneDay": "total",
+        "doseCounts": "until the next one is due",
+        "timeBetweenDoses": "worked out from the doses",
+        "mayBeLateBy": "half the time between doses",
+        "longBreakAfter": { "timesBetweenDoses": 3, "atLeastDays": 7 },
+        "daysWithoutRecord": "unknown",
+        "note": "Example 10 mg and Example 20 mg become one medication called Example. daysWithoutRecord is about a medication taken every day."
+      },
+
+      "show": {
+        "as": "medication",
+        "yes": { "when": "taken" },
+        "shade": "taken or not taken"
+      }
+    }
+  ],
+
+  "chart": {
+    "openOn": ["mood"]
+  }
+}

@@ -26,6 +26,7 @@ void workOut(DataSet &set, const std::vector<Piece> &pieces, std::optional<Day> 
              const Recipe &builtIn);
 
 // Shows the data of that source the way a recipe starts with. The user can change it after that.
-void showAs(const Recipe &recipe, Project &project);
+// Where it says the same as `before`, the recipe in use until now, the user's choices stay.
+void showAs(const Recipe &recipe, const Recipe &before, Project &project);
 
 }

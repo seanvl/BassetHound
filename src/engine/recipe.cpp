@@ -495,6 +495,12 @@ std::optional<Recipe> Recipe::read(std::string_view text, std::vector<RecipeMist
     recipe.id = top.text("id");
     recipe.name = top.text("name");
     recipe.version = top.whole("version", 1, 1000000);
+    if (top.has("copiedFrom")) {
+        Block copied = top.block("copiedFrom");
+        recipe.copiedFrom = copied.text("id");
+        recipe.copiedVersion = copied.whole("version", 1, 1000000);
+        copied.finish();
+    }
     recipe.author = top.text("author");
     top.text("from");
     top.text("license");

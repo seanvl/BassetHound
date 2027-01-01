@@ -9,10 +9,11 @@
 
 #include "answertext.h"
 #include "convert.h"
-#include "days.h"
 #include "importfile.h"
 #include "layertext.h"
 #include "medicationtext.h"
+#include "recipes.h"
+#include "recipetext.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -43,7 +44,7 @@ static std::vector<std::string> changedSets(const Project &before, const Project
     return changed;
 }
 
-AppModel::AppModel(const QString &folder, QObject *parent)
+AppModel::AppModel(const QString &folder, const QString &recipes, QObject *parent)
     : QObject(parent)
     , m_store(folder)
     , m_list(m_store, m_store.projects())
@@ -83,6 +84,9 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     , m_check([this] { return current(); })
     , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
+    , m_recipes(recipes.isEmpty() ? QDir(folder).filePath(QStringLiteral("Recipes")) : recipes,
+                {[this] { return current(); }, [this](const Project &project) { return keep(project); },
+                 [this](Project &project) { m_store.workOut(project); }})
 {
     theApp = this;
     m_notice = m_store.notice();
@@ -98,6 +102,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
     connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
+    connect(this, &AppModel::projectChanged, &m_recipes, &RecipesModel::changed);
     connect(this, &AppModel::measureChanged, &m_memory, &MemoryModel::refresh);
     connect(&m_yesNo, &YesNoModel::changed, &m_memory, &MemoryModel::changed); // its dates
     connect(&m_memory, &MemoryModel::pageWanted, this, [this](const QString &page) {
@@ -804,20 +809,27 @@ void AppModel::readHealth(HealthReader::Kinds kinds)
 
 QStringList AppModel::useRecipe(const QByteArray &text)
 {
+    const QStringList mistakes = mistakesIn(text);
+    if (current() && mistakes.isEmpty())
+        keep(withRecipe(*current(), *Json::read({text.constData(), size_t(text.size())})));
+    return mistakes;
+}
+
+void AppModel::showRecipes()
+{
     if (!current())
-        return {};
-    std::vector<RecipeMistake> mistakes;
-    const auto recipe = Recipe::read({text.constData(), size_t(text.size())}, mistakes);
-    QStringList wrong;
-    for (const RecipeMistake &mistake : mistakes)
-        wrong.append(tr("Line %1: %2 %3").arg(mistake.line).arg(toQt(mistake.title), toQt(mistake.fix)));
-    if (!recipe)
-        return wrong;
-    Project project = *current();
-    project.recipes = {*Json::read({text.constData(), size_t(text.size())})};
-    showAs(*recipe, project);
-    keep(project);
-    return {};
+        return;
+    m_recipes.open();
+    setPage(QStringLiteral("recipes"));
+}
+
+void AppModel::leaveRecipes()
+{
+    // The screen for managing data would show the way of showing it that was there before.
+    if (m_recipes.hasChanged())
+        editData();
+    else
+        backToData();
 }
 
 void AppModel::finishCheck()

@@ -76,7 +76,8 @@ build/linux/tests/make_data /tmp/many /tmp/many-data
 build/linux/src/app/bassethound --data /tmp/many-data
 ```
 
-The app keeps everything in `~/.local/share/Basset Hound/my-data`. To leave them alone
+The app keeps everything in `~/.local/share/Basset Hound/my-data`, and recipes in `Recipes` next
+to it. To leave them alone
 while testing, name another folder:
 `build/linux/src/app/bassethound --data /tmp/basset`. `--help` lists the other
 options.

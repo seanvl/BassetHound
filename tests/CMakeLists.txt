@@ -22,7 +22,10 @@ add_library(app_models STATIC
     ${app}/mydatamodel.cpp ${app}/mydatamodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
+    ${app}/recipefolder.cpp ${app}/recipefolder.h
     ${app}/recipes.cpp ${app}/recipes.h
+    ${app}/recipesmodel.cpp ${app}/recipesmodel.h
+    ${app}/recipetext.cpp ${app}/recipetext.h
     ${app}/tidymodel.cpp ${app}/tidymodel.h
     ${app}/weatherlookup.cpp ${app}/weatherlookup.h
     ${app}/yesnomodel.cpp ${app}/yesnomodel.h
@@ -32,7 +35,9 @@ target_include_directories(app_models PUBLIC ${app})
 # For projects that are easier to write as text.
 target_include_directories(app_models PUBLIC ${PROJECT_SOURCE_DIR}/src/engine/tests)
 target_link_libraries(app_models PUBLIC basset_engine basset_store Qt6::Network Qt6::Qml)
-foreach(name mydata projects import layers log medication memory yesno groups)
+# Only for opening a folder. The tests need no screen.
+target_link_libraries(app_models PRIVATE Qt6::Gui)
+foreach(name mydata projects import recipes layers log medication memory yesno groups)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -182,6 +187,17 @@ add_data_test(health_saves health --open health ${copy} --save-health on --log M
 add_data_test(health_saved health --open health ${copy} --save-health on --log Mood=Pleasant --entries --size 390x844)
 add_data_test(health_switch health --open health ${copy} --save-health off --edit --size 390x1400)
 set_tests_properties(screen_health_offer screen_health_saves screen_health_saved screen_health_switch PROPERTIES RESOURCE_LOCK health_copy)
+# Recipes: the list with a faulty one, what one would change, and after choosing it.
+foreach(name list look used)
+    configure_file(recipes/nights.json "recipes-${name}/My recipes/nights.json" COPYONLY)
+    configure_file(recipes/faulty.json "recipes-${name}/My recipes/faulty.json" COPYONLY)
+    set(recipes_${name} --recipes-folder ${CMAKE_CURRENT_BINARY_DIR}/recipes-${name})
+endforeach()
+add_data_test(recipes health --open health ${recipes_list} --recipes list --size 900x1300)
+add_data_test(recipes_phone health --open health ${recipes_list} --recipes list --size 390x1700 --theme dark)
+set_tests_properties(screen_recipes screen_recipes_phone PROPERTIES RESOURCE_LOCK recipes_list)
+add_data_test(recipes_look health --open health ${recipes_look} --recipes "Nights from 8 PM" --size 390x1300)
+add_data_test(recipes_used health --open health ${recipes_used} --recipes "=Nights from 8 PM" --size 900x1300)
 add_data_test(span_new health --open health --log-into span --size 390x844)
 add_data_test(span_logged health --open health --log-into Trip,2025-12-01,2025-12-08 --yes-no dates --size 390x1000)
 add_data_test(span_over_time health --open health --log-into Trip,2025-12-01,2025-12-08 --over-time --size 1210x900)

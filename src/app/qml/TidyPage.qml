@@ -136,6 +136,12 @@ Page {
                 text: App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
                 onClicked: App.checkHealth()
             }
+            PushButton {
+                visible: App.recipes.isFor(source.modelData.name)
+                look: "link"
+                text: qsTr("How this project reads it: %1").arg(App.recipes.current.name)
+                onClicked: App.showRecipes()
+            }
         }
     }
     MemoryCard { visible: !App.tidy.importing }
