@@ -6,6 +6,7 @@
 
 #include "importer.h"
 #include "project.h"
+#include "recipe.h"
 
 #include <cstdint>
 #include <vector>
@@ -55,17 +56,17 @@ struct HealthRecords
     std::vector<Asleep> sleep; // may overlap, as a watch and a phone both record it
     std::vector<Steps> steps; // one for each day
     std::vector<Dose> doses = {};
-    Day today; // not over yet, so its sleep and steps are left out
+    Day today; // not over yet, so its sleep and steps are usually left out
 
     bool isEmpty() const { return moods.empty() && sleep.empty() && steps.empty() && doses.empty(); }
 };
 
-// The same draft that a file with these records would give, with a column for each kind.
+// The same draft that a file with these records would give, with a column for each kind. The
+// recipe says how: which records count, which day they belong to, and how they are shown.
 // Moods about a day and about a moment are one column, as people often log without noticing
 // which it is. Which one each was is in `aboutDay`.
-// A medication is one column, whatever its strengths, with how much was taken each time.
-// Sleep belongs to the day the user woke up: a night runs from 6 PM to 6 PM. Fills in
-// `error` if there is nothing to import.
-ImportDraft readHealth(const HealthRecords &records, FileError &error);
+// A medication is one column, with how much was taken each time. Fills in `error` if there is
+// nothing to import.
+ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileError &error);
 
 }

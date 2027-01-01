@@ -51,6 +51,7 @@ struct Course
     std::vector<DoseSpan> spans;
     std::vector<Amounts> doses; // the different ones, smallest first
     int usualGap = 1; // days from one dose to the next: 1 for a daily one, 7 for a weekly one
+    int late = 0; // days the next one may be late without a gap
 
     bool isDaily() const { return usualGap == 1; }
     // The place in `doses` of the dose on that day. Nothing before the first dose, after
@@ -73,7 +74,17 @@ struct NameParts
     std::optional<double> strength;
     std::string unit;
 };
-NameParts splitMedicationName(std::string_view name);
+// What to look for in a name.
+struct MedicationNames
+{
+    bool join = true; // whether strengths of the same medication are one
+    std::vector<std::string> units{"mg", "mcg", "IU", "mEq"}; // those that a strength has
+    // Words for a liquid that is used up at once, so that its strength is the dose, and for
+    // one that is poured, so that nobody knows how much it was. In small letters.
+    std::vector<std::string> usedUpAtOnce;
+    std::vector<std::string> poured;
+};
+NameParts splitMedicationName(std::string_view name, const MedicationNames &rules);
 
 // How the measure was on days of different kinds. Each day has the place of its kind.
 struct DayKinds

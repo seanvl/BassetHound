@@ -46,8 +46,10 @@ public:
     void addMissing(const Json &other);
 
     std::string write() const;
-    // Nothing if the text is not complete, correct JSON.
-    static std::optional<Json> read(std::string_view text);
+    // Nothing if the text is not complete, correct JSON. Then `line` is where that shows.
+    static std::optional<Json> read(std::string_view text, int *line = nullptr);
+    // Where it was in the text that was read, for telling a person. 0 if it was made here.
+    int line() const { return m_line; }
 
 private:
     explicit Json(Type type) : m_type(type) {}
@@ -55,6 +57,7 @@ private:
     friend class JsonReader;
 
     Type m_type = Null;
+    int m_line = 0;
     bool m_bool = false;
     double m_number = 0;
     std::string m_text;

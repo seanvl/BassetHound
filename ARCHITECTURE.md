@@ -30,6 +30,8 @@ about screens or where files are kept, so it builds and is tested by itself with
 - A **reading** says how to understand those values: the name, the unit, what kind
   of value it is, and how several values on one day become one. Changing a reading
   never changes a record.
+- A **recipe** says how data from one source is read and shown, such as when a night starts.
+  It is a JSON file that people can read, and holds no code.
 - A **draft** is a file that has been read but not saved yet.
 - A **medication** is a data set of doses. Each record says how much was taken, or that it
   was skipped. A day without a record is never counted as skipped.
@@ -63,8 +65,9 @@ about screens or where files are kept, so it builds and is tested by itself with
    version for iPhone and iPad, in `src/app/ios`, and one for systems without a health
    app.
 2. `health` puts them in a draft, like a file with a column for mood, sleep and steps,
-   and one for each medication, whatever its strengths.
-   It works out which day a night belongs to, and leaves out today, which isn't over.
+   and one for each medication.
+   The recipe `recipes/apple-health.json` says how: which day a night belongs to, whether
+   strengths of a medication are joined, and that today, which isn't over, is left out.
    Moods about a day and about a moment are one column. `DataSet::aboutDay` says which
    were about a day, but all of them count the same.
 3. The rest is the same as for a file, from step 4. So reading Health again adds only
@@ -87,6 +90,19 @@ after the user turned it on. Everything else is only read.
 
 The levels are saved evenly spaced from -1, Very Unpleasant, to 1, Very Pleasant, which is
 also what the app counts with.
+
+**Recipes**
+
+1. `recipe` reads the whole file and checks it before any of it is used. A mistake comes with
+   its line and how to fix it. A setting the app doesn't know is a mistake too, so nothing in a
+   recipe is ignored silently. The same goes for a value the app can't follow yet.
+2. `recipes` in `src/app` has the recipe that is built into the app. Nobody can change it
+   there yet. A recipe in a folder that the user can reach comes later.
+3. The name, the kind and so on are saved with the data, so a changed recipe doesn't change
+   them. How long a dose counts is not saved: `follow()` takes it from the recipe each time.
+
+What the app reads from a device, asking before it replaces an entry that a person made, and
+writing to a health app are never up to a recipe.
 
 **What the screens talk to**
 
@@ -247,8 +263,9 @@ keep all of these without using them.
 | Which dates and times are understood | `src/engine/dates.cpp` |
 | How the app guesses what a column is | `src/engine/column.cpp` |
 | What makes a file or row wrong, and what the app says about it | `src/engine/importer.cpp` |
-| What is read from Apple Health | `src/app/ios/healthreader.mm`, and `src/engine/health.cpp` for how it is tidied up |
+| What is read from Apple Health | `src/app/ios/healthreader.mm`, `recipes/apple-health.json` for the rules, and `src/engine/health.cpp` for how they are followed |
 | What is saved in Apple Health | `src/app/healthsaver.cpp`, and `src/app/ios/healthwriter.mm` for how |
+| What a recipe can say, and what the app says about a mistake in it | `src/engine/recipe.cpp` |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
 | When a link counts as a link | `src/engine/link.cpp` |
 | What is saved of a data set and of a project | `src/engine/project.cpp`, and `src/store/store.cpp` for the database |

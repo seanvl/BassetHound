@@ -5,6 +5,7 @@
 #include "projectstore.h"
 
 #include "convert.h"
+#include "recipes.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -284,6 +285,7 @@ std::optional<DataSet> ProjectStore::read(const std::string &data) const
         if (change.how != Change::Undone)
             set.replaced.push_back(recordFrom(change.was, change.id));
     }
+    follow(healthRecipe(), set);
     return set;
 }
 

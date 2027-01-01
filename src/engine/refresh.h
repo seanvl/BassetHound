@@ -5,6 +5,7 @@
 #pragma once
 
 #include "importer.h"
+#include "recipe.h"
 
 #include <set>
 
@@ -52,9 +53,10 @@ struct Refresh
     bool nothingNew() const { return news.empty() && questions.empty(); }
 };
 
-// `draft` holds everything the source has now, and not only the latest. What this app saved
-// there itself is not in it. `missing` are the ids of those the source no longer has.
-Refresh lookForNews(const Project &project, const ImportDraft &draft, const std::string &source,
+// `draft` holds everything the recipe's source has now, and not only the
+// latest. What this app saved there itself is not in it. `missing` are the ids of those the
+// source no longer has.
+Refresh lookForNews(const Project &project, const ImportDraft &draft, const Recipe &recipe,
                     const std::set<std::string> &missing = {});
 
 // Puts the news in the project, and does what the answers say. A value that gives way moves

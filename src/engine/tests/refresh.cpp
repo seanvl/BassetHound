@@ -5,6 +5,7 @@
 #include "refresh.h"
 
 #include "check.h"
+#include "helpers.h"
 #include "entries.h"
 #include "health.h"
 #include "wholeproject.h"
@@ -30,7 +31,7 @@ HealthRecords health()
 ImportDraft draftOf(const HealthRecords &records)
 {
     FileError error;
-    ImportDraft draft = readHealth(records, error);
+    ImportDraft draft = readHealth(records, healthRecipe(), error);
     SAME(error.title, "");
     return draft;
 }
@@ -49,7 +50,7 @@ Project projectOf(const HealthRecords &records)
 
 Refresh look(const Project &project, const HealthRecords &records)
 {
-    return lookForNews(project, draftOf(records), "Apple Health");
+    return lookForNews(project, draftOf(records), healthRecipe());
 }
 
 When at(int day, long long time)
@@ -173,7 +174,7 @@ void savedThere()
     records.moods.push_back({{20008 * FullDay + 8 * Hour + 2 * Minute, 0}, 0.6, false}); // another one
     CHECK(look(before, records).questions.empty());
 
-    Refresh refresh = lookForNews(before, draftOf(records), "Apple Health", {"one", "of another project"});
+    Refresh refresh = lookForNews(before, draftOf(records), healthRecipe(), {"one", "of another project"});
     SAME(refresh.questions.size(), 1u);
     CHECK(refresh.questions[0].what == Question::Gone);
     for (const bool gone : {true, false}) {

@@ -174,6 +174,8 @@ pictures of the app, listed under "Artifacts" on the run's page.
   `src/engine/project.cpp` does not list are written back as they were. When you add
   a name, add it to its list there. When you change what an existing name means, or
   what a record holds, raise `Format` in `src/store/store.cpp`, so that older apps leave the database alone.
+- A rule about one source of data belongs in its recipe, in `recipes`, and not in the code.
+  `src/engine/recipe.cpp` accepts only what the app really follows.
 - `src/app/healthreader.h` and `src/app/healthwriter.h` are the only ways to a health app.
   The writer saves only moods logged in the app, and only after the user turned that on.
   Tests use made-up records, and never write to the file in `tests/health`.

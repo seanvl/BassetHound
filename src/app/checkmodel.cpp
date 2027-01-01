@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "logmodel.h"
+#include "recipes.h"
 
 #include <QLocale>
 
@@ -58,9 +59,9 @@ bool CheckModel::read(const HealthRecords &records, const std::set<std::string> 
     const Project *project = m_project();
     FileError error;
     // Without other records there is only what this app saved there itself.
-    const ImportDraft draft = records.isEmpty() ? ImportDraft() : readHealth(records, error);
+    const ImportDraft draft = records.isEmpty() ? ImportDraft() : readHealth(records, healthRecipe(), error);
     if (project && error.title.empty())
-        m_refresh = lookForNews(*project, draft, Source, missing);
+        m_refresh = lookForNews(*project, draft, healthRecipe(), missing);
     emit changed();
     return error.title.empty();
 }

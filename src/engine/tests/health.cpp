@@ -22,7 +22,7 @@ std::int64_t at(int year, int month, int day, int hour, int minute = 0)
 ImportDraft read(const HealthRecords &records)
 {
     FileError error;
-    auto draft = readHealth(records, error);
+    auto draft = readHealth(records, healthRecipe(), error);
     SAME(error.title, "");
     CHECK(draft.check().empty());
     return draft;
@@ -130,7 +130,7 @@ void steps()
 void nothing()
 {
     FileError error;
-    readHealth({}, error);
+    readHealth({}, healthRecipe(), error);
     SAME(error.title, "Apple Health gave the app no records");
 }
 }

@@ -22,6 +22,8 @@ constexpr std::int64_t Hour = 60 * Minute;
 constexpr std::int64_t FullDay = 24 * Hour;
 
 enum Column { Mood, Sleep, StepCount, ColumnCount };
+// What the columns are called in what is saved, so that a later look at the source finds them.
+// What the user sees comes from the recipe.
 constexpr std::array<const char *, ColumnCount> Names{"Mood", "Sleep", "Steps"};
 
 When localTime(const HealthRecords::Moment &moment)
@@ -33,8 +35,9 @@ When localTime(const HealthRecords::Moment &moment)
 
 using Rows = std::map<When, std::array<std::string, ColumnCount>>;
 
-// The doses of each medication, by its name. Strengths of the same one are joined.
-std::map<std::string, std::map<When, std::string>> dosesOf(std::vector<HealthRecords::Dose> doses)
+// The doses of each medication, by its name.
+std::map<std::string, std::map<When, std::string>> dosesOf(std::vector<HealthRecords::Dose> doses,
+                                                           const MedicationRecipe &recipe)
 {
     const auto order = [](const HealthRecords::Dose &dose) {
         return std::make_tuple(dose.when.utc, dose.medication, dose.skipped, dose.quantity);
@@ -43,7 +46,9 @@ std::map<std::string, std::map<When, std::string>> dosesOf(std::vector<HealthRec
     std::map<std::string, std::string> names; // the way each one is written first
     std::map<std::string, std::map<When, std::string>> found;
     for (const auto &dose : doses) {
-        const NameParts parts = splitMedicationName(dose.medication);
+        if (dose.skipped ? !recipe.skipped : !recipe.taken)
+            continue;
+        const NameParts parts = splitMedicationName(dose.medication, recipe.names);
         if (parts.name.empty())
             continue;
         std::string text = "skipped";
@@ -86,7 +91,7 @@ std::optional<When> place(Taken &taken, When when, const std::string &value, boo
 }
 
 // Returns when the moods about whole days are.
-std::vector<When> addMoods(Rows &rows, std::vector<HealthRecords::Mood> moods)
+std::vector<When> addMoods(Rows &rows, std::vector<HealthRecords::Mood> moods, const MoodRecipe &recipe)
 {
     // The same records always give the same rows, in whatever order they came.
     const auto order = [](const HealthRecords::Mood &mood) {
@@ -96,6 +101,8 @@ std::vector<When> addMoods(Rows &rows, std::vector<HealthRecords::Mood> moods)
     std::vector<When> wholeDays;
     Taken taken;
     for (const auto &mood : moods) {
+        if (mood.wholeDay ? !recipe.daily : !recipe.momentary)
+            continue;
         const std::string value = plain(mood.value);
         const auto when = place(taken, localTime(mood.when), value, mood.wholeDay);
         if (!when)
@@ -107,7 +114,13 @@ std::vector<When> addMoods(Rows &rows, std::vector<HealthRecords::Mood> moods)
     return wholeDays;
 }
 
-void addSleep(Rows &rows, std::vector<HealthRecords::Asleep> sleep, Day today)
+std::string rounded(double value, int decimals)
+{
+    const double steps = std::pow(10, decimals);
+    return plain(std::round(value * steps) / steps);
+}
+
+void addSleep(Rows &rows, std::vector<HealthRecords::Asleep> sleep, Day today, const DailyRecipe &recipe)
 {
     std::sort(sleep.begin(), sleep.end(),
               [](const auto &a, const auto &b) { return a.start.utc < b.start.utc; });
@@ -115,33 +128,45 @@ void addSleep(Rows &rows, std::vector<HealthRecords::Asleep> sleep, Day today)
     std::int64_t counted = 0; // up to here, every minute has been counted
     bool any = false;
     for (const auto &part : sleep) {
-        const std::int64_t start = any ? std::max(part.start.utc, counted) : part.start.utc;
+        const std::int64_t start = any && recipe.overlapsOnce ? std::max(part.start.utc, counted) : part.start.utc;
         if (part.end.utc <= start)
             continue;
-        const Day night = localTime({part.start.utc + 6 * Hour, part.start.offset}).day;
+        // A night from 6 PM on is moved by six hours, so that all of it is on the day it ends.
+        const std::int64_t shift = (recipe.dayItEnds && recipe.dayStartsAt > 0 ? FullDay : 0)
+            - recipe.dayStartsAt * Minute;
+        const Day night = localTime({part.start.utc + shift, part.start.offset}).day;
         nights[night] += part.end.utc - start;
         counted = part.end.utc;
         any = true;
     }
     for (const auto &[night, length] : nights) {
         const double hours = static_cast<double>(length) / static_cast<double>(Hour);
-        if (night < today)
-            rows[{night}][Sleep] = plain(std::round(hours * 100) / 100);
+        // A night that counts for the evening it starts on is over a day later.
+        const int later = !recipe.dayItEnds && recipe.dayStartsAt > 0 ? 1 : 0;
+        if (recipe.withToday ? !(today < night) : Day(night.number() + later) < today)
+            rows[{night}][Sleep] = rounded(hours * recipe.unitsInHour, recipe.decimals);
     }
 }
 }
 
-ImportDraft readHealth(const HealthRecords &records, FileError &error)
+ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileError &error)
 {
     Rows rows;
-    std::vector<When> aboutDay = addMoods(rows, records.moods);
-    addSleep(rows, records.sleep, records.today);
-    for (const auto &steps : records.steps) {
-        if (steps.day < records.today)
-            rows[{steps.day}][StepCount] = plain(std::round(steps.count));
+    std::vector<When> aboutDay;
+    if (recipe.mood)
+        aboutDay = addMoods(rows, records.moods, *recipe.mood);
+    if (recipe.sleep)
+        addSleep(rows, records.sleep, records.today, *recipe.sleep);
+    if (recipe.steps) {
+        for (const auto &steps : records.steps) {
+            if (steps.day < records.today || (recipe.steps->withToday && steps.day == records.today))
+                rows[{steps.day}][StepCount] = rounded(steps.count, recipe.steps->decimals);
+        }
     }
 
-    const auto doses = dosesOf(records.doses);
+    std::map<std::string, std::map<When, std::string>> doses;
+    if (recipe.medications)
+        doses = dosesOf(records.doses, *recipe.medications);
     for (const auto &[name, times] : doses) {
         for (const auto &[when, text] : times)
             rows[when]; // so that there is a row for it
@@ -185,17 +210,24 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
     // What the columns are is known here, so nothing is left to a guess.
     for (std::size_t i = 0; i < columns.size(); ++i) {
         Reading reading;
-        reading.name = Names[columns[i]];
         if (columns[i] == Mood) {
+            reading.name = recipe.mood->name;
             // Happy or not, until the user wants more detail. The exact moods stay.
             reading.kind = Kind::Mood;
-            reading.asYesNo = true;
+            reading.combine = recipe.mood->combine;
+            reading.asYesNo = recipe.mood->asYesNo;
+            reading.yes = recipe.mood->yes;
+            reading.groups = recipe.mood->groups;
             draft.aboutDay[i + 1] = std::move(aboutDay);
+        } else {
+            const DailyRecipe &daily = columns[i] == Sleep ? *recipe.sleep : *recipe.steps;
+            reading.name = daily.name;
+            reading.unit = daily.unit;
+            reading.asYesNo = daily.asYesNo;
+            reading.yes = daily.yes;
+            if (columns[i] == StepCount)
+                reading.combine = Combine::Total; // so that steps logged by hand can be added
         }
-        if (columns[i] == Sleep)
-            reading.unit = "hours";
-        if (columns[i] == StepCount)
-            reading.combine = Combine::Total; // so that steps logged by hand can be added
         draft.readings[i + 1] = reading;
     }
     std::size_t place = columns.size() + 1;
@@ -203,6 +235,7 @@ ImportDraft readHealth(const HealthRecords &records, FileError &error)
         Reading reading;
         reading.name = name;
         reading.kind = Kind::Medication;
+        reading.medication = recipe.medications->choices;
         draft.readings[place++] = reading;
     }
     return draft;
