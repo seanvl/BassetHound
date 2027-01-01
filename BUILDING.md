@@ -172,6 +172,30 @@ GitHub builds every pull request, and every change to `main`, for Linux, Mac,
 iPhone and iPad. It also starts the app on a simulated iPhone. Each run keeps
 pictures of the app, listed under "Artifacts" on the run's page.
 
+## Sending a version to TestFlight
+
+GitHub can build the app and send it to TestFlight, so no Mac is needed. Only somebody who
+can change this repository can start it, by hand, from `main`. It needs a membership in the
+Apple Developer Program. Set it up once:
+
+1. On [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list),
+   register the app ID `io.github.seanvl.bassethound` with HealthKit ticked. Xcode has
+   done that already if you installed the app with this ID.
+2. In [App Store Connect](https://appstoreconnect.apple.com/apps), add a new iOS app with
+   that ID. Under TestFlight, make a group for internal testing with automatic distribution,
+   and add yourself.
+3. There, under Users and Access, Integrations, make a team key with the role Admin. Apple
+   lets no other role sign this way. Download it. That works only once.
+4. In this repository on GitHub, under Settings, Environments, make one called `testflight`,
+   and let only the branch `main` use it. Add four secrets to it: `APPLE_KEY` (the whole text
+   of the file), `APPLE_KEY_ID`, `APPLE_ISSUER_ID` (both are next to the key), and
+   `APPLE_TEAM_ID` (under Membership details on developer.apple.com).
+
+**The key can do anything in the Apple account.** Never put it in a file of this repository,
+and delete it in App Store Connect when it is no longer needed.
+
+To send a version, open Actions, TestFlight, Run workflow.
+
 ## Rules for the code
 
 - Use only Qt modules that free Qt offers under the LGPL. Qt Graphs, Qt Charts

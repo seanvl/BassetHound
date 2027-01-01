@@ -44,6 +44,10 @@
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
 
+    <!-- The app only uses the encryption of the system, to ask NASA for the weather. -->
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+
     <key>UILaunchStoryboardName</key>
     <string>@qt_ios_launch_screen_plist_entry@</string>
 

@@ -158,9 +158,22 @@ if(APPLE)
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2" # iPhone and iPad
     )
     if(IOS)
+        # A version for TestFlight needs a higher number than the one before.
+        set(BASSETHOUND_BUILD ${PROJECT_VERSION} CACHE STRING "The number of this build on Apple devices")
+        set(icons ${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets)
+        target_sources(bassethound PRIVATE ${icons})
+        set_source_files_properties(${icons} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         # Qt fills in this Info.plist, and Xcode adds the INFOPLIST_KEY lines to it.
         set_target_properties(bassethound PROPERTIES
             MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
+            # Xcode takes both numbers from here, and leaves them out if they are missing.
+            XCODE_ATTRIBUTE_MARKETING_VERSION ${PROJECT_VERSION}
+            XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${BASSETHOUND_BUILD}
+            XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+            XCODE_GENERATE_SCHEME ON
+            # Only the app goes into an archive, and not the libraries it is made of.
+            XCODE_ATTRIBUTE_INSTALL_PATH "$(LOCAL_APPS_DIR)"
+            XCODE_ATTRIBUTE_SKIP_INSTALL NO
             XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES

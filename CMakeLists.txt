@@ -18,6 +18,7 @@ if(NOT MSVC)
     add_compile_options(-Wall -Wextra)
 endif()
 
+set(CMAKE_XCODE_ATTRIBUTE_SKIP_INSTALL YES) # src/app says otherwise for the app
 add_subdirectory(src/engine)
 add_subdirectory(src/store)
 add_subdirectory(src/app)

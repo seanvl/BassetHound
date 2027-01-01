@@ -104,6 +104,23 @@ jobs:
           test "$(plutil -extract UIFileSharingEnabled raw "$app/Info.plist")" = true
           test "$(plutil -extract LSSupportsOpeningDocumentsInPlace raw "$app/Info.plist")" = true
 
+      # The step for TestFlight needs a key that no pull request can have. This much of it
+      # works without one.
+      - name: Check what would go to TestFlight
+        run: |
+          make ios-archive BUILD=7 QT_IOS="$QT_ROOT_DIR" QT="$QT_HOST_PATH"
+          archive=build/ios/bassethound.xcarchive
+          app=$archive/Products/Applications/bassethound.app
+          find "$archive/Products" -maxdepth 3
+          test "$(ls "$archive/Products")" = Applications
+          test "$(plutil -extract ApplicationProperties.CFBundleIdentifier raw "$archive/Info.plist")" = io.github.seanvl.bassethound
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 7
+          test -n "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = false
+          test "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist")" = AppIcon
+          test -f "$app/Assets.car"
+          codesign -d --entitlements - --xml "$app" | grep -q com.apple.developer.healthkit
+
   # Qt's simulator libraries are Intel only, so this runs on an Intel Mac.
   ios-simulator:
     name: iPhone simulator
