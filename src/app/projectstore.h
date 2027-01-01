@@ -106,6 +106,9 @@ public:
     // copied first, and nothing is saved if that fails.
     QString saveLibrary(const basset::Library &library);
 
+    // Works out what it shows, if it has a recipe of its own. Nothing is saved.
+    void workOut(basset::Project &project) const;
+
     // Adds a rejected import to the log: where and why, never the values.
     void logRejected(const QString &fileName, const QStringList &reasons) const;
 
@@ -125,8 +128,6 @@ private:
     static std::vector<basset::Use> usesOf(const basset::Project &project);
     // The other projects chose how to show it when it still was something else.
     bool startAnew(const std::string &data, const basset::Reading &reading, const std::string &except);
-    // Works out what it shows, if it has a recipe of its own.
-    void workOut(basset::Project &project) const;
     // Puts what is saved now in every project that uses it.
     void bringUpToDate(const Touched &touched);
     Held heldFrom(const basset::StoredData &data) const;

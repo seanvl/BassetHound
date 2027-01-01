@@ -16,6 +16,7 @@
 #include "mydatamodel.h"
 #include "projectlist.h"
 #include "projectstore.h"
+#include "recipesmodel.h"
 #include "series.h"
 #include "tidymodel.h"
 #include "weatherlookup.h"
@@ -42,7 +43,8 @@ class AppModel : public QObject
     QML_NAMED_ELEMENT(App)
     QML_SINGLETON
 
-    // "projects", "mydata", "import", "tidy", "check", "choose", "chart", "log", "entries" or "memory"
+    // "projects", "mydata", "import", "tidy", "check", "choose", "chart", "log", "entries",
+    // "memory" or "recipes"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
     Q_PROPERTY(ProjectList *list READ list CONSTANT)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY projectsChanged)
@@ -62,6 +64,8 @@ class AppModel : public QObject
     // What the user remembers and did not record. It is background, and never data.
     Q_PROPERTY(MemoryModel *memory READ memory CONSTANT)
     Q_PROPERTY(CheckModel *check READ check CONSTANT)
+    // How a project reads the data of a source, and the files for that.
+    Q_PROPERTY(RecipesModel *recipes READ recipes CONSTANT)
     Q_PROPERTY(YesNoModel *yesNo READ yesNo CONSTANT)
     // Whether the chart shows everything as yes or no.
     Q_PROPERTY(bool asYesNo READ asYesNo WRITE setAsYesNo NOTIFY measureChanged)
@@ -92,7 +96,8 @@ class AppModel : public QObject
     Q_PROPERTY(int windowFlags READ windowFlags CONSTANT)
 
 public:
-    explicit AppModel(const QString &folder, QObject *parent = nullptr);
+    // Recipes are in a folder that the user can reach. Without one, it is next to My data.
+    explicit AppModel(const QString &folder, const QString &recipes = {}, QObject *parent = nullptr);
     ~AppModel() override;
     static AppModel *create(QQmlEngine *, QJSEngine *);
 
@@ -109,6 +114,7 @@ public:
     LogModel *log() { return &m_log; }
     MemoryModel *memory() { return &m_memory; }
     CheckModel *check() { return &m_check; }
+    RecipesModel *recipes() { return &m_recipes; }
     YesNoModel *yesNo() { return &m_yesNo; }
     bool asYesNo() const;
     void setAsYesNo(bool yesNo); // saved with the project
@@ -200,10 +206,12 @@ public:
     Q_INVOKABLE void lookUpWeather();
 
     Q_INVOKABLE void importFile(const QUrl &file);
-    // Asks for permission to read these from the health app, and then imports them.
     // Gives the open project a recipe of its own, as the text of its file. Returns the mistakes
     // in it. With any, nothing changes.
     QStringList useRecipe(const QByteArray &text);
+    Q_INVOKABLE void showRecipes();
+    Q_INVOKABLE void leaveRecipes(); // back to the screen for managing data
+    // Asks for permission to read these from the health app, and then imports them.
     Q_INVOKABLE void importHealth(bool mood, bool sleep, bool steps, bool medications = false);
     // Looks for what is new in the health app, for what the project already has from there.
     Q_INVOKABLE void checkHealth();
@@ -303,5 +311,6 @@ private:
     CheckModel m_check;
     YesNoModel m_yesNo;
     GroupsModel m_groups;
+    RecipesModel m_recipes; // needs m_store
     QVariantMap m_problem;
 };

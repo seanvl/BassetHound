@@ -59,6 +59,7 @@ qt_add_qml_module(bassethound
         qml/ProjectRow.qml
         qml/ProjectsPage.qml
         qml/PushButton.qml
+        qml/RecipesPage.qml
         qml/Sheet.qml
         qml/SpanInput.qml
         qml/Theme.qml
@@ -94,7 +95,10 @@ qt_add_qml_module(bassethound
         mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
+        recipefolder.cpp recipefolder.h
         recipes.cpp recipes.h
+        recipesmodel.cpp recipesmodel.h
+        recipetext.cpp recipetext.h
         sketch.cpp sketch.h
         stripes.cpp stripes.h
         tidymodel.cpp tidymodel.h
@@ -158,6 +162,9 @@ if(APPLE)
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
             XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
+            # Files shows the app's Documents folder, which has the recipes and nothing else.
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_UIFileSharingEnabled YES
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace YES
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthUpdateUsageDescription
                 "Basset Hound can save the moods you log in it to Apple Health, if you turn that on."
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription

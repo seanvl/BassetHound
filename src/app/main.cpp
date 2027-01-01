@@ -84,6 +84,11 @@ int main(int argc, char *argv[])
         QStringLiteral("Look for new records in Apple Health."));
     const QCommandLineOption recipe(QStringLiteral("recipe"),
         QStringLiteral("With --open, let the project read its data by the recipe in <file>."), QStringLiteral("file"));
+    const QCommandLineOption recipes(QStringLiteral("recipes"),
+        QStringLiteral("With --open, show the recipes, or look at the one with this <name>, or use it after =."),
+        QStringLiteral("name"));
+    const QCommandLineOption recipesFolder(QStringLiteral("recipes-folder"),
+        QStringLiteral("Use <folder> for the recipes instead of the usual place."), QStringLiteral("folder"));
     const QCommandLineOption importPage(QStringLiteral("import-page"),
         QStringLiteral("Show the screen for importing."));
     const QCommandLineOption open(QStringLiteral("open"),
@@ -101,13 +106,19 @@ int main(int argc, char *argv[])
         QStringLiteral("step"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
 
+    QString recipesPath = parser.value(recipesFolder);
+#ifdef Q_OS_IOS
+    // The only folder of an app that Files shows. My data is somewhere else.
+    if (recipesPath.isEmpty())
+        recipesPath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/Recipes");
+#endif
     AppModel model(parser.isSet(folder)
-        ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+        ? parser.value(folder) : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), recipesPath);
     if (parser.isSet(weather))
         model.setWeatherAddress(QUrl::fromLocalFile(QFileInfo(parser.value(weather)).absoluteFilePath()));
     if (parser.isSet(health))
@@ -269,6 +280,16 @@ int main(int argc, char *argv[])
             model.memory()->ask();
         if (step == QStringLiteral("count"))
             model.memory()->count();
+    }
+
+    if (parser.isSet(recipes)) {
+        model.showRecipes();
+        for (const QVariant &file : model.recipes()->files()) {
+            if (file.toMap()[QStringLiteral("name")] == QString(parser.value(recipes)).remove(u'='))
+                model.recipes()->choose(file.toMap()[QStringLiteral("key")].toString());
+        }
+        if (parser.value(recipes).startsWith(u'='))
+            model.recipes()->use();
     }
 
     QQmlApplicationEngine engine;

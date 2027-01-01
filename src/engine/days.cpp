@@ -26,6 +26,24 @@ bool isSame(const DailyRecipe &a, const DailyRecipe &b)
                == std::set<std::string>(b.leaveOut.begin(), b.leaveOut.end());
 }
 
+template<typename T>
+bool isSame(const T &a, const T &b)
+{
+    return a == b;
+}
+
+bool isSame(const YesRule &a, const YesRule &b)
+{
+    return a.from == b.from && a.below == b.below && a.words == b.words && a.yes == b.yes && a.no == b.no;
+}
+
+bool isSame(const std::vector<MoodGroup> &a, const std::vector<MoodGroup> &b)
+{
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const MoodGroup &one, const MoodGroup &other) {
+        return one.name == other.name && one.from == other.from;
+    });
+}
+
 void workOutDays(DataSet &set, const std::vector<Piece> &pieces, std::optional<Day> until, DailyRecipe own,
                  const DailyRecipe &builtIn)
 {
@@ -145,23 +163,32 @@ void workOut(DataSet &set, const std::vector<Piece> &pieces, std::optional<Day> 
     }
 }
 
-void showAs(const Recipe &recipe, Project &project)
+void showAs(const Recipe &recipe, const Recipe &before, Project &project)
 {
+    const auto change = [](auto &shown, const auto &now, const auto &then) {
+        if (!isSame(now, then))
+            shown = now;
+    };
     for (DataSet &set : project.dataSets) {
         if (set.source != recipe.source)
             continue;
         Reading &reading = set.reading;
         const auto &daily = set.column == "Sleep" ? recipe.sleep : recipe.steps;
+        const auto &dailyBefore = set.column == "Sleep" ? before.sleep : before.steps;
         if (set.column == "Mood" && recipe.mood && reading.kind == Kind::Mood) {
-            reading.combine = recipe.mood->combine;
-            reading.asYesNo = recipe.mood->asYesNo;
-            reading.yes = recipe.mood->yes;
-            reading.groups = recipe.mood->groups;
+            const MoodRecipe then = before.mood.value_or(MoodRecipe());
+            change(reading.combine, recipe.mood->combine, then.combine);
+            change(reading.asYesNo, recipe.mood->asYesNo, then.asYesNo);
+            change(reading.yes, recipe.mood->yes, then.yes);
+            change(reading.groups, recipe.mood->groups, then.groups);
         } else if ((set.column == "Sleep" || set.column == "Steps") && daily && reading.kind == Kind::Number) {
-            reading.asYesNo = daily->asYesNo;
-            reading.yes = daily->yes;
+            const DailyRecipe then = dailyBefore.value_or(DailyRecipe());
+            change(reading.asYesNo, daily->asYesNo, then.asYesNo);
+            change(reading.yes, daily->yes, then.yes);
         } else if (reading.kind == Kind::Medication && recipe.medications) {
-            reading.medication.byDose = recipe.medications->choices.byDose;
+            const MedicationChoices then = before.medications.value_or(MedicationRecipe()).choices;
+            change(reading.medication.byDose, recipe.medications->choices.byDose, then.byDose);
+            change(reading.medication.unmarked, recipe.medications->choices.unmarked, then.unmarked);
         }
     }
 }

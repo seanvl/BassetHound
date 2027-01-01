@@ -61,6 +61,7 @@ Window {
             : App.page === "log" ? "qml/LogPage.qml"
             : App.page === "entries" ? "qml/EntriesPage.qml"
             : App.page === "memory" ? "qml/MemoryPage.qml"
+            : App.page === "recipes" ? "qml/RecipesPage.qml"
             : App.page === "choose" ? "qml/ChoosePage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
             : App.page === "check" ? "qml/CheckPage.qml"

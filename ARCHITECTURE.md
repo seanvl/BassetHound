@@ -104,9 +104,13 @@ also what the app counts with.
 1. `recipe` reads the whole file and checks it before any of it is used. A mistake comes with
    its line and how to fix it. A setting the app doesn't know is a mistake too, so nothing in a
    recipe is ignored silently. The same goes for a value the app can't follow yet.
-2. `recipes` in `src/app` has the recipe that is built into the app. Nobody can change it
-   there yet. A recipe in a folder that the user can reach comes later.
-3. The name, the kind and so on are saved with the data, so a changed recipe doesn't change
+2. `recipes` in `src/app` has the recipe that is built into the app.
+3. `recipefolder` looks after the folder that the user can reach. `Built-in` has the recipes of
+   the app, for looking at and copying. An update replaces them, and a file that the user changed
+   there moves to `My recipes` first. The app adds files to `My recipes`, and never changes or
+   deletes one. On an iPhone the folder is in Documents, which the Files app shows, so nothing
+   else may be saved there. Elsewhere it is next to My data.
+4. The name, the kind and so on are saved with the data, so a changed recipe doesn't change
    them. How long a dose counts is not saved: `follow()` takes it from the recipe each time.
 
 **A recipe for one project**
@@ -123,9 +127,11 @@ copy of its recipe is in `recipes` in its settings, so changing a file never cha
    is what is saved. Nothing else may use `workedOut`, or figures of one project would be saved
    for all of them.
 
-There is no screen for this yet. On a computer, `--open <id> --recipe <file>` gives a project the
-recipe in a file. Some settings count only for the built-in recipe so far: the names of items,
-how strengths are joined, the unit, and whether today is brought in.
+`recipesmodel` is the screen for choosing one. It shows the rules that differ and how many days
+change, and then uses just the text that it showed. Choices that the user made on other screens
+stay where the old and the new recipe say the same. Some settings count only for the built-in
+recipe so far, such as the names of items, how strengths are joined, the unit, and whether today
+is brought in. `countsInProject()` lists them, and the screen says so.
 
 What the app reads from a device, asking before it replaces an entry that a person made, and
 writing to a health app are never up to a recipe.
@@ -317,6 +323,8 @@ keep all of these without using them.
 | What is read from Apple Health | `src/app/ios/healthreader.mm`, `recipes/apple-health.json` for the rules, and `src/engine/health.cpp` for how they are followed |
 | What is saved in Apple Health | `src/app/healthsaver.cpp`, and `src/app/ios/healthwriter.mm` for how |
 | What a recipe can say, and what the app says about a mistake in it | `src/engine/recipe.cpp` |
+| Comparing and copying recipes | `src/engine/recipefile.cpp` |
+| The Recipes folder, and the screen for choosing one | `src/app/recipefolder.cpp`, and `src/app/recipesmodel.cpp` for the screen |
 | How days are worked out from pieces, also for one project | `src/engine/days.cpp` |
 | The pieces behind a figure for a day, and which of them give way | `src/engine/pieces.cpp` |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
