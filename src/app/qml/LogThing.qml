@@ -51,6 +51,11 @@ Column {
                     : card.fromHealth ? qsTr("If you log it in Apple Health instead, this app can read it from there.")
                                       : qsTr("If you add it to the file instead, you can import the file again.")
             }
+            Words {
+                visible: card.thing.savable
+                quiet: true
+                text: qsTr("Health may sync them through iCloud, and apps you allow in Health can read them.")
+            }
             Tick {
                 id: never
                 text: qsTr("Do not remind me again")

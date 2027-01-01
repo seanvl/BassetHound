@@ -17,7 +17,7 @@
 #include <map>
 #include <set>
 
-// The projects and My data on this device. They are never sent anywhere.
+// The projects and My data on this device. Nothing here sends them anywhere.
 //
 // Data is there once, and each project that uses it shows it in its own way. In memory every
 // project has a complete copy of its data sets, which makes them easy to work with. This
