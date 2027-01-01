@@ -50,6 +50,8 @@ public:
         CountRole, // what the group holds, in words
         HiddenRole, // on the last row of a group that is cut short: how many there are
         GroupRole,
+        FoldRole, // on a heading that the user can open and close: "open" or "closed"
+        HeadingOnlyRole, // no thing of its own, only a heading
     };
 
     // `project` gives the open project, or null.
@@ -71,14 +73,17 @@ public:
     void setMessage(const QString &message);
     QString featured() const { return m_featured; }
 
-    // Shows the whole of a group that is cut short.
+    // Shows the whole of a group that is cut short or closed.
     Q_INVOKABLE void showAll(const QString &group);
+    Q_INVOKABLE void close(const QString &group);
     // Ticks or unticks a row on the screen that asks.
     Q_INVOKABLE void tick(const QString &key);
 
     // After an import: marks these data sets as new. Returns whether there is something
     // to ask, and starts asking if so.
     bool ask(const QString &file, const std::vector<std::string> &dataSets, const QString &wanted = {});
+    // Whether everything that is new is ticked, so that there is nothing to choose.
+    bool allTicked() const;
     bool isAsking() const { return m_asking; }
     // The project's layers with what was ticked, and without what was unticked.
     std::vector<basset::ChartItem> chosen() const;
@@ -99,6 +104,8 @@ private:
         QString count;
         QString group;
         int hidden = 0;
+        QString fold = {};
+        bool headingOnly = false;
         bool operator==(const Row &other) const;
     };
 
@@ -106,6 +113,10 @@ private:
     bool isNew(const basset::ChartItem &item) const;
     std::vector<basset::ChartItem> all() const; // that can be shown
     std::vector<Row> makeRows() const;
+    // A heading for each group of names that start alike, and below it those that are on, or all
+    // of them if the group is open.
+    void addFolded(std::vector<Row> &rows, const std::vector<basset::ChartItem> &members,
+                   const std::vector<std::string> &starts, const QString &file) const;
     QString hint(const basset::ChartItem &item) const;
     QVariantList shape(const basset::ChartItem &item) const;
 

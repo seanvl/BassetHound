@@ -65,6 +65,7 @@ Window {
             : App.page === "memory" ? "qml/MemoryPage.qml"
             : App.page === "recipes" ? "qml/RecipesPage.qml"
             : App.page === "choose" ? "qml/ChoosePage.qml"
+            : App.page === "ask" ? "qml/WizardPage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
             : App.page === "check" ? "qml/CheckPage.qml"
             : App.page === "import" ? "qml/ImportPage.qml"

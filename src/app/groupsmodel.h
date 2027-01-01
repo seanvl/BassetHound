@@ -51,6 +51,12 @@ public:
     // Saves the groups and shows the chart in them. False if a name has to change first.
     Q_INVOKABLE bool save();
 
+    // Starts with a mood that is not saved yet. check() says whether the names are fine, and chosen() has
+    // the groups for saving them along with it.
+    void startWith(const basset::DataSet &set);
+    bool check();
+    const std::vector<basset::MoodGroup> &chosen() const { return m_groups; }
+
     void refresh(); // reads the project again
 
 signals:

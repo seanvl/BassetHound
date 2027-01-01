@@ -94,6 +94,12 @@ Page {
         }
     }
 
+    WizardAnswers {
+        visible: !page.empty && split.columns === 1 && App.wizard.summary !== ""
+        canFold: true
+        onYourDataWanted: page.openList()
+    }
+
     Grid {
         id: split
         visible: !page.empty
@@ -209,29 +215,37 @@ Page {
             }
             DataButtons {}
         }
-        AnswerPanel {
-            id: answers
-            visible: !App.asYesNo && App.memory.counting === ""
+        Column {
             width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
-            days: ranges.days
-            onAddLayer: page.openList()
-            onChangeCity: layers.askCity()
-        }
-        YesNoPanel {
-            id: yesNo
-            visible: App.asYesNo && App.memory.counting === ""
-            width: answers.width
-            onAddLayer: page.openList()
-        }
-        MemoryAnswer {
-            id: remembered
-            visible: App.memory.counting !== ""
-            width: answers.width
-            // On a phone the answer is further down.
-            Component.onCompleted: {
-                if (visible && split.columns === 1)
-                    Qt.callLater(() => page.contentY = Math.max(0, Math.min(page.contentHeight - page.height,
-                        remembered.mapToItem(page.contentItem, 0, 0).y - 20)))
+            spacing: 24
+            WizardAnswers {
+                visible: split.columns === 2 && App.wizard.summary !== ""
+                onYourDataWanted: page.openList()
+            }
+            AnswerPanel {
+                id: answers
+                visible: !App.asYesNo && App.memory.counting === ""
+                width: parent.width
+                days: ranges.days
+                onAddLayer: page.openList()
+                onChangeCity: layers.askCity()
+            }
+            YesNoPanel {
+                id: yesNo
+                visible: App.asYesNo && App.memory.counting === ""
+                width: answers.width
+                onAddLayer: page.openList()
+            }
+            MemoryAnswer {
+                id: remembered
+                visible: App.memory.counting !== ""
+                width: answers.width
+                // On a phone the answer is further down.
+                Component.onCompleted: {
+                    if (visible && split.columns === 1)
+                        Qt.callLater(() => page.contentY = Math.max(0, Math.min(page.contentHeight - page.height,
+                            remembered.mapToItem(page.contentItem, 0, 0).y - 20)))
+                }
             }
         }
     }

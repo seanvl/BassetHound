@@ -101,6 +101,8 @@ struct Project
     // the main measure itself. Layers that can't be shown stay in the list, and come
     // back when that changes.
     bool canShow(const ChartItem &item) const;
+    // Whether it was left out, and could be shown if it came back.
+    bool canBringBack(const ChartItem &item) const;
     // The layers to draw, from top to bottom.
     std::vector<ChartItem> shownLayers() const;
     const DataSet *find(std::string_view dataSet) const; // by its id, or null

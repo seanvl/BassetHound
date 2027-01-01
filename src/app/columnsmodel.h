@@ -33,8 +33,6 @@ public:
         // What the health app gave, in plain words. Such a column needs few choices,
         // as the app knows what it is. Empty for anything else.
         QString about = {};
-        // What to go back to when it is no longer left out.
-        std::optional<basset::Kind> kindBefore = {};
 
         // When importing: the data set in the project that this column goes with,
         // in words for the screen, and what to do about it. Empty if there is none.

@@ -97,6 +97,7 @@ struct Reading
     std::string name;
     std::string unit;
     Kind kind = Kind::Number;
+    std::optional<Kind> keptKind = {}; // for what is left out: what to go back to
     Combine combine = Combine::Average;
     double low = -1; // the number that means Very Unpleasant
     double high = 1; // the number that means Very Pleasant

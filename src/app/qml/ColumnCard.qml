@@ -68,7 +68,8 @@ Card {
         }
         PushButton {
             id: leave
-            visible: !card.isJoined || !card.match.nothingNew // where it would change nothing
+            // An import keeps all of a file. What isn't on the chart waits in the list of what can be.
+            visible: !App.tidy.importing || card.isLeftOut
             anchors.right: parent.right
             text: card.isLeftOut ? qsTr("Bring it back") : qsTr("Leave it out")
             Accessible.name: (card.isLeftOut ? qsTr("Bring back %1") : qsTr("Leave out %1")).arg(card.name)

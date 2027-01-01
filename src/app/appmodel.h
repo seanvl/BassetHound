@@ -20,6 +20,7 @@
 #include "series.h"
 #include "tidymodel.h"
 #include "weatherlookup.h"
+#include "wizardmodel.h"
 #include "yesnomodel.h"
 
 #include <QObject>
@@ -43,7 +44,7 @@ class AppModel : public QObject
     QML_NAMED_ELEMENT(App)
     QML_SINGLETON
 
-    // "projects", "mydata", "import", "tidy", "check", "choose", "chart", "log", "entries",
+    // "projects", "mydata", "import", "ask", "tidy", "check", "choose", "chart", "log", "entries",
     // "memory" or "recipes"
     Q_PROPERTY(QString page READ page NOTIFY pageChanged)
     Q_PROPERTY(ProjectList *list READ list CONSTANT)
@@ -60,6 +61,8 @@ class AppModel : public QObject
     Q_PROPERTY(bool hasData READ hasData NOTIFY projectChanged)
 
     Q_PROPERTY(TidyModel *tidy READ tidy CONSTANT)
+    // The questions about what is being imported.
+    Q_PROPERTY(WizardModel *wizard READ wizard CONSTANT)
     Q_PROPERTY(LogModel *log READ log CONSTANT)
     // What the user remembers and did not record. It is background, and never data.
     Q_PROPERTY(MemoryModel *memory READ memory CONSTANT)
@@ -111,6 +114,7 @@ public:
     QString projectName() const;
     bool hasData() const;
     TidyModel *tidy() { return &m_tidy; }
+    WizardModel *wizard() { return &m_wizard; }
     LogModel *log() { return &m_log; }
     MemoryModel *memory() { return &m_memory; }
     CheckModel *check() { return &m_check; }
@@ -244,6 +248,18 @@ public:
     Q_INVOKABLE QString countDoses(const QString &id, const QString &name, int together);
     Q_INVOKABLE void makeMedication(const QString &id);
     Q_INVOKABLE void cancelTidy();
+    // Whether an import asks its questions one at a time. Without that, it goes to the screen with
+    // every detail, which the questions have a link to.
+    void setGuided(bool guided) { m_isGuided = guided; }
+    // Takes the answer on the screen. After the last one, this finishes the import.
+    Q_INVOKABLE void nextQuestion();
+    // Takes the usual answer for the rest, up to a question that has none.
+    Q_INVOKABLE void skipQuestions();
+    // Before the first question, this goes back to where the user came from.
+    Q_INVOKABLE void previousQuestion();
+    Q_INVOKABLE void changeAnswer(const QString &step);
+    Q_INVOKABLE void showDetails();
+    Q_INVOKABLE void showQuestions(); // back from there
     // Saves what is on the tidy-up screen. Returns false if something there or
     // in the file has to be corrected first. After an import that brought something new,
     // the next screen asks what to put on the chart.
@@ -286,6 +302,7 @@ private:
     // Whether it can go on the chart right now.
     bool mayShow(const basset::ChartItem &item) const;
     void takeWeather(const WeatherLookup::Result &result);
+    void showDraft(); // what was just read for an import
     void readHealth(HealthReader::Kinds kinds);
     void takeHealth(const basset::HealthRecords &records, const QString &error);
 
@@ -316,6 +333,8 @@ private:
     CheckModel m_check;
     YesNoModel m_yesNo;
     GroupsModel m_groups;
+    WizardModel m_wizard; // needs m_tidy and m_groups
+    bool m_isGuided = false;
     RecipesModel m_recipes; // needs m_store
     QVariantMap m_problem;
 };

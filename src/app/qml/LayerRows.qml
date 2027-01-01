@@ -32,11 +32,33 @@ Column {
             required property string count
             required property int inGroup
             required property string group
+            required property string fold
+            required property bool headingOnly
 
             width: list.width
 
+            PushButton {
+                visible: entry.fold !== ""
+                width: parent.width
+                height: 48
+                leftPadding: 4
+                look: "link"
+                underlined: false
+                ink: Theme.ink
+                text: (entry.fold === "open" ? "\u25be  " : "\u25b8  ") + entry.heading
+                Accessible.name: (entry.fold === "open" ? qsTr("Close %1, with %2") : qsTr("Open %1, with %2"))
+                    .arg(entry.heading).arg(entry.count)
+                onClicked: entry.fold === "open" ? App.layerList.close(entry.group) : App.layerList.showAll(entry.group)
+                Words {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    width: implicitWidth
+                    quiet: true
+                    font.pixelSize: 15
+                    text: entry.count
+                }
+            }
             Item {
-                visible: entry.heading !== ""
+                visible: entry.heading !== "" && entry.fold === ""
                 width: parent.width
                 height: visible ? (entry.index === 0 ? 38 : 44) : 0
                 Words {
@@ -56,6 +78,7 @@ Column {
                 }
             }
             LayerRow {
+                visible: !entry.headingOnly
                 width: parent.width
                 ticks: list.ticks
                 name: entry.name

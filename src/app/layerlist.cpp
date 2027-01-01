@@ -9,6 +9,7 @@
 #include "chartlayer.h"
 #include "convert.h"
 #include "layertext.h"
+#include "names.h"
 
 #include <QStringList>
 
@@ -43,7 +44,7 @@ bool has(const List &list, const Value &value)
 bool LayerList::Row::operator==(const Row &other) const
 {
     return item == other.item && heading == other.heading && count == other.count && group == other.group
-        && hidden == other.hidden;
+        && hidden == other.hidden && fold == other.fold && headingOnly == other.headingOnly;
 }
 
 LayerList::LayerList(std::function<const Project *()> project, QObject *parent)
@@ -62,7 +63,8 @@ QHash<int, QByteArray> LayerList::roleNames() const
     return {{KeyRole, "key"},           {NameRole, "name"},       {HintRole, "hint"},
             {NewRole, "isNew"},         {OnRole, "on"},           {LookedUpRole, "lookedUp"},
             {WeatherRole, "weather"},   {ShapeRole, "shape"},     {HeadingRole, "heading"},
-            {CountRole, "count"},       {HiddenRole, "inGroup"},  {GroupRole, "group"}};
+            {CountRole, "count"},       {HiddenRole, "inGroup"},  {GroupRole, "group"},
+            {FoldRole, "fold"},         {HeadingOnlyRole, "headingOnly"}};
 }
 
 QVariant LayerList::data(const QModelIndex &index, int role) const
@@ -98,6 +100,10 @@ QVariant LayerList::data(const QModelIndex &index, int role) const
         return row.hidden;
     case GroupRole:
         return row.group;
+    case FoldRole:
+        return row.fold;
+    case HeadingOnlyRole:
+        return row.headingOnly;
     }
     return {};
 }
@@ -124,8 +130,41 @@ std::vector<ChartItem> LayerList::all() const
     for (const Layer layer : AllLayers)
         items.emplace_back(layer);
     items.erase(std::remove_if(items.begin(), items.end(),
-                               [&](const ChartItem &item) { return !project->canShow(item); }), items.end());
+                               [&](const ChartItem &item) {
+                                   return !project->canShow(item) && (m_asking || !project->canBringBack(item));
+                               }), items.end());
     return items;
+}
+
+void LayerList::addFolded(std::vector<Row> &rows, const std::vector<ChartItem> &members,
+                          const std::vector<std::string> &starts, const QString &file) const
+{
+    std::vector<std::string> done;
+    for (size_t i = 0; i < members.size(); ++i) {
+        if (starts[i].empty()) {
+            rows.push_back({members[i], {}, {}, file});
+            continue;
+        }
+        if (has(done, starts[i]))
+            continue;
+        done.push_back(starts[i]);
+        const QString group = file + u'\n' + toQt(starts[i]);
+        const bool isOpen = m_whole.contains(group);
+        const size_t heading = rows.size();
+        rows.push_back({members[i], toQt(starts[i]), {}, group});
+        rows.back().headingOnly = true;
+        rows.back().fold = isOpen ? QStringLiteral("open") : QStringLiteral("closed");
+        int count = 0;
+        for (size_t other = i; other < members.size(); ++other) {
+            if (starts[other] != starts[i])
+                continue;
+            ++count;
+            // What is on stays in sight.
+            if (isOpen || isOn(members[other]))
+                rows.push_back({members[other], {}, {}, group});
+        }
+        rows[heading].count = QString::number(count);
+    }
 }
 
 std::vector<LayerList::Row> LayerList::makeRows() const
@@ -156,6 +195,20 @@ std::vector<LayerList::Row> LayerList::makeRows() const
         });
         const auto fresh = std::count_if(members.begin(), members.end(),
                                          [this](const ChartItem &item) { return isNew(item); });
+        // The many columns of one file are in groups of their own, where their names start alike.
+        std::vector<std::string> names;
+        for (const ChartItem &item : members)
+            names.push_back(ChartLayer::nameOf(*project, item).toStdString());
+        const auto starts = name == LookedUp ? std::vector<std::string>(names.size()) : sharedStarts(names);
+        const auto alone = std::count(starts.begin(), starts.end(), std::string());
+        if (wanted.isEmpty() && members.size() > LongGroup && size_t(alone) * 2 < members.size()) {
+            Row file{members.front(), name.isEmpty() ? tr("Logged here") : name,
+                     fresh ? tr("%1 new").arg(fresh) : QString::number(members.size()), name};
+            file.headingOnly = true;
+            rows.push_back(std::move(file));
+            addFolded(rows, members, starts, name);
+            continue;
+        }
         const bool cut = wanted.isEmpty() && found.size() > LongGroup && !m_whole.contains(name);
         if (cut) {
             // Those that are on stay in sight.
@@ -188,6 +241,8 @@ QString LayerList::hint(const ChartItem &item) const
     if (const auto *layer = std::get_if<Layer>(&item))
         return LayerText::hint(*layer);
     const DataSet &set = *m_project()->find(std::get<std::string>(item));
+    if (set.reading.kind == Kind::LeaveOut)
+        return tr("Left out before");
     if (holdsSpans(set))
         return tr("Spans of dates");
     if (set.reading.kind == Kind::Number && set.reading.entry == Entry::Count && !set.reading.asYesNo)
@@ -300,6 +355,12 @@ void LayerList::showAll(const QString &group)
     refresh();
 }
 
+void LayerList::close(const QString &group)
+{
+    m_whole.remove(group);
+    refresh();
+}
+
 void LayerList::tick(const QString &key)
 {
     const auto item = itemFromKey(key.toStdString());
@@ -347,6 +408,12 @@ bool LayerList::ask(const QString &file, const std::vector<std::string> &dataSet
     }
     refresh();
     return m_asking;
+}
+
+bool LayerList::allTicked() const
+{
+    const auto items = all();
+    return std::all_of(items.begin(), items.end(), [this](const ChartItem &item) { return !isNew(item) || isOn(item); });
 }
 
 std::vector<ChartItem> LayerList::chosen() const

@@ -55,13 +55,17 @@ about screens or where files are kept, so it builds and is tested by itself with
    user says whether that is one or two (`repeatsCount`).
 4. `overlap` finds columns that match a data set the user already has, first in the
    project and then in the rest of My data. Records are added to it there.
-5. The user can say what they want to find out, which decides what the chart opens on, and
-   corrects the guesses on the tidy-up screen (`TidyPage.qml`). `tidymodel`
-   runs that screen, with the columns in `columnsmodel`.
+5. `wizardmodel` asks the questions whose answers make a difference, one at a time
+   (`WizardPage.qml`), with the usual answer picked. Without such a question, the chart opens
+   right away. From each question the user can go to the tidy-up screen (`TidyPage.qml`) and
+   correct every guess there. `tidymodel` runs that screen, with the columns in `columnsmodel`,
+   and the questions change the same draft. Nothing in a file is left out.
 6. `tidymodel` returns the project with the new data in it, and `appmodel` has
    `projectstore` save it.
-7. If the import brought something that is not on the chart yet, the app asks what to
+7. If the import brought more than fits on the chart, the app asks what to
    show (`ChoosePage.qml`). The data is already saved then, so leaving loses nothing.
+8. The chart lists the answers (`WizardAnswers.qml`), and the user can change them there. To
+   count only one kind of mood, the project gets a recipe of its own.
 
 **Reading Apple Health**
 
@@ -145,9 +149,10 @@ writing to a health app are never up to a recipe.
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Nine
+projects, says which screen shows, and is the only one that saves a project. Ten
 parts are models of their own: `App.list` is the project list (`projectlist`),
-`App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
+`App.tidy` is the tidy-up screen (`tidymodel`), `App.wizard` asks the questions of an import
+(`wizardmodel`), and `App.layerList` is everything that
 can go on the chart (`layerlist`). The question after an import and the panel at the
 top right of the chart both show that last one. `App.log` is logging by hand
 (`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
@@ -344,6 +349,8 @@ keep all of these without using them.
 | How the chart looks | `src/app/measurechart.cpp` |
 | The project list, its folders and its search | `src/app/projectlist.cpp` |
 | The tidy-up screen and importing | `src/app/tidymodel.cpp` |
+| The questions of an import, and when each one is asked | `src/app/wizardmodel.cpp` |
+| How many columns are put in groups by their names | `src/engine/names.cpp` |
 | What the app says about an import | `src/app/importtext.cpp`, and `importer.cpp` for each mistake |
 | What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
 | Types, timings and the operations they allow, which the screens don't use yet | `src/engine/operations.cpp` |
