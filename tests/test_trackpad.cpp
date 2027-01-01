@@ -24,6 +24,7 @@ class TestTrackpad : public QObject
     std::unique_ptr<QObject> m_root;
     QQuickWindow *m_window = nullptr;
     QElapsedTimer m_clock;
+    qint64 m_time = -1; // when the next event happens, if the pace of the machine must not matter
 
     double down() const { return m_window->property("down").toDouble(); }
     double across() const { return m_window->property("across").toDouble(); }
@@ -35,7 +36,7 @@ class TestTrackpad : public QObject
         const QPoint angle(int(move.x() * 2), int(move.y() * 2));
         const auto send = [&](QPoint pixels, QPoint angle) {
             QWheelEvent wheel(at, at, pixels, angle, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-            wheel.setTimestamp(quint64(m_clock.elapsed()) + 1000);
+            wheel.setTimestamp(quint64(m_time < 0 ? m_clock.elapsed() : m_time) + 1000);
             QCoreApplication::sendEvent(m_window, &wheel);
         };
         send(pixels, angle);
@@ -82,6 +83,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         new Trackpad(m_window);
         m_clock.start();
+        m_time = -1;
     }
 
     void pageFollowsTheFingers()
@@ -102,7 +104,9 @@ private slots:
 
     void pageGlidesOnAndStops()
     {
-        moves(20, {0, -8});
+        // A slow machine sends the moves later, which would make these fingers slower.
+        for (m_time = 0; m_time < 160; m_time += 8)
+            moves(1, {0, -8});
         lift();
         const double lifted = down();
         QTRY_VERIFY(down() > lifted + 150);
