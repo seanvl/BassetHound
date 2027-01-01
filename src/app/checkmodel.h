@@ -38,7 +38,8 @@ public:
     static std::optional<HealthReader::Kinds> kindsIn(const basset::Project &project);
 
     // Compares what Health has with the project. False if there is nothing to read.
-    bool read(const basset::HealthRecords &records);
+    // `missing` are those that this app saved there, and that are gone.
+    bool read(const basset::HealthRecords &records, const std::set<std::string> &missing = {});
     bool nothingNew() const { return m_refresh.nothingNew(); }
     QString text() const;
     QVariantList questions() const;

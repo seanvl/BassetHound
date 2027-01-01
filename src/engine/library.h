@@ -43,6 +43,10 @@ struct Library
     std::optional<std::vector<std::string>> oneTap = {};
     // Where data came from that needs no reminder that new entries stay in this app.
     std::vector<std::string> quietSources = {};
+    // Whether moods that are logged here are saved in the health app too. Only the user turns
+    // that on. `leaveHealth` are the ids of those that it still has and should not.
+    bool savesToHealth = false;
+    std::vector<std::string> leaveHealth = {};
     Json others = {}; // what else a newer app saved
 
     const Folder *find(const std::string &id) const;

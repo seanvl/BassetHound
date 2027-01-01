@@ -147,7 +147,7 @@ Page {
         width: parent.width
         sourceComponent: LogThing {
             thing: page.thing ?? ({ key: "", name: "", way: "", yes: "", no: "", options: [], unit: "", last: "", error: "",
-                ways: [], source: "", warns: false })
+                ways: [], source: "", warns: false, savable: false, saves: false })
             onDone: page.back()
         }
     }

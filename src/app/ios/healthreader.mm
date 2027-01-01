@@ -185,8 +185,10 @@ private:
             if (@available(iOS 18.0, *)) {
                 samples(HKObjectType.stateOfMindType, group, answers, ^(HKSample *sample) {
                     HKStateOfMind *mood = static_cast<HKStateOfMind *>(sample);
+                    id name = mood.metadata[HKMetadataKeySyncIdentifier];
                     answers->records.moods.push_back({moment(mood.startDate, mood), mood.valence,
-                                                      mood.kind == HKStateOfMindKindDailyMood});
+                                                      mood.kind == HKStateOfMindKindDailyMood,
+                                                      [name isKindOfClass:NSString.class] ? [name UTF8String] : ""});
                 });
             }
         }

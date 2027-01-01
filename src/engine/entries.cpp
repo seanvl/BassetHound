@@ -38,6 +38,7 @@ std::vector<std::size_t> entriesAt(const DataSet &set, const When &when)
 std::size_t correctEntry(DataSet &set, std::size_t place, Record record)
 {
     record.id = set.records[place].id;
+    record.health = set.records[place].health;
     deleteEntry(set, place);
     return addEntry(set, std::move(record));
 }

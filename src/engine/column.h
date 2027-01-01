@@ -159,12 +159,23 @@ Combine combineOf(const Reading &reading);
 // weight. Nothing when the name and the unit don't say.
 std::optional<bool> addsUp(const Reading &reading);
 
+// For a record that the user logged here and that the health app gets too. It knows the record
+// by `id`, and takes one with a higher version in place of the one it has.
+struct HealthLink
+{
+    std::string id;
+    int version = 1;
+    int offset = 0; // minutes ahead of UTC where the user was, because the health app needs a moment
+    bool saved = false; // whether the health app has this version
+};
+
 struct Record
 {
     When when;
     std::string text;
     bool here = false; // logged by hand in data that came from somewhere else
     std::int64_t id = 0; // which one it is in My data, or 0 while it is not saved
+    std::optional<HealthLink> health = {};
 };
 
 // One value for each day that has any. A day without a record is not in it, and

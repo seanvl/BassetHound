@@ -43,6 +43,10 @@ Page {
             text: App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
             onClicked: App.checkHealth()
         }
+        HealthSaving {
+            visible: health.known?.savable ?? false
+            width: parent.width
+        }
         PushButton {
             visible: !health.choosing
             text: qsTr("Choose what to bring in")
@@ -51,8 +55,8 @@ Page {
         Words {
             visible: health.choosing
             quiet: true
-            text: qsTr("Pick what to bring in. Your device then asks whether you allow it. The app only reads "
-                     + "these, and they stay on this device.")
+            text: qsTr("Pick what to bring in. Your device then asks whether you allow it. Reading "
+                     + "changes nothing there, and what you bring in stays on this device.")
         }
         Flow {
             visible: health.choosing

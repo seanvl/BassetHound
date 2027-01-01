@@ -32,6 +32,7 @@ qt_add_qml_module(bassethound
         qml/GroupBar.qml
         qml/GroupCut.qml
         qml/GroupsDialog.qml
+        qml/HealthSaving.qml
         qml/ImportPage.qml
         qml/LayerDialog.qml
         qml/LayerPopup.qml
@@ -73,6 +74,8 @@ qt_add_qml_module(bassethound
         groupsmodel.cpp groupsmodel.h
         healthfile.cpp healthfile.h
         healthreader.h
+        healthsaver.cpp healthsaver.h
+        healthwriter.h
         importfile.cpp importfile.h
         importtext.cpp importtext.h
         layerlist.cpp layerlist.h
@@ -111,8 +114,8 @@ target_link_libraries(bassethound PRIVATE basset_engine basset_store Qt6::Gui Qt
 # The health app of the device, where there is one the app can read.
 if(IOS)
     enable_language(OBJCXX)
-    target_sources(bassethound PRIVATE ios/healthreader.mm)
-    set_source_files_properties(ios/healthreader.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_sources(bassethound PRIVATE ios/healthreader.mm ios/healthwriter.mm)
+    set_source_files_properties(ios/healthreader.mm ios/healthwriter.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     target_link_libraries(bassethound PRIVATE "-framework HealthKit")
 else()
     target_sources(bassethound PRIVATE healthreader_none.cpp)
@@ -139,6 +142,8 @@ if(APPLE)
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
             XCODE_ATTRIBUTE_INFOPLIST_KEY_CFBundleDisplayName "Basset Hound"
+            XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthUpdateUsageDescription
+                "Basset Hound can save the moods you log in it to Apple Health, if you turn that on."
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription
                 "Basset Hound shows your mood, sleep, steps and medications on a chart, next to your other records. They stay on this device."
         )

@@ -70,17 +70,35 @@ about screens or where files are kept, so it builds and is tested by itself with
 3. The rest is the same as for a file, from step 4. So reading Health again adds only
    what is new.
 
+**Saving moods in Apple Health**
+
+Only moods that were logged in the app with one of the seven levels are saved there, and only
+after the user turned it on. Everything else is only read.
+
+1. `healthsaver` (`App.healthSaver`) gives such an entry a `HealthLink` when it is logged:
+   an id, a version and the time zone. The entry is saved in My data first, always.
+2. `healthwriter` then saves it. Health keeps the id and the version with the mood, so a
+   correction goes there as the next version, and nothing is there twice. There is one
+   version for iPhone and iPad, in `src/app/ios`.
+3. `saved` in the link says that it is there. Until then it is sent again with the next entry
+   and when the app starts. Ids of deleted entries wait in `library.json`, in `leaveHealth`.
+4. When Health is read, `appmodel` leaves out the moods with these ids. One that the user
+   deleted in Health is a question in the check for new data.
+
+The levels are saved evenly spaced from -1, Very Unpleasant, to 1, Very Pleasant, which is
+also what the app counts with.
+
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Seven
+projects, says which screen shows, and is the only one that saves a project. Eight
 parts are models of their own: `App.list` is the project list (`projectlist`),
 `App.tidy` is the tidy-up screen (`tidymodel`), and `App.layerList` is everything that
 can go on the chart (`layerlist`). The question after an import and the panel at the
 top right of the chart both show that last one. `App.log` is logging by hand
 (`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
 where the user groups their moods (`groupsmodel`). `App.myData` is everything in My data
-(`mydatamodel`), and what of it a project can still add.
+(`mydatamodel`), and what of it a project can still add. `App.healthSaver` is described above.
 
 **Logging by hand**
 
@@ -96,7 +114,7 @@ An amount on a day that already has a figure for the whole day, or for the same 
 a question: add it, or replace what is there.
 
 Data that was imported is logged on its own scale, and `here` in a record says that it was
-logged by hand. The source never gets such an entry, so the screen says so first, unless
+logged by hand. The source never gets such an entry, except for moods as above, so the screen says so first, unless
 the user turned that reminder off. That choice and the one-tap items are in `library.json`.
 
 A span of dates, such as a trip, is one record: its time is the first day, and its text the
@@ -114,7 +132,8 @@ they came, so it can be made a medication again.
    they kept is marked as `here`, and that is how the next check knows.
 
 To try it without a device, start the app with `--health` and a file like
-`tests/health/records.json`.
+`tests/health/records.json`. With `--save-health on` the app also saves moods in that file,
+so use a copy.
 
 **A scale shown as yes or no**
 
@@ -229,6 +248,7 @@ keep all of these without using them.
 | How the app guesses what a column is | `src/engine/column.cpp` |
 | What makes a file or row wrong, and what the app says about it | `src/engine/importer.cpp` |
 | What is read from Apple Health | `src/app/ios/healthreader.mm`, and `src/engine/health.cpp` for how it is tidied up |
+| What is saved in Apple Health | `src/app/healthsaver.cpp`, and `src/app/ios/healthwriter.mm` for how |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
 | When a link counts as a link | `src/engine/link.cpp` |
 | What is saved of a data set and of a project | `src/engine/project.cpp`, and `src/store/store.cpp` for the database |

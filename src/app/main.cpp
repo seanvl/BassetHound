@@ -77,6 +77,9 @@ int main(int argc, char *argv[])
         QStringLiteral("Show the entries of the main measure."));
     const QCommandLineOption health(QStringLiteral("health"),
         QStringLiteral("Use the made-up records in <file> as this device's Apple Health."), QStringLiteral("file"));
+    const QCommandLineOption saveHealth(QStringLiteral("save-health"),
+        QStringLiteral("With --health, let the app save moods in that file too: on, or off until you turn it on."),
+        QStringLiteral("state"));
     const QCommandLineOption check(QStringLiteral("check"),
         QStringLiteral("Look for new records in Apple Health."));
     const QCommandLineOption importPage(QStringLiteral("import-page"),
@@ -89,7 +92,7 @@ int main(int argc, char *argv[])
         QStringLiteral("Ask whether to delete the data with this <name>."), QStringLiteral("name"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({myData, deleteData, search, open, importPage, health, check, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({myData, deleteData, search, open, importPage, health, saveHealth, check, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -100,6 +103,10 @@ int main(int argc, char *argv[])
         model.setWeatherAddress(QUrl::fromLocalFile(QFileInfo(parser.value(weather)).absoluteFilePath()));
     if (parser.isSet(health))
         model.setHealth(healthFromFile(parser.value(health)));
+    if (parser.isSet(saveHealth)) {
+        model.healthSaver()->setWriter(healthToFile(parser.value(health)));
+        model.healthSaver()->setOn(parser.value(saveHealth) == QStringLiteral("on"));
+    }
     if (parser.isSet(open))
         model.openProject(parser.value(open));
     if (parser.isSet(sample))

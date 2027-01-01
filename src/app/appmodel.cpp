@@ -46,6 +46,12 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     : QObject(parent)
     , m_store(folder)
     , m_list(m_store, m_store.projects())
+    , m_healthSaver(m_store, [this]() -> const Library & { return m_list.library(); },
+                    [this](const Library &library) {
+                        const QString error = m_list.setLibrary(library);
+                        reportNotSaved(error);
+                        return error.isEmpty();
+                    })
     , m_myData(m_store, [this] { return current(); })
     , m_tidy(m_store, [this] { return current(); })
     , m_layerList([this] { return current(); })
@@ -87,6 +93,9 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
     connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
+    connect(&m_healthSaver, &HealthSaver::changed, &m_log, &LogModel::refresh);
+    m_log.setHealthSaver(&m_healthSaver);
+    m_healthSaver.setWriter(HealthWriter::create()); // and does what was left from last time
     connect(&m_tidy, &TidyModel::rejected, this, [this](const QVariantMap &problem) {
         m_problem = problem;
         emit problemChanged();
@@ -475,13 +484,14 @@ bool AppModel::keepJoined(const Project &project, const std::string &kept, const
 bool AppModel::keep(const Project &project, const QString &imported)
 {
     const std::string id = project.id;
-    const QString error = m_store.save(project, imported);
+    const QString error = m_store.save(m_healthSaver.prepared(project), imported);
     if (!error.isEmpty()) {
         reportNotSaved(error);
         return false;
     }
     m_current = toQt(id);
     allChanged();
+    m_healthSaver.projectSaved();
     return true;
 }
 
@@ -756,6 +766,7 @@ void AppModel::readHealth(HealthReader::Kinds kinds)
 {
     m_healthProject = m_current;
     m_healthPage = m_page;
+    m_healthHad = m_healthSaver.savedIds();
     emit healthChanged();
     m_health->start(kinds);
 }
@@ -767,14 +778,25 @@ void AppModel::finishCheck()
         setPage(QStringLiteral("chart"));
 }
 
-void AppModel::takeHealth(const HealthRecords &records, const QString &error)
+void AppModel::takeHealth(const HealthRecords &all, const QString &error)
 {
     const QString project = std::exchange(m_healthProject, {});
     emit healthChanged();
     // The user may have gone somewhere else in the meantime.
     if (project != m_current || m_page != m_healthPage)
         return;
-    if (m_isCheck && error.isEmpty() && m_check.read(records)) {
+    // What this app saved there itself is here already.
+    HealthRecords records = all;
+    const std::set<std::string> ours = m_healthSaver.ids(project);
+    // No mood at all most likely means that the app may not read them, and not that they are gone.
+    std::set<std::string> missing = records.moods.empty() ? std::set<std::string>() : m_healthHad;
+    for (const auto &mood : records.moods)
+        missing.erase(mood.id);
+    records.moods.erase(std::remove_if(records.moods.begin(), records.moods.end(),
+                                       [&](const HealthRecords::Mood &mood) { return ours.count(mood.id) > 0; }),
+                        records.moods.end());
+    // Nothing at all most likely means that the app is not allowed to read it.
+    if (m_isCheck && error.isEmpty() && !all.isEmpty() && m_check.read(records, missing)) {
         setPage(QStringLiteral("check"));
         return;
     }

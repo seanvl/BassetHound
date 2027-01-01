@@ -9,6 +9,7 @@
 #include "groupsmodel.h"
 #include "checkmodel.h"
 #include "healthreader.h"
+#include "healthsaver.h"
 #include "layerlist.h"
 #include "logmodel.h"
 #include "mydatamodel.h"
@@ -80,6 +81,8 @@ class AppModel : public QObject
     Q_PROPERTY(bool weatherLoading READ weatherLoading NOTIFY weatherChanged)
     Q_PROPERTY(QString weatherError READ weatherError NOTIFY weatherChanged)
     // Whether this device has a health app to read from, and whether that is going on.
+    // For saving what is logged here in the health app too.
+    Q_PROPERTY(HealthSaver *healthSaver READ healthSaver CONSTANT)
     Q_PROPERTY(bool hasHealth READ hasHealth CONSTANT)
     Q_PROPERTY(bool healthLoading READ healthLoading NOTIFY healthChanged)
     Q_PROPERTY(int windowFlags READ windowFlags CONSTANT)
@@ -119,6 +122,7 @@ public:
     QString weatherPlace() const;
     bool weatherLoading() const { return m_lookup.isBusy(); }
     QString weatherError() const { return m_weatherError; }
+    HealthSaver *healthSaver() { return &m_healthSaver; }
     bool hasHealth() const { return bool(m_health); }
     bool healthLoading() const { return !m_healthProject.isEmpty(); }
     static int windowFlags();
@@ -270,6 +274,8 @@ private:
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
     ProjectList m_list; // needs m_store
+    HealthSaver m_healthSaver; // needs m_store and m_list
+    std::set<std::string> m_healthHad; // what this app had saved there when reading began
     MyDataModel m_myData; // needs m_store
     QString m_deleting; // the id of a data set
     QString m_current;

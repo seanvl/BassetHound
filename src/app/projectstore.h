@@ -14,6 +14,7 @@
 #include <QList>
 #include <QStringList>
 
+#include <map>
 #include <set>
 
 // The projects and My data on this device. They are never sent anywhere.
@@ -48,6 +49,10 @@ public:
     // The same, and then `kept` takes the place of `joined` in every project, because it has
     // all its records now. `joined` is erased.
     QString saveJoined(const basset::Project &project, const std::string &kept, const std::string &joined);
+
+    // Notes that the health app has these versions of records, by the id it knows them by.
+    // Returns an error to show, or nothing.
+    QString markInHealth(const std::map<std::string, int> &versions);
 
     // A deleted project can come back for 30 days. Its data stays in My data.
     QString remove(const QString &id);

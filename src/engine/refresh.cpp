@@ -154,7 +154,7 @@ void compare(Refresh &refresh, const DataSet &set, std::size_t place, const std:
     std::vector<Question::Item> twice;
     if (reading.kind != Kind::Number || reading.combine != Combine::Total || reading.entry == Entry::Count) {
         for (const Record &record : set.records) {
-            if (!record.here)
+            if (!record.here || (record.health && record.health->saved)) // the source has that one already
                 continue;
             auto best = added.end();
             for (auto it = added.begin(); it != added.end(); ++it) {
@@ -210,13 +210,16 @@ void takeTheirs(DataSet &set, const Question::Item &item)
 void keepOurs(DataSet &set, const Record &record)
 {
     for (const std::size_t place : entriesAt(set, record.when)) {
-        if (set.records[place].text == record.text)
+        if (set.records[place].text == record.text) {
             set.records[place].here = true;
+            set.records[place].health.reset();
+        }
     }
 }
 }
 
-Refresh lookForNews(const Project &project, const ImportDraft &draft, const std::string &source)
+Refresh lookForNews(const Project &project, const ImportDraft &draft, const std::string &source,
+                    const std::set<std::string> &missing)
 {
     Refresh refresh;
     for (std::size_t column = 0; column < draft.columnNames().size(); ++column) {
@@ -237,6 +240,14 @@ Refresh lookForNews(const Project &project, const ImportDraft &draft, const std:
         compare(refresh, *set, place, theirs);
         if (const auto it = draft.aboutDay.find(column); it != draft.aboutDay.end())
             refresh.aboutDay[place] = it->second;
+    }
+    for (std::size_t place = 0; place < project.dataSets.size() && !missing.empty(); ++place) {
+        std::vector<Question::Item> gone;
+        for (const Record &record : project.dataSets[place].records) {
+            if (record.health && missing.count(record.health->id))
+                gone.push_back({record, {}});
+        }
+        ask(refresh, Question::Gone, place, std::move(gone));
     }
     return refresh;
 }
