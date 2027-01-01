@@ -54,8 +54,14 @@ void compare(const Json &from, const Json &to, const std::string &item, const st
     const auto look = [&](const std::string &name) {
         if (name == "note" || isIn(skipped, name))
             return;
-        const Json &before = from[name];
-        const Json &after = to[name];
+        // A recipe from before this setting works as if it said yes.
+        static const Json Yes(true);
+        const auto in = [&name](const Json &block) -> const Json & {
+            const Json &value = block[name];
+            return name == "weeklyLastsThroughOneMissed" && value.type() == Json::Null ? Yes : value;
+        };
+        const Json &before = in(from);
+        const Json &after = in(to);
         const std::string setting = path.empty() ? name : path + "." + name;
         if (before.type() == Json::Object || after.type() == Json::Object)
             compare(before, after, item, setting, {}, changes);

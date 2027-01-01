@@ -103,10 +103,10 @@ static void spans()
     SAME(course.days.at(Day(1)).skipped, 1);
     SAME(course.days.at(Day(1)).taken, 1);
 
-    // Weekly: a dose counts for its week, and a long break ends it. No day is unmarked.
+    // Weekly: a dose counts for its week and the next one, and a long break ends it. No day is unmarked.
     course = courseOf(records({"5 mg", "5 mg", "skipped", "10 mg", "", "", "", "", "", "10 mg"}, 7), reading);
     SAME(course.usualGap, 7);
-    SAME(shape(course), "0-20 5 mg; 21-27 10 mg; 63-69 10 mg; ");
+    SAME(shape(course), "0-20 5 mg; 21-34 10 mg; 63-76 10 mg; ");
     SAME(course.unmarked.size(), 0u);
     SAME(course.doses.size(), 2u);
 
@@ -138,17 +138,44 @@ static void kindsOfDays()
     // A day without a record of a daily one is left out.
     SAME(places(byTaken(courseOf(records({"5 mg", "5 mg", "", "5 mg", "5 mg"}), medication()), Day(0), Day(4))), "0000");
 
-    // A weekly dose counts for its week. The third was two days late, the fourth was skipped,
+    // A weekly dose still counts through one missed one. The third was two days late, the fourth was skipped,
     // and after the fifth nothing was recorded.
     std::vector<Record> weekly;
     for (const auto &[day, text] : std::vector<std::pair<int, std::string>>{{2, "5 mg"}, {9, "5 mg"}, {18, "5 mg"}, {25, "skipped"}, {32, "5 mg"}})
         weekly.push_back({{Day(day), When::WholeDay}, text});
     const Course weeks = courseOf(weekly, medication());
     SAME(weeks.usualGap, 7);
-    SAME(places(byTaken(weeks, Day(0), Day(40))), "11" "00000000000000000000000" "1111111" "0000000" "11");
-    SAME(yesDays(weekly, medication()).size(), 37u);
-    // One that was missed without a record stops counting when the next one was due.
-    SAME(places(byTaken(courseOf(records({"5 mg", "5 mg", "", "5 mg", "5 mg"}, 7), medication()), Day(7), Day(21))), "000000011111110");
+    SAME(places(byTaken(weeks, Day(0), Day(40))), "11" + std::string(39, '0'));
+    SAME(yesDays(weekly, medication()).size(), 44u);
+    SAME(weeks.days.at(Day(25)).skipped, 1); // the skipped one is still there
+    SAME(places(bySkip(weeks, Day(24), Day(29))), "401234");
+    // With another rule, one that was missed stops counting when the next one was due.
+    const auto takenIn = [&places](const std::vector<std::string> &texts, int apart, int from, int to, bool strict = false) {
+        Reading reading = medication();
+        reading.medication.doses.weeklyLastsThroughOneMissed = !strict;
+        return places(byTaken(courseOf(records(texts, apart), reading), Day(from), Day(to)));
+    };
+    SAME(takenIn({"5 mg", "5 mg", "", "5 mg", "5 mg"}, 7, 7, 21, true), "000000011111110");
+    SAME(takenIn({"5 mg", "5 mg", "", "5 mg", "5 mg"}, 7, 7, 21), std::string(15, '0'));
+    // From the second one in a row it is not taken, whether skipped or without a record.
+    const std::string second = std::string(14, '0') + "1111111" + "0";
+    SAME(takenIn({"5 mg", "5 mg", "skipped", "skipped", "5 mg", "5 mg"}, 7, 7, 28), second);
+    SAME(takenIn({"5 mg", "5 mg", "", "", "5 mg", "5 mg"}, 7, 7, 28), second);
+    // Nor before the first dose, after the last one, or when nothing was ever taken.
+    SAME(takenIn({"skipped", "5 mg", "5 mg"}, 7, 0, 30), "1111111" + std::string(21, '0') + "111");
+    SAME(takenIn({"skipped", "skipped", "skipped"}, 7, 0, 20), std::string(21, '1'));
+    // The first dose after a missed one can be late too, by up to 3 days.
+    const auto after = [&places](int day) {
+        std::vector<Record> doses;
+        for (const int one : {0, 7, 14, day, day + 7})
+            doses.push_back({{Day(one), When::WholeDay}, "5 mg"});
+        return places(byTaken(courseOf(doses, medication()), Day(26), Day(33)));
+    };
+    SAME(after(31), "00000000");
+    SAME(after(32), "00111100");
+    // One every two weeks keeps the other rule, and so does a daily one.
+    SAME(takenIn({"5 mg", "5 mg", "skipped", "5 mg", "5 mg"}, 14, 27, 42), "0" "11111111111111" "0");
+    SAME(takenIn({"5 mg", "5 mg", "skipped", "5 mg", "5 mg"}, 1, 0, 4), "00100");
     SAME(byTaken(Course(), Day(0), Day(9)).places.size(), 0u);
     SAME(places(bySkip(course, Day(0), Day(9))), "44012");
     SAME(places(byDaysSince(course, Day(0), Day(9))), "00100");

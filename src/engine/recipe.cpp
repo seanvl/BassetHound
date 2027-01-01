@@ -493,6 +493,9 @@ MedicationRecipe readMedications(Block &block, Block &bringIn)
     workOut.choice("doseCounts", {"until the next one is due"});
     doses.gap = workOut.wordsOrWhole("timeBetweenDoses", "worked out from the doses", 1, 366);
     doses.late = workOut.wordsOrWhole("mayBeLateBy", "half the time between doses", 0, 366);
+    // Recipes from before this setting don't have it.
+    if (workOut.has("weeklyLastsThroughOneMissed"))
+        doses.weeklyLastsThroughOneMissed = workOut.flag("weeklyLastsThroughOneMissed");
     Block rest = workOut.block("longBreakAfter");
     doses.breakGaps = rest.whole("timesBetweenDoses", 1, 100);
     doses.breakDays = rest.whole("atLeastDays", 1, 366);

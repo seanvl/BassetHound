@@ -330,8 +330,38 @@ private slots:
         QCOMPARE(taken[1].toMap()[QStringLiteral("days")].toString(), QStringLiteral("28 days"));
         app.setAsYesNo(true);
         const auto &row = app.yesNo()->rows()[1];
-        QCOMPARE(row.days.size(), size_t(98));
+        QCOMPARE(row.days.size(), size_t(105)); // the last dose, on day 91, counts for two weeks
         QCOMPARE(row.days.at(Day(first.number() + 31)), true); // between two doses
+    }
+
+    // One skipped dose is still taken, two in a row are not, and the screens say so.
+    void aWeeklyDoseLastsThroughOneMissed()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        QByteArray text = "Date,Mood,Weekly\n";
+        const Day first = *Day::from(2025, 1, 1);
+        for (int i = 0; i < 98; ++i) {
+            const bool isSkipped = i == 21 || i == 49 || i == 56;
+            text += toQt(Day(first.number() + i)).toString(Qt::ISODate).toUtf8() + ',' + QByteArray::number(3 + i % 3) + ','
+                + (i % 7 ? "" : isSkipped ? "skipped" : "5 mg") + '\n';
+        }
+        app.importFile(write(text));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        const QVariantMap answer = app.layerAnswer(layerKey(app, QStringLiteral("Weekly")), 0);
+        const QVariantMap medication = answer[QStringLiteral("medication")].toMap();
+        QCOMPARE(medication[QStringLiteral("skipped")].toInt(), 3);
+        const QVariantList taken = medication[QStringLiteral("sections")].toList()[0].toMap()[QStringLiteral("groups")].toList();
+        QCOMPARE(taken[0].toMap()[QStringLiteral("days")].toString(), QStringLiteral("91 days"));
+        QCOMPARE(taken[1].toMap()[QStringLiteral("days")].toString(), QStringLiteral("7 days"));
+        QVERIFY(answer[QStringLiteral("how")].toString().contains(QStringLiteral("from the second missed dose in a row")));
+        app.setAsYesNo(true);
+        const auto &row = app.yesNo()->rows()[1];
+        QCOMPARE(row.days.at(Day(first.number() + 21)), true);
+        QCOMPARE(row.days.at(Day(first.number() + 55)), true);
+        QCOMPARE(row.days.at(Day(first.number() + 56)), false);
     }
 };
 

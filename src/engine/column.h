@@ -53,6 +53,9 @@ struct DoseRules
 {
     std::optional<int> gap = {}; // days from one dose to the next; usually worked out from them
     std::optional<int> late = {}; // days the next one may be late; usually half of the gap
+    // Whether one that is taken about once a week still counts through one missed dose, and not
+    // through the second in a row.
+    bool weeklyLastsThroughOneMissed = true;
     // A longer time without any record is a break, and not many missed doses.
     int breakGaps = 3;
     int breakDays = 7; // at least

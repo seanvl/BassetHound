@@ -248,7 +248,9 @@ back, never changes a record.
 2. `measurechart` draws those below the chart, and `medicationtext` compares the measure
    when it was taken and not taken, at each dose, around skipped doses and by days since a dose. It says what happened, never why.
 3. `takenDays()` decides which days count as taken, also for the yes or no view. A dose counts
-   until the next one is due, so a weekly one counts for its week.
+   until the next one is due. One that is taken about once a week (every 6 to 8 days) also counts
+   through one skipped or missed dose, and stops when the second in a row is due. The skip itself
+   stays in the records and on the chart. `weeklyLastsThroughOneMissed` in a recipe turns that off.
 4. Whether the chart shows each dose apart is `byDose`, under `medication` in the reading.
    Until the user chooses, it shows taken or not. `unmarked` there is what the user said about
    days without a record.

@@ -53,8 +53,10 @@ struct Course
     std::vector<Amounts> doses; // the different ones, smallest first
     int usualGap = 1; // days from one dose to the next: 1 for a daily one, 7 for a weekly one
     int late = 0; // days the next one may be late without a gap
+    int lasts = 1; // days a dose counts: until the next one is due, or the one after that
 
     bool isDaily() const { return usualGap == 1; }
+    bool lastsThroughOneMissed() const { return lasts > usualGap; }
     // The place in `doses` of the dose on that day. Nothing before the first dose, after
     // the last one, and in a long break.
     std::optional<std::size_t> doseOn(Day day) const;
@@ -96,7 +98,8 @@ struct DayKinds
 // 1 on days when it was taken and 0 when not. A dose counts until the next one is due, and
 // longer when that was only a little late, so a weekly one counts for its week. A day without
 // a record of a daily one is left out, as nobody knows. Before the first dose, after a skipped
-// or missed one, and in a long break it was not taken.
+// or missed one, and in a long break it was not taken. A weekly one still counts through one
+// skipped or missed dose, and stops when the second in a row is due.
 DailyValues takenDays(const Course &course, Day from, Day to);
 // 0 is a day when it was taken, and 1 one when not.
 DayKinds byTaken(const Course &course, Day from, Day to);

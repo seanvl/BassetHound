@@ -44,6 +44,9 @@ void rules()
     SAME(changesTo(changed("[\"in bed\", \"awake\"]", "[]")), "Sleep|workOut.leaveOut|in bed, awake|\n");
     SAME(changesTo(changed("\"joinStrengths\": true", "\"joinStrengths\": false")),
          "Medications|workOut.joinStrengths|yes|no\n");
+    SAME(changesTo(changed("\"weeklyLastsThroughOneMissed\": true", "\"weeklyLastsThroughOneMissed\": false")),
+         "Medications|workOut.weeklyLastsThroughOneMissed|yes|no\n");
+    SAME(changesTo(changed("        \"weeklyLastsThroughOneMissed\": true,\n", "")), ""); // an older recipe
     SAME(changesTo(changed("\"Okay days\"", "\"So so\"")),
          "Mood|show.groupsToStartWith|Good days (Slightly Pleasant), Okay days (Neutral), Rough days (Very Unpleasant)|"
          "Good days (Slightly Pleasant), So so (Neutral), Rough days (Very Unpleasant)\n");

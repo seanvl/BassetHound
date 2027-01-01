@@ -503,7 +503,10 @@ QVariantMap YesNoModel::editor() const
                 : tr("Suggested: your middle value, so that about half of the days are yes. It is never picked to make "
                      "a link look stronger.");
     } else if (isYesNo) {
-        map[QStringLiteral("why")] = !row->layer.course.days.empty()
+        map[QStringLiteral("why")] = row->layer.course.lastsThroughOneMissed()
+            ? tr("This is taken about once a week, so one skipped, missed or late dose still counts as taken. Days before "
+                 "the first dose, and from the second missed dose in a row, count as not taken.")
+            : !row->layer.course.days.empty()
             ? tr("A dose counts until the next one is due. Days before the first dose, and after a skipped or missed one, "
                  "count as not taken.")
             : tr("This was logged as yes or no, so there is no line to set.");

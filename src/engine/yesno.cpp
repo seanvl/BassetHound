@@ -86,11 +86,11 @@ YesDays yesDays(const std::vector<Record> &records, const Reading &reading)
             days[day] = std::find(rule.words.begin(), rule.words.end(), text) != rule.words.end();
         }
     } else if (reading.kind == Kind::Medication) {
-        // A skipped dose shows, also on a day when another one was taken.
+        // A skipped dose shows, also on a day when another one was taken, but not for a weekly
+        // one that lasts through it.
         const Course course = courseOf(records, reading);
         if (!course.days.empty()) {
-            const Day last(course.days.rbegin()->first.number() + course.usualGap - 1);
-            for (const auto &[day, taken] : takenDays(course, course.days.begin()->first, last))
+            for (const auto &[day, taken] : takenDays(course, course.days.begin()->first, course.spans.back().last))
                 days[day] = taken > 0;
         }
     } else if (reading.kind == Kind::YesNo) {
