@@ -136,6 +136,25 @@ static void factsAndUse()
         CHECK(use[name].toBool());
     }
     SAME(use["unit"].toText(), "");
+    // What counts as after a dose is there only once it was changed.
+    CHECK(use["hoursAfterDose"].type() == Json::Null && use["morningUntil"].type() == Json::Null);
+    set.reading.medication.after = {24, 15};
+    DataSet again = set;
+    again.reading.medication.after = {};
+    readUse(again, useOf(set));
+    SAME(again.reading.medication.after.hours, 24);
+    SAME(again.reading.medication.after.morningUntil, 15);
+    CHECK(factsOf(set)["hoursAfterDose"].type() == Json::Null);
+    // What the app can't follow is not followed, and not lost.
+    for (const char *odd : {R"({"hoursAfterDose":0,"morningUntil":24})", R"({"hoursAfterDose":1e99,"morningUntil":12.5})",
+                            R"({"hoursAfterDose":"all","morningUntil":-3})"}) {
+        const Json given = *Json::read(odd);
+        readUse(again, given);
+        SAME(again.reading.medication.after.hours, 12);
+        SAME(again.reading.medication.after.morningUntil, 12);
+        SAME(useOf(again)["hoursAfterDose"].write(), given["hoursAfterDose"].write());
+        SAME(useOf(again)["morningUntil"].write(), given["morningUntil"].write());
+    }
     DataSet other; // as another project gets it
     CHECK(readFacts(other, facts));
     SAME(other.reading.unit, "level");

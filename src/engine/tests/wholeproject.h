@@ -72,7 +72,7 @@ inline std::optional<basset::Project> readProject(std::string_view text)
         set.reading.name = one["name"].toText();
         set.source = one["source"].toText();
         const Json said = one.except({"id", "name", "source", "records", "replaced", "aboutDay"});
-        if (!readFacts(set, said.except({"asYesNo", "yes", "groups", "byDose", "leftOut"})))
+        if (!readFacts(set, said.except({"asYesNo", "yes", "groups", "byDose", "leftOut", "hoursAfterDose", "morningUntil"})))
             return std::nullopt;
         readUse(set, said.except({"unit", "kind", "low", "high", "decimalComma", "entry", "column", "unmarked"}));
         set.records = recordsFrom(one["records"]);

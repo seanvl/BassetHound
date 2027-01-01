@@ -36,7 +36,8 @@ const std::vector<std::string_view> ProjectNames{"description", "main", "created
                                                  "recipes"};
 const std::vector<std::string_view> FactNames{"unit", "kind", "combine", "low", "high", "decimalComma",
                                               "entry", "column", "unmarked"};
-const std::vector<std::string_view> UseNames{"combine", "asYesNo", "yes", "groups", "byDose", "leftOut"};
+const std::vector<std::string_view> UseNames{"combine", "asYesNo", "yes", "groups", "byDose", "leftOut",
+                                             "hoursAfterDose", "morningUntil"};
 const std::vector<std::string_view> GroupNames{"name", "from"};
 const std::vector<std::string_view> YesNames{"from", "below", "words", "yes", "no"};
 const std::vector<std::string_view> CityNames{"name", "latitude", "longitude"};
@@ -265,6 +266,10 @@ Json useOf(const DataSet &set)
         json.set("groups", toJson(reading.groups));
     if (reading.medication.byDose)
         json.set("byDose", *reading.medication.byDose);
+    if (reading.medication.after.hours != AfterChoices().hours)
+        json.set("hoursAfterDose", reading.medication.after.hours);
+    if (reading.medication.after.morningUntil != AfterChoices().morningUntil)
+        json.set("morningUntil", reading.medication.after.morningUntil);
     if (reading.kind == Kind::LeaveOut)
         json.set("leftOut", true);
     json.addMissing(set.otherUse);
@@ -287,6 +292,16 @@ void readUse(DataSet &set, const Json &use)
     reading.groups = groupsFrom(use["groups"]);
     if (reading.groups.empty())
         keepUnknown(set.otherUse, use, "groups");
+    AfterChoices &after = reading.medication.after;
+    after = {};
+    if (const Json &hours = use["hoursAfterDose"]; hours.type() == Json::Number && AfterChoices::isHours(hours.toNumber()))
+        after.hours = static_cast<int>(hours.toNumber());
+    else
+        keepUnknown(set.otherUse, use, "hoursAfterDose");
+    if (const Json &hour = use["morningUntil"]; hour.type() == Json::Number && AfterChoices::isMorningUntil(hour.toNumber()))
+        after.morningUntil = static_cast<int>(hour.toNumber());
+    else
+        keepUnknown(set.otherUse, use, "morningUntil");
     if (use["byDose"].type() == Json::Bool)
         reading.medication.byDose = use["byDose"].toBool();
     if (use["leftOut"].toBool()) {

@@ -510,6 +510,18 @@ void AppModel::setUnmarked(const QString &key, int unmarked)
         changeMedication(key, [unmarked](MedicationChoices &choices) { choices.unmarked = Unmarked(unmarked); });
 }
 
+void AppModel::setHoursAfterDose(const QString &key, int hours)
+{
+    if (AfterChoices::isHours(hours))
+        changeMedication(key, [hours](MedicationChoices &choices) { choices.after.hours = hours; });
+}
+
+void AppModel::setMorningUntil(const QString &key, int hour)
+{
+    if (AfterChoices::isMorningUntil(hour))
+        changeMedication(key, [hour](MedicationChoices &choices) { choices.after.morningUntil = hour; });
+}
+
 void AppModel::reportNotSaved(const QString &error)
 {
     if (error.isEmpty())

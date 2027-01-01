@@ -255,6 +255,10 @@ back, never changes a record.
 5. `splitMedicationName()` takes the strength off a name, because a health app keeps each
    strength as a medication of its own. How much a dose of a liquid was is only known when the
    name says that it is all taken at once, as with a prefilled pen.
+6. `afterdose` matches each mood that has a time with the last dose taken before it, and groups
+   them by the amount of that dose. Morning doses and later ones are never compared. What
+   matches no dose is counted with the reason. How many hours count, and when the morning ends,
+   are `after` under `medication` in the reading, for one project.
 
 In what is saved, a medication is a `category` that has `medication` next to it, so an older
 app shows it as words and loses nothing.
@@ -354,6 +358,7 @@ keep all of these without using them.
 | What counts as yes, and which days are unlike their group | `src/engine/yesno.cpp` |
 | The view as yes or no | `src/app/yesnomodel.cpp`, and `yesnochart.cpp` for how it looks |
 | Doses, skipped doses and how a medication is compared | `src/engine/medication.cpp`, and `src/app/medicationtext.cpp` for the words |
+| Moods in the hours after a dose | `src/engine/afterdose.cpp`, and `src/app/medicationtext.cpp` for the words |
 | Moods in the user's own groups | `src/engine/groups.cpp`, and `src/app/groupsmodel.cpp` for the screen |
 | Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
 | Data from memory | `src/app/memorymodel.cpp`, and `src/engine/memory.cpp` for what is compared |

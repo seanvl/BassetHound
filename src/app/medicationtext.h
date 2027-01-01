@@ -19,7 +19,9 @@ class MedicationText
 
 public:
     // The same as AnswerText::of(), with `medication` for what only a medication has:
-    // several, byDose, taken, skipped, unmarked, unmarkedAs and sections.
+    // several, byDose, taken, skipped, unmarked, unmarkedAs, sections and, for a mood with
+    // times, after: the mood in the hours after a dose. It has sections, leftOut, and the
+    // choices hours and morningUntil with what can be picked.
     static QVariantMap of(const basset::Project &project, const basset::DataSet &set,
                           const ChartLayer &layer, const basset::Series &series);
 };

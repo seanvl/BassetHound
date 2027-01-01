@@ -143,6 +143,24 @@ def main():
         rows.append([day.isoformat(), min(10, max(1, round(mood))), weekly, daily])
     write("medication.csv", rows)
 
+    # Two doses a day with their times, and some moods a day. Mood is better for some hours after
+    # the larger amount in the morning, and the later dose makes no difference.
+    hours = random.Random(16)
+    rows = [["Date", "Mood", "Medication C"]]
+    for i, day in enumerate(days[:90]):
+        first = hours.choice([10, 20])
+        second = hours.choice([5, 10])
+        wake = 7 * 60 + hours.randint(0, 50)
+        late = 17 * 60 + hours.randint(0, 50)
+        at = [(wake, "", f"{first} mg"), (late, "", "skipped" if i % 30 == 20 else f"{second} mg")]
+        for minutes, middle in ((wake + hours.randint(60, 200), 4 + first / 10), (late + hours.randint(40, 150), 5)):
+            if hours.random() < 0.9:
+                at.append((minutes, min(10, max(1, round(middle + hours.gauss(0, 1)))), ""))
+        rows += [[f"{day.isoformat()} {minutes // 60:02}:{minutes % 60:02}", mood, dose] for minutes, mood, dose in sorted(at, key=lambda one: one[0])]
+        if i % 15 == 0:
+            rows.append([day.isoformat(), 6, ""])  # about the whole day
+    write("mood-after-dose.csv", rows)
+
     # Two amounts on March 7, and the same amount twice on March 21.
     spent = random.Random(15)
     rows = [["Date", "Mood", "Amount", "Steps"]]

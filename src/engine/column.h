@@ -58,6 +58,18 @@ struct DoseRules
     int breakDays = 7; // at least
 };
 
+// What counts as after a dose, see afterdose.h.
+struct AfterChoices
+{
+    static constexpr int MorningFrom = 4; // before that it is still the night
+    int hours = 12; // so long after a dose, a mood still goes with it
+    int morningUntil = 12; // the hour when a dose is no morning dose any more
+
+    // Whether the app can follow them. Others come from a newer app, or a damaged file.
+    static bool isHours(double hours) { return hours >= 1 && hours <= 48 && hours == static_cast<int>(hours); }
+    static bool isMorningUntil(double hour) { return hour > MorningFrom && hour <= 23 && hour == static_cast<int>(hour); }
+};
+
 // How a medication is shown.
 struct MedicationChoices
 {
@@ -65,6 +77,7 @@ struct MedicationChoices
     // user chose, and then it is taken or not.
     std::optional<bool> byDose = {};
     Unmarked unmarked = Unmarked::Unknown;
+    AfterChoices after = {};
     DoseRules doses = {}; // from the recipe of its source, and not saved with the data
 };
 
