@@ -27,6 +27,8 @@ about screens or where files are kept, so it builds and is tested by itself with
   file with five columns next to the dates becomes up to five data sets.
 - A **record** is one value with its date, and a time if there is one. The value is
   kept as the text that was in the file.
+- A **piece** is something smaller that a figure for a day is made of, such as one stretch of
+  sleep. My data keeps the pieces next to the records.
 - A **reading** says how to understand those values: the name, the unit, what kind
   of value it is, and how several values on one day become one. Changing a reading
   never changes a record.
@@ -72,6 +74,11 @@ about screens or where files are kept, so it builds and is tested by itself with
    were about a day, but all of them count the same.
 3. The rest is the same as for a file, from step 4. So reading Health again adds only
    what is new.
+4. `piecesOf()` gives the stretches of sleep and the hours of steps behind the daily figures.
+   Once the import is saved, or at once when checking for new data, My data keeps those too.
+   Nothing shows them yet. They are there so that a project can work out its days in its own
+   way later. `comparePieces()` decides which old ones give way. Where Health has nothing at
+   all anymore, they stay.
 
 **Saving moods in Apple Health**
 
@@ -236,6 +243,10 @@ Taking data out of a project leaves it in My data, and so does deleting a projec
 project can come back for 30 days. Only `ProjectStore::erase()` deletes data. It is final,
 also for the app's own copies, so the user has to type a phrase first.
 
+The pieces are in a table of their own, and one that gave way is only marked as gone. That
+table is made when there is something for it, and raises the format of the database then, so
+that an older app doesn't try to delete data that has pieces.
+
 Next to the database are up to five daily copies, in `copies`. If the database can't be
 read, the app says so and offers the newest copy. How the projects are arranged in folders
 is in `library.json`, handled by `library`. Versions before My data had a file for each
@@ -266,6 +277,7 @@ keep all of these without using them.
 | What is read from Apple Health | `src/app/ios/healthreader.mm`, `recipes/apple-health.json` for the rules, and `src/engine/health.cpp` for how they are followed |
 | What is saved in Apple Health | `src/app/healthsaver.cpp`, and `src/app/ios/healthwriter.mm` for how |
 | What a recipe can say, and what the app says about a mistake in it | `src/engine/recipe.cpp` |
+| The pieces behind a figure for a day, and which of them give way | `src/engine/pieces.cpp` |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
 | When a link counts as a link | `src/engine/link.cpp` |
 | What is saved of a data set and of a project | `src/engine/project.cpp`, and `src/store/store.cpp` for the database |

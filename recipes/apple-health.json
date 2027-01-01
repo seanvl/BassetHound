@@ -55,7 +55,7 @@
 
       "bringIn": {
         "read": "Sleep",
-        "keep": "total for each day",
+        "keep": "each stretch",
         "whenChanged": "use the new figure"
       },
 
@@ -84,7 +84,7 @@
 
       "bringIn": {
         "read": "Steps",
-        "keep": "total for each day",
+        "keep": "total for each hour",
         "whenChanged": "use the new figure",
         "note": "Health has already counted a watch and a phone once in these totals."
       },

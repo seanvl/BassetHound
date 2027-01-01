@@ -43,9 +43,23 @@ basset::Day dayOf(NSDate *date, NSCalendar *calendar)
     return basset::Day::from(int(parts.year), int(parts.month), int(parts.day)).value_or(basset::Day());
 }
 
-bool isAsleep(NSInteger value)
+// The words that HealthRecords::Asleep has for them.
+const char *stageOf(NSInteger value)
 {
-    return value != HKCategoryValueSleepAnalysisInBed && value != HKCategoryValueSleepAnalysisAwake;
+    switch (value) {
+    case HKCategoryValueSleepAnalysisInBed:
+        return "in bed";
+    case HKCategoryValueSleepAnalysisAwake:
+        return "awake";
+    case HKCategoryValueSleepAnalysisAsleepCore:
+        return "core";
+    case HKCategoryValueSleepAnalysisAsleepDeep:
+        return "deep";
+    case HKCategoryValueSleepAnalysisAsleepREM:
+        return "REM";
+    default:
+        return "asleep";
+    }
 }
 
 class AppleHealth : public HealthReader
@@ -119,6 +133,34 @@ private:
 #endif
         fail(tr("Reading medications from Apple Health needs iOS or iPadOS 26 or newer. Switch off Medications to "
                 "bring in the rest."));
+    }
+
+    // The hours start at the same moments wherever the device is, so that they can be compared
+    // with those of an earlier look.
+    void stepHours(dispatch_group_t group, const std::shared_ptr<Answers> &shared)
+    {
+        const std::shared_ptr<Answers> answers = shared; // the block needs a copy of its own
+        NSDateComponents *oneHour = [[NSDateComponents alloc] init];
+        oneHour.hour = 1;
+        HKStatisticsCollectionQuery *query = [[HKStatisticsCollectionQuery alloc]
+            initWithQuantityType:[HKObjectType quantityTypeForIdentifier:HKQuantityTypeIdentifierStepCount]
+            quantitySamplePredicate:nil
+            options:HKStatisticsOptionCumulativeSum
+            anchorDate:[NSDate dateWithTimeIntervalSince1970:0]
+            intervalComponents:oneHour];
+        dispatch_group_enter(group);
+        query.initialResultsHandler = ^(HKStatisticsCollectionQuery *, HKStatisticsCollection *hours, NSError *error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                for (HKStatistics *hour in hours.statistics) {
+                    if (HKQuantity *sum = hour.sumQuantity)
+                        answers->records.stepHours.push_back({moment(hour.startDate, nil),
+                                                              [sum doubleValueForUnit:HKUnit.countUnit]});
+                }
+                keepError(answers, error);
+                dispatch_group_leave(group);
+            });
+        };
+        [m_store executeQuery:query];
     }
 
 #ifdef BASSET_HAS_MEDICATIONS
@@ -195,8 +237,8 @@ private:
         if (kinds.sleep) {
             samples([HKObjectType categoryTypeForIdentifier:HKCategoryTypeIdentifierSleepAnalysis], group, answers,
                     ^(HKSample *sample) {
-                if (isAsleep(static_cast<HKCategorySample *>(sample).value))
-                    answers->records.sleep.push_back({moment(sample.startDate, sample), moment(sample.endDate, sample)});
+                answers->records.sleep.push_back({moment(sample.startDate, sample), moment(sample.endDate, sample),
+                                                  stageOf(static_cast<HKCategorySample *>(sample).value)});
             });
         }
         if (kinds.steps) {
@@ -223,6 +265,7 @@ private:
                 });
             };
             [m_store executeQuery:query];
+            stepHours(group, answers);
         }
 
 #ifdef BASSET_HAS_MEDICATIONS

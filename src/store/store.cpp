@@ -15,8 +15,9 @@ namespace {
 // Says that the file is one of ours: "Bass" in ASCII.
 constexpr int ApplicationId = 0x42617373;
 // Raise it when an older app could misread the database. An added column or table is no
-// reason, because an older app leaves those alone.
-constexpr int Format = 1;
+// reason, because an older app leaves those alone. But it can't delete data that has pieces.
+constexpr int Format = 2;
+constexpr int WithoutPieces = 1; // what a database has until the first pieces are kept
 
 constexpr const char *Tables = R"(
 CREATE TABLE data(
@@ -48,6 +49,14 @@ CREATE TABLE uses(
     project TEXT NOT NULL REFERENCES projects(id), data TEXT NOT NULL REFERENCES data(id),
     place INTEGER NOT NULL, settings TEXT NOT NULL, PRIMARY KEY(project, data));
 CREATE INDEX uses_by_data ON uses(data);
+)";
+
+constexpr const char *PieceTables = R"(
+CREATE TABLE pieces(
+    id INTEGER PRIMARY KEY, data TEXT NOT NULL REFERENCES data(id), start INTEGER NOT NULL,
+    length INTEGER NOT NULL, zone INTEGER NOT NULL, value TEXT NOT NULL, gone INTEGER);
+CREATE INDEX pieces_by_time ON pieces(data, start);
+CREATE TABLE pieces_until(data TEXT PRIMARY KEY NOT NULL REFERENCES data(id), day INTEGER NOT NULL);
 )";
 
 #define RECORD_COLUMNS "id, day, time, end_day, end_time, zone, value, status, source_id, import, row, more"
@@ -225,7 +234,7 @@ std::unique_ptr<Store> Store::open(const std::filesystem::path &file, Problem &p
         return nullptr;
     if (isNew && !store->change([&] {
             const std::string marks = "PRAGMA application_id=" + std::to_string(ApplicationId)
-                + "; PRAGMA user_version=" + std::to_string(Format);
+                + "; PRAGMA user_version=" + std::to_string(WithoutPieces);
             return store->run(Tables) && store->run(marks.c_str());
         }))
         return nullptr;
@@ -344,6 +353,10 @@ std::optional<Summary> Store::summary(const std::string &data) const
 bool Store::erase(const std::string &data)
 {
     return change([&] {
+        if (hasPieces()
+            && !(Statement(*this, "DELETE FROM pieces WHERE data=?").with(data).run()
+                 && Statement(*this, "DELETE FROM pieces_until WHERE data=?").with(data).run()))
+            return false;
         for (const char *sql : {"DELETE FROM uses WHERE data=?", "DELETE FROM earlier WHERE data=?",
                                 "DELETE FROM records WHERE data=?", "DELETE FROM data WHERE id=?"}) {
             if (!Statement(*this, sql).with(data).run())
@@ -502,6 +515,61 @@ bool Store::takeBack(std::int64_t earlier)
         return Statement(*this, "UPDATE earlier SET how=? WHERE change=?").with(std::int64_t(Change::Undone)).with(earlier).run()
             && (sqlite3_changes(m_db) == 1 || fail("no such change"));
     });
+}
+
+bool Store::hasPieces() const
+{
+    return Statement(*this, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pieces'").next();
+}
+
+bool Store::keepPieces(const std::string &data, const std::vector<Piece> &now, Day until)
+{
+    return change([&] {
+        // Only now, so that an older app can open My data until it has something it can't handle.
+        if (!hasPieces()
+            && !(run(PieceTables) && run(("PRAGMA user_version=" + std::to_string(Format)).c_str())))
+            return false;
+        const auto before = pieces(data);
+        if (!before)
+            return false;
+        const PieceChanges changes = comparePieces(*before, now);
+        for (const std::int64_t id : changes.gone) {
+            if (!Statement(*this, "UPDATE pieces SET gone=? WHERE id=?").with(std::int64_t(until.number())).with(id).run())
+                return false;
+        }
+        for (const Piece &piece : changes.added) {
+            if (!Statement(*this, "INSERT INTO pieces(data, start, length, zone, value) VALUES(?,?,?,?,?)")
+                     .with(data).with(piece.start).with(piece.end - piece.start).with(std::int64_t(piece.zone))
+                     .with(piece.value).run())
+                return false;
+        }
+        return Statement(*this, "INSERT INTO pieces_until(data, day) VALUES(?,?) "
+                                "ON CONFLICT(data) DO UPDATE SET day=max(day, excluded.day)")
+            .with(data).with(std::int64_t(until.number())).run();
+    });
+}
+
+std::optional<std::vector<Piece>> Store::pieces(const std::string &data) const
+{
+    std::vector<Piece> all;
+    if (!hasPieces())
+        return all;
+    Statement found(*this, "SELECT id, start, length, zone, value FROM pieces WHERE data=? AND gone IS NULL "
+                           "ORDER BY start, id");
+    found.with(data);
+    while (found.next()) {
+        const std::int64_t start = found.number(1);
+        all.push_back({start, start + found.number(2), int(found.number(3)), found.text(4), found.number(0)});
+    }
+    return found.good() ? std::optional(std::move(all)) : std::nullopt;
+}
+
+std::optional<Day> Store::piecesUntil(const std::string &data) const
+{
+    if (!hasPieces())
+        return std::nullopt;
+    Statement found(*this, "SELECT day FROM pieces_until WHERE data=?");
+    return found.with(data).next() ? std::optional(Day(int(found.number(0)))) : std::nullopt;
 }
 
 bool Store::save(const StoredProject &project)

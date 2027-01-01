@@ -86,6 +86,18 @@ static std::vector<StoredRecord> many(int count, const std::string &value)
     return records;
 }
 
+static long long numberIn(const fs::path &file, const char *text)
+{
+    sqlite3 *db = nullptr;
+    sqlite3_stmt *found = nullptr;
+    sqlite3_open(file.c_str(), &db);
+    sqlite3_prepare_v2(db, text, -1, &found, nullptr);
+    const long long number = sqlite3_step(found) == SQLITE_ROW ? sqlite3_column_int64(found, 0) : -1;
+    sqlite3_finalize(found);
+    sqlite3_close(db);
+    return number;
+}
+
 static void keepsEverything()
 {
     const fs::path file = folder / "all.db";
@@ -255,6 +267,49 @@ static void erasingIsForGood()
     CHECK(!store->erase("secret"));
 }
 
+static void keepsPieces()
+{
+    const fs::path file = folder / "pieces.db";
+    const fs::path copy = folder / "pieces-copy.db";
+    auto store = opened(file);
+    CHECK(store->save(StoredData{"sleep", "Sleep", {}, {}, Json::object()}));
+    CHECK(store->save(StoredData{"other", "Other", {}, {}, Json::object()}));
+    // An older app can open it until there is something it can't handle.
+    SAME(numberIn(file, "PRAGMA user_version"), 1);
+    CHECK(store->pieces("sleep")->empty());
+    CHECK(!store->piecesUntil("sleep"));
+    CHECK(!store->keepPieces("not there", {{0, 1, 0, "deep"}}, Day(2)));
+    SAME(numberIn(file, "PRAGMA user_version"), 1); // all or nothing
+
+    const std::vector<Piece> night{{5000, 9000, 60, "SECRET-STAGE"}, {1000, 5000, 60, "core"}};
+    CHECK(store->keepPieces("sleep", night, Day(2)));
+    SAME(numberIn(file, "PRAGMA user_version"), 2);
+    const auto pieces = store->pieces("sleep");
+    SAME(pieces->size(), 2u);
+    SAME(pieces->at(0).value, "core");
+    SAME(pieces->at(1).end, 9000);
+    SAME(pieces->at(1).zone, 60);
+    SAME(store->piecesUntil("sleep")->number(), 2);
+    // What gave way is still in the file.
+    CHECK(store->keepPieces("sleep", {{1000, 5000, 0, "core"}}, Day(3)));
+    SAME(store->pieces("sleep")->size(), 1u);
+    SAME(numberIn(file, "SELECT count(*) FROM pieces"), 2);
+    CHECK(store->keepPieces("sleep", {}, Day(1)));
+    SAME(store->pieces("sleep")->size(), 1u);
+    SAME(store->piecesUntil("sleep")->number(), 3);
+
+    CHECK(store->copyTo(copy));
+    SAME(opened(copy)->pieces("sleep")->size(), 1u);
+    store = nullptr;
+    store = opened(file);
+    SAME(store->pieces("sleep")->size(), 1u);
+    CHECK(store->eraseEverywhere("sleep", {copy})->empty());
+    for (const fs::path &one : {file, copy}) {
+        CHECK(bytesOf(one).find("SECRET") == std::string::npos);
+        SAME(numberIn(one, "SELECT count(*) FROM pieces"), 0);
+    }
+}
+
 static void leavesFilesWithProblemsAlone()
 {
     const fs::path good = folder / "good.db";
@@ -270,7 +325,7 @@ static void leavesFilesWithProblemsAlone()
     };
     const fs::path newer = folder / "newer.db";
     fs::copy_file(good, newer);
-    sql(newer, "PRAGMA user_version=2");
+    sql(newer, "PRAGMA user_version=3");
     unchanged(newer, Store::Problem::Newer);
 
     const fs::path another = folder / "another.db";
@@ -432,6 +487,7 @@ int main(int count, char **arguments)
     onlyTheOwnerCanRead();
     correctionsKeepWhatWasThere();
     erasingIsForGood();
+    keepsPieces();
     leavesFilesWithProblemsAlone();
     keepsWhatANewerAppAdded();
     changesAllOrNothing();

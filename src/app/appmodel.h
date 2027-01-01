@@ -26,6 +26,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
+#include <map>
 #include <memory>
 
 class QJSEngine;
@@ -270,6 +271,9 @@ private:
     std::unique_ptr<HealthReader> m_health; // null without a health app
     QString m_healthProject; // the id it is reading for, or empty
     QString m_healthPage; // where the user asked for it
+    // What was read, until the import is saved.
+    std::map<std::string, std::vector<basset::Piece>> m_pieces;
+    basset::Day m_piecesUntil;
     bool m_isCheck = false; // whether it is only about what is new
     std::unique_ptr<basset::Cities> m_cities; // read when first needed
     std::vector<basset::City> m_foundCities;
