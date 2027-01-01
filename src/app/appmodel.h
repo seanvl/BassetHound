@@ -281,6 +281,7 @@ private:
     QString nameProblem(const QString &name, const QString &self) const;
     void setPage(const QString &page);
     void setNotice(const QString &notice);
+    void keepPieces(); // of what Health gave last
     void reportNotSaved(const QString &error); // nothing to report if it is empty
     // Swaps in a changed project if it can be saved. New records came from `imported`,
     // if they did not come from the user.

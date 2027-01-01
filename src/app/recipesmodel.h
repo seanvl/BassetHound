@@ -86,7 +86,7 @@ public:
     // Puts a value in the file on the screen: an option, text, or options with "|" between them.
     Q_INVOKABLE void enter(const QString &item, const QString &setting, const QString &value);
     Q_INVOKABLE bool saveEdited(); // false if something has to change first
-    Q_INVOKABLE void openFolder() const;
+    Q_INVOKABLE void openFolder();
 
 signals:
     void changed();

@@ -183,9 +183,9 @@ if(APPLE)
             XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS ${CMAKE_CURRENT_SOURCE_DIR}/ios/BassetHound.entitlements
             XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthUpdateUsageDescription
-                "Basset Hound can save the moods you log in it to Apple Health, if you turn that on."
+                "Basset Hound can save the moods you log in it to Apple Health, if you turn that on. Health may sync them through iCloud, and apps you allow in Health can read them."
             XCODE_ATTRIBUTE_INFOPLIST_KEY_NSHealthShareUsageDescription
-                "Basset Hound shows your mood, sleep, steps and medications on a chart, next to your other records. They stay on this device."
+                "Basset Hound shows your mood, sleep, steps and medications on a chart, next to your other records. It does not send what it reads anywhere."
         )
     endif()
 elseif(WIN32)

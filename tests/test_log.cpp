@@ -129,6 +129,14 @@ private slots:
             QCOMPARE(from(0), QStringLiteral("Only in this app"));
             app.healthSaver()->setOn(true);
             QCOMPARE(writer->asks, 1);
+            // Health may never answer. The user hears of it, and can try again.
+            app.healthSaver()->setPatience(std::chrono::milliseconds(1));
+            app.healthSaver()->setOn(false); // does nothing while it asks
+            QVERIFY(app.healthSaver()->asking());
+            emit writer->asked(false, {});
+            app.healthSaver()->setOn(true);
+            QTRY_VERIFY(!app.healthSaver()->asking());
+            QVERIFY(app.healthSaver()->problem().contains(QStringLiteral("not answered")));
             emit writer->asked(false, {});
             QVERIFY(!app.healthSaver()->on() && !app.healthSaver()->problem().isEmpty());
             app.healthSaver()->setOn(true);
@@ -145,6 +153,7 @@ private slots:
             QVERIFY(!writer->moods[0].wholeDay);
             QCOMPARE(writer->moods[0].when.utc, QDateTime(QDate(2025, 12, 31), QTime(8, 15)).toMSecsSinceEpoch());
             QCOMPARE(from(0), QStringLiteral("Not in Apple Health yet"));
+            QTRY_VERIFY(app.healthSaver()->problem().contains(QStringLiteral("has not answered")));
             // A failure is said, and the entry stays. It goes again with the next one.
             emit writer->finished(false, QStringLiteral("Locked"));
             QVERIFY(app.healthSaver()->problem().contains(QStringLiteral("Locked")));

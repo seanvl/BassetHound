@@ -405,7 +405,10 @@ QVariantList RecipesModel::guide() const
     return parts;
 }
 
-void RecipesModel::openFolder() const
+void RecipesModel::openFolder()
 {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(m_folder.path()));
+    const bool isOpen = QDesktopServices::openUrl(QUrl::fromLocalFile(m_folder.path()));
+    m_problem = isOpen ? QString()
+                       : tr("The folder could not be opened from here. It is %1.").arg(QDir::toNativeSeparators(m_folder.path()));
+    emit changed();
 }
