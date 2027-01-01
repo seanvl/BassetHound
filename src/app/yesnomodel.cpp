@@ -69,11 +69,11 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
         if (isEdited) {
             Reading reading = set.reading;
             reading.yes.from = m_tried;
-            row.rule = settled(reading, set.records);
-            row.days = yesDays(set.records, reading);
+            row.rule = settled(reading, set.shown());
+            row.days = yesDays(set.shown(), reading);
         } else {
-            row.rule = settled(set.reading, set.records);
-            row.days = yesDays(set.records, set.reading);
+            row.rule = settled(set.reading, set.shown());
+            row.days = yesDays(set.shown(), set.reading);
         }
         if (holdsSpans(set)) {
             for (const auto &[day, value] : row.layer.values)

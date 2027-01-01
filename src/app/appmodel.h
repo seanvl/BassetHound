@@ -197,6 +197,9 @@ public:
 
     Q_INVOKABLE void importFile(const QUrl &file);
     // Asks for permission to read these from the health app, and then imports them.
+    // Gives the open project a recipe of its own, as the text of its file. Returns the mistakes
+    // in it. With any, nothing changes.
+    QStringList useRecipe(const QByteArray &text);
     Q_INVOKABLE void importHealth(bool mood, bool sleep, bool steps, bool medications = false);
     // Looks for what is new in the health app, for what the project already has from there.
     Q_INVOKABLE void checkHealth();

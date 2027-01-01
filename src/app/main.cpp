@@ -82,6 +82,8 @@ int main(int argc, char *argv[])
         QStringLiteral("state"));
     const QCommandLineOption check(QStringLiteral("check"),
         QStringLiteral("Look for new records in Apple Health."));
+    const QCommandLineOption recipe(QStringLiteral("recipe"),
+        QStringLiteral("With --open, let the project read its data by the recipe in <file>."), QStringLiteral("file"));
     const QCommandLineOption importPage(QStringLiteral("import-page"),
         QStringLiteral("Show the screen for importing."));
     const QCommandLineOption open(QStringLiteral("open"),
@@ -92,7 +94,7 @@ int main(int argc, char *argv[])
         QStringLiteral("Ask whether to delete the data with this <name>."), QStringLiteral("name"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({myData, deleteData, search, open, importPage, health, saveHealth, check, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -109,6 +111,18 @@ int main(int argc, char *argv[])
     }
     if (parser.isSet(open))
         model.openProject(parser.value(open));
+    if (parser.isSet(recipe)) {
+        QFile file(parser.value(recipe));
+        if (!file.open(QIODevice::ReadOnly)) {
+            qCritical("%s", qPrintable(file.errorString()));
+            return 1;
+        }
+        const QStringList mistakes = model.useRecipe(file.readAll());
+        for (const QString &mistake : mistakes)
+            qCritical("%s", qPrintable(mistake));
+        if (!mistakes.isEmpty())
+            return 1;
+    }
     if (parser.isSet(sample))
         model.openSample();
     if (parser.isSet(layers)) {

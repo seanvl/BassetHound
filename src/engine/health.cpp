@@ -4,6 +4,7 @@
 
 #include "health.h"
 
+#include "days.h"
 #include "medication.h"
 #include "text.h"
 
@@ -114,40 +115,25 @@ std::vector<When> addMoods(Rows &rows, std::vector<HealthRecords::Mood> moods, c
     return wholeDays;
 }
 
-std::string rounded(double value, int decimals)
+Piece pieceOf(const HealthRecords::Asleep &part)
 {
-    const double steps = std::pow(10, decimals);
-    return plain(std::round(value * steps) / steps);
+    return {part.start.utc, part.end.utc, part.start.offset, part.stage};
 }
 
-void addSleep(Rows &rows, std::vector<HealthRecords::Asleep> sleep, Day today, const DailyRecipe &recipe)
+Piece pieceOf(const HealthRecords::StepHour &hour)
 {
-    std::sort(sleep.begin(), sleep.end(),
-              [](const auto &a, const auto &b) { return a.start.utc < b.start.utc; });
-    std::map<Day, std::int64_t> nights;
-    std::int64_t counted = 0; // up to here, every minute has been counted
-    bool any = false;
-    for (const auto &part : sleep) {
-        if (std::find(recipe.leaveOut.begin(), recipe.leaveOut.end(), part.stage) != recipe.leaveOut.end())
-            continue;
-        const std::int64_t start = any && recipe.overlapsOnce ? std::max(part.start.utc, counted) : part.start.utc;
-        if (part.end.utc <= start)
-            continue;
-        // A night from 6 PM on is moved by six hours, so that all of it is on the day it ends.
-        const std::int64_t shift = (recipe.dayItEnds && recipe.dayStartsAt > 0 ? FullDay : 0)
-            - recipe.dayStartsAt * Minute;
-        const Day night = localTime({part.start.utc + shift, part.start.offset}).day;
-        nights[night] += part.end.utc - start;
-        counted = part.end.utc;
-        any = true;
-    }
-    for (const auto &[night, length] : nights) {
-        const double hours = static_cast<double>(length) / static_cast<double>(Hour);
-        // A night that counts for the evening it starts on is over a day later.
-        const int later = !recipe.dayItEnds && recipe.dayStartsAt > 0 ? 1 : 0;
-        if (recipe.withToday ? !(today < night) : Day(night.number() + later) < today)
-            rows[{night}][Sleep] = rounded(hours * recipe.unitsInHour, recipe.decimals);
-    }
+    // Rounded, so that another last digit in the next look is no change.
+    return {hour.start.utc, hour.start.utc + Hour, hour.start.offset, rounded(hour.count, 2)};
+}
+
+template<typename Part>
+void addDays(Rows &rows, Column column, const std::vector<Part> &parts, Day today, const DailyRecipe &recipe)
+{
+    std::vector<Piece> pieces;
+    for (const Part &part : parts)
+        pieces.push_back(pieceOf(part));
+    for (const auto &[day, text] : daysOf(std::move(pieces), recipe, today))
+        rows[{day}][column] = text;
 }
 }
 
@@ -158,8 +144,10 @@ ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileE
     if (recipe.mood)
         aboutDay = addMoods(rows, records.moods, *recipe.mood);
     if (recipe.sleep)
-        addSleep(rows, records.sleep, records.today, *recipe.sleep);
-    if (recipe.steps) {
+        addDays(rows, Sleep, records.sleep, records.today, *recipe.sleep);
+    if (recipe.steps && recipe.steps->dayStartsAt > 0) {
+        addDays(rows, StepCount, records.stepHours, records.today, *recipe.steps);
+    } else if (recipe.steps) {
         for (const auto &steps : records.steps) {
             if (steps.day < records.today || (recipe.steps->withToday && steps.day == records.today))
                 rows[{steps.day}][StepCount] = rounded(steps.count, recipe.steps->decimals);
@@ -251,11 +239,10 @@ std::map<std::string, std::vector<Piece>> piecesOf(const HealthRecords &records)
             pieces[Names[column]].push_back(std::move(piece));
     };
     for (const auto &part : records.sleep)
-        add(Sleep, {part.start.utc, part.end.utc, part.start.offset, part.stage});
+        add(Sleep, pieceOf(part));
     for (const auto &hour : records.stepHours) {
-        // Rounded, so that another last digit in the next look is no change.
         if (hour.count > 0)
-            add(StepCount, {hour.start.utc, hour.start.utc + Hour, hour.start.offset, rounded(hour.count, 2)});
+            add(StepCount, pieceOf(hour));
     }
     return pieces;
 }

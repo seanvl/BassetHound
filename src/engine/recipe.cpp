@@ -390,9 +390,12 @@ DailyRecipe readDaily(Block &block, Block &bringIn, bool isSleep)
         daily.unit = isHours ? "hours" : "minutes";
         daily.unitsInHour = isHours ? 1 : 60;
     } else {
-        const Json &start = workOut.need("dayStartsAt");
-        if (start.type() != Json::Null && start.toText() != "00:00")
-            workOut.wrongValue("dayStartsAt", start, "Write \u201c00:00\u201d. Apple Health gives the app whole days.");
+        daily.isLength = false;
+        daily.dayItEnds = false;
+        daily.dayStartsAt = workOut.time("dayStartsAt");
+        if (daily.dayStartsAt % 60 != 0)
+            workOut.wrongValue("dayStartsAt", workOut.json()["dayStartsAt"],
+                               "Write a whole hour, such as \u201c04:00\u201d. The app has the steps of each hour.");
     }
     daily.decimals = workOut.whole("decimals", 0, 4);
     daily.withToday = workOut.choice("today", {"leave out", "bring in"}) == 1;

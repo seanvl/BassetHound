@@ -100,7 +100,7 @@ void MeasureChart::readSource()
 {
     const DataSet *set = m_source ? m_source->mainMeasure() : nullptr;
     const Reading reading = m_source ? m_source->measureReading() : Reading();
-    m_all = set ? Series::from(daily(set->records, reading)) : Series();
+    m_all = set ? Series::from(daily(set->shown(), reading)) : Series();
     m_isYesNo = set && reading.kind == Kind::YesNo;
     m_groups.clear();
     m_ungrouped = 0;
@@ -114,7 +114,7 @@ void MeasureChart::readSource()
     }
     // Days that were only logged as yes or no have no place on a scale, and are not guessed.
     if (set && reading.canBeCharted())
-        m_ungrouped = int(yesDays(set->records, reading).size()) - int(daily(set->records, reading).size());
+        m_ungrouped = int(yesDays(set->shown(), reading).size()) - int(daily(set->shown(), reading).size());
     if (m_isYesNo) {
         for (auto &value : m_all.values) {
             if (value)

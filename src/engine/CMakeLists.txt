@@ -18,6 +18,7 @@ add_library(basset_engine STATIC
     dates.cpp dates.h
     daylight.cpp daylight.h
     groups.cpp groups.h
+    days.cpp days.h
     health.cpp health.h
     importer.cpp importer.h
     entries.cpp entries.h
@@ -50,7 +51,7 @@ include(CTest)
 if(NOT BUILD_TESTING OR IOS OR ANDROID)
     return()
 endif()
-foreach(name files dates import groups health medication overlap pieces recipe refresh spans saving link daylight weather yesno)
+foreach(name files dates import groups days health medication overlap pieces recipe refresh spans saving link daylight weather yesno)
     add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h tests/wholeproject.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)
     target_compile_definitions(engine_${name} PRIVATE

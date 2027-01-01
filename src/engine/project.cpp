@@ -32,7 +32,8 @@ constexpr std::string_view DataPrefix = "data:";
 // Every name that this app reads. All others are kept as they are, so a name that
 // is missing here comes back after the app removes it.
 const std::vector<std::string_view> ProjectNames{"description", "main", "created", "city", "layers",
-                                                 "mayAskNasa", "weather", "showDots", "view", "yesRules"};
+                                                 "mayAskNasa", "weather", "showDots", "view", "yesRules",
+                                                 "recipes"};
 const std::vector<std::string_view> FactNames{"unit", "kind", "combine", "low", "high", "decimalComma",
                                               "entry", "column", "unmarked"};
 const std::vector<std::string_view> UseNames{"combine", "asYesNo", "yes", "groups", "byDose", "leftOut"};
@@ -347,12 +348,12 @@ std::optional<DayRange> Project::recordedDays() const
 {
     std::optional<DayRange> days;
     for (const DataSet &set : dataSets) {
-        if (set.records.empty())
+        if (set.shown().empty())
             continue;
-        const Day first = set.records.front().when.day;
-        Day last = set.records.back().when.day;
-        for (std::size_t i = 0; holdsSpans(set) && i < set.records.size(); ++i)
-            last = std::max(last, spanEnd(set.records[i], last).value_or(last));
+        const Day first = set.shown().front().when.day;
+        Day last = set.shown().back().when.day;
+        for (std::size_t i = 0; holdsSpans(set) && i < set.shown().size(); ++i)
+            last = std::max(last, spanEnd(set.shown()[i], last).value_or(last));
         days = days ? DayRange{std::min(days->first, first), std::max(days->last, last)}
                     : DayRange{first, last};
     }
@@ -364,7 +365,7 @@ Reading chartReading(const DataSet &set)
     const Reading &reading = set.reading;
     if (!reading.canBeCharted())
         return reading;
-    const auto &records = set.records;
+    const auto &records = set.shown();
     const bool hasScale = std::any_of(records.begin(), records.end(),
                                       [&](const Record &record) { return reading.value(record.text).has_value(); });
     const bool hasAnswers = std::any_of(records.begin(), records.end(),
@@ -455,6 +456,12 @@ Json Project::settings() const
         rules.set(layer, rule);
     if (!rules.items().empty())
         json.set("yesRules", std::move(rules));
+    if (!recipes.empty()) {
+        Json own = Json::list();
+        for (const Json &recipe : recipes)
+            own.add(recipe);
+        json.set("recipes", std::move(own));
+    }
     json.addMissing(others);
     return json;
 }
@@ -493,6 +500,8 @@ std::optional<Project> Project::from(std::string id, std::string name, const Jso
         project.view = static_cast<View>(view);
     else
         keepUnknown(project.others, settings, "view");
+    for (const Json &recipe : settings["recipes"].items())
+        project.recipes.push_back(recipe);
     const Json &rules = settings["yesRules"];
     for (std::size_t i = 0; i < rules.names().size(); ++i) {
         const std::string &name = rules.names()[i];

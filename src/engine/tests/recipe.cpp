@@ -205,6 +205,8 @@ void mistakes()
     CHECK(two.find(at("\"18:00\"")) < two.find(at("\"count once\"")));
     SAME(mistakesIn(changed("\"name\": \"Sleep\"", "\"name\": \"Sleep\", \"name\": \"Nap\"")),
          at("\"name\": \"Sleep\"") + "\u201cname\u201d is there twice in \u201citems\u201d. Take one of them out.\n");
+    CHECK(!mistakesIn(changed("\"00:00\"", "\"04:30\"")).empty());
+    SAME(mistakesIn(changed("\"00:00\"", "\"04:00\"")), "");
     // What a person entered is never replaced without a question.
     CHECK(!mistakesIn(changed("\"whenChanged\": \"ask\"", "\"whenChanged\": \"use the new figure\"")).empty());
     SAME(mistakesIn(changed("\"recipeFormat\": 1", "\"recipeFormat\": 2, \"new\": 1")),

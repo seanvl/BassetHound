@@ -108,7 +108,7 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
     const bool inWordsOnly = shown.form == ChartLayer::Form::Words;
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const Matched matched = match(daily(set.records, reading), shown.values, from, to);
+    const Matched matched = match(daily(set.shown(), reading), shown.values, from, to);
     const auto categories = inWordsOnly ? byCategory(matched.pairs, size_t(shown.words.size())) : std::vector<Group>();
     const auto present = int(std::count_if(categories.begin(), categories.end(), [](const Group &group) { return group.days > 0; }));
     const Answer result = inWordsOnly ? answer(matched.pairs, categories)

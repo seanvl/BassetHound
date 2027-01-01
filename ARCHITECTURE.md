@@ -76,8 +76,7 @@ about screens or where files are kept, so it builds and is tested by itself with
    what is new.
 4. `piecesOf()` gives the stretches of sleep and the hours of steps behind the daily figures.
    Once the import is saved, or at once when checking for new data, My data keeps those too.
-   Nothing shows them yet. They are there so that a project can work out its days in its own
-   way later. `comparePieces()` decides which old ones give way. Where Health has nothing at
+   `comparePieces()` decides which old ones give way. Where Health has nothing at
    all anymore, they stay.
 
 **Saving moods in Apple Health**
@@ -107,6 +106,24 @@ also what the app counts with.
    there yet. A recipe in a folder that the user can reach comes later.
 3. The name, the kind and so on are saved with the data, so a changed recipe doesn't change
    them. How long a dose counts is not saved: `follow()` takes it from the recipe each time.
+
+**A recipe for one project**
+
+My data keeps the figures that the built-in recipe gives, and a project can see others. A whole
+copy of its recipe is in `recipes` in its settings, so changing a file never changes a project.
+
+1. `projectstore` loads the project and has `days` work out what it shows, from the pieces. That
+   goes in `DataSet::workedOut`, and `DataSet::shown()` gives it to the chart and the answers.
+   It is never saved.
+2. What the user logged, corrected or deleted counts in every project. A day from before there
+   were pieces keeps its figure, and so does the unit, which belongs to the data.
+3. Importing, checking for new data, logging and the list of entries work with `records`, which
+   is what is saved. Nothing else may use `workedOut`, or figures of one project would be saved
+   for all of them.
+
+There is no screen for this yet. On a computer, `--open <id> --recipe <file>` gives a project the
+recipe in a file. Some settings count only for the built-in recipe so far: the names of items,
+how strengths are joined, the unit, and whether today is brought in.
 
 What the app reads from a device, asking before it replaces an entry that a person made, and
 writing to a health app are never up to a recipe.
@@ -277,6 +294,7 @@ keep all of these without using them.
 | What is read from Apple Health | `src/app/ios/healthreader.mm`, `recipes/apple-health.json` for the rules, and `src/engine/health.cpp` for how they are followed |
 | What is saved in Apple Health | `src/app/healthsaver.cpp`, and `src/app/ios/healthwriter.mm` for how |
 | What a recipe can say, and what the app says about a mistake in it | `src/engine/recipe.cpp` |
+| How days are worked out from pieces, also for one project | `src/engine/days.cpp` |
 | The pieces behind a figure for a day, and which of them give way | `src/engine/pieces.cpp` |
 | How new data is matched with saved data | `src/engine/overlap.cpp` |
 | When a link counts as a link | `src/engine/link.cpp` |
