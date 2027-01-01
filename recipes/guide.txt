@@ -31,7 +31,17 @@ bringIn says what to read from the source.
 workOut says how the records of a day become one figure.
 show says how you see it at first. You can still change that on the chart.
 
+An item can also have a part called data, which says what the records are:
+
+  "data": { "type": "number", "addsUp": "yes", "timing": "whole day", "emptyDay": "unknown" },
+
+It is for people and for checking, and you can leave it out. Apple Health decides what its data is, so the app refuses a recipe that says something else, such as steps that don't add up.
+
 A line that is called note is for people. The app skips it, and you can add your own.
+
+# Data in several projects
+
+Projects can use the same data. What Check for new data changes there counts for all of them, so the app follows the most careful of their recipes: if one of them says "ask", the app asks, and for sameEntryWithin the longest time counts.
 
 # If there is a mistake
 

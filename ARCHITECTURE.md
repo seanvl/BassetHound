@@ -342,6 +342,8 @@ keep all of these without using them.
 | The tidy-up screen and importing | `src/app/tidymodel.cpp` |
 | What the app says about an import | `src/app/importtext.cpp`, and `importer.cpp` for each mistake |
 | What the app says about whether two things go together | `src/app/answertext.cpp` and `src/engine/words.cpp` |
+| Types, timings and the operations they allow, which the screens don't use yet | `src/engine/operations.cpp` |
+| IDs that records have in their source, which the import doesn't use yet | `src/engine/recordid.cpp` |
 | What counts as yes, and which days are unlike their group | `src/engine/yesno.cpp` |
 | The view as yes or no | `src/app/yesnomodel.cpp`, and `yesnochart.cpp` for how it looks |
 | Doses, skipped doses and how a medication is compared | `src/engine/medication.cpp`, and `src/app/medicationtext.cpp` for the words |
