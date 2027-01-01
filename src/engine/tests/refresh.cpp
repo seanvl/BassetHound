@@ -5,6 +5,7 @@
 #include "refresh.h"
 
 #include "check.h"
+#include "helpers.h"
 #include "entries.h"
 #include "health.h"
 #include "wholeproject.h"
@@ -30,7 +31,7 @@ HealthRecords health()
 ImportDraft draftOf(const HealthRecords &records)
 {
     FileError error;
-    ImportDraft draft = readHealth(records, error);
+    ImportDraft draft = readHealth(records, healthRecipe(), error);
     SAME(error.title, "");
     return draft;
 }
@@ -49,7 +50,7 @@ Project projectOf(const HealthRecords &records)
 
 Refresh look(const Project &project, const HealthRecords &records)
 {
-    return lookForNews(project, draftOf(records), "Apple Health");
+    return lookForNews(project, draftOf(records), healthRecipe());
 }
 
 When at(int day, long long time)

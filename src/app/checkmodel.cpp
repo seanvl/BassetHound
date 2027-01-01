@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "logmodel.h"
+#include "recipes.h"
 
 #include <QLocale>
 
@@ -57,9 +58,9 @@ bool CheckModel::read(const HealthRecords &records)
     m_refresh = {};
     const Project *project = m_project();
     FileError error;
-    const ImportDraft draft = readHealth(records, error);
+    const ImportDraft draft = readHealth(records, healthRecipe(), error);
     if (project && error.title.empty())
-        m_refresh = lookForNews(*project, draft, Source);
+        m_refresh = lookForNews(*project, draft, healthRecipe());
     emit changed();
     return error.title.empty();
 }

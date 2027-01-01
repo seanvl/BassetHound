@@ -127,10 +127,10 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
     }
     if (course.days.empty())
         return course;
-    course.usualGap = Series::from(marked).usualGap();
-
-    // A longer time without any record is a break, and not many missed doses.
-    const int longest = std::max(7, 3 * course.usualGap);
+    const DoseRules &rules = reading.medication.doses;
+    course.usualGap = rules.gap.value_or(Series::from(marked).usualGap());
+    course.late = rules.late.value_or(course.usualGap / 2);
+    const int longest = std::max(rules.breakDays, rules.breakGaps * course.usualGap);
     const Day end = course.days.rbegin()->first;
     std::vector<DoseSpan> stretches;
     for (const auto &[day, dose] : course.days) {
@@ -218,14 +218,14 @@ std::optional<int> Course::sinceSkipped(Day day) const
     return daysSince(days, day, &DoseDay::skipped);
 }
 
-NameParts splitMedicationName(std::string_view name)
+NameParts splitMedicationName(std::string_view name, const MedicationNames &rules)
 {
     const std::string text = simplified(name);
     const std::string low = lower(text); // changes only plain letters, so the places stay the same
     const NameParts whole{text, {}, {}};
     const auto numberIn = [](const std::string &digits) { return Reading().number(digits); };
-    const auto has = [&low](std::initializer_list<const char *> words) {
-        return std::any_of(words.begin(), words.end(), [&low](const char *word) { return low.find(word) != std::string::npos; });
+    const auto has = [&low](const std::vector<std::string> &words) {
+        return std::any_of(words.begin(), words.end(), [&low](const std::string &word) { return low.find(word) != std::string::npos; });
     };
 
     // Some lists put what is in a pen first: "0.5 ML Example 5 MG/ML Auto-Injector [Brand]".
@@ -248,6 +248,8 @@ NameParts splitMedicationName(std::string_view name)
     parts.name = text.substr(start, static_cast<std::size_t>(found->position()));
     const auto strength = numberIn((*found)[2]);
     const std::string unit = unitFrom((*found)[3].str());
+    if (std::find(rules.units.begin(), rules.units.end(), unit) == rules.units.end())
+        return whole;
     if (contents) {
         const std::size_t open = text.rfind('[');
         if (open != std::string::npos && text.back() == ']' && open + 2 < text.size())
@@ -264,9 +266,8 @@ NameParts splitMedicationName(std::string_view name)
         if (!volume && strength && contents)
             amount = *strength * *contents;
         const double taken = volume.value_or(contents.value_or(0));
-        const bool isPoured = has({"oral", "syrup", "suspension", "drop", "elixir", "liquid"});
-        const bool isOnce = has({"auto-injector", "autoinjector", "auto injector", "prefilled syringe",
-                                 "single-dose", "single dose", "single-use", "single use"});
+        const bool isPoured = has(rules.poured);
+        const bool isOnce = has(rules.usedUpAtOnce);
         const bool isSmall = taken < 1 || (taken == 1 && has({"pen", "inject", "syringe"}));
         if (taken <= 0 || isPoured || !(isOnce || isSmall))
             amount.reset();
@@ -277,6 +278,8 @@ NameParts splitMedicationName(std::string_view name)
         parts.strength = amount;
         parts.unit = unit;
     }
+    if (!rules.join)
+        parts.name = text;
     return parts;
 }
 
@@ -296,7 +299,7 @@ DailyValues takenDays(const Course &course, Day from, Day to)
         if (next != course.days.begin()) {
             const auto &[last, dose] = *std::prev(next);
             const bool isLate = next != course.days.end() && next->second.skipped == 0
-                && next->first.number() - last.number() <= course.usualGap + course.usualGap / 2;
+                && next->first.number() - last.number() <= course.usualGap + course.late;
             lasts = dose.skipped == 0 && (day.number() - last.number() < course.usualGap || isLate);
         }
         taken[day] = lasts;

@@ -48,6 +48,16 @@ struct YesRule
 // What the days without a record were, for a medication that is taken every day.
 enum class Unmarked { Unknown, Taken, Skipped };
 
+// How long a dose counts, which is until the next one is due.
+struct DoseRules
+{
+    std::optional<int> gap = {}; // days from one dose to the next; usually worked out from them
+    std::optional<int> late = {}; // days the next one may be late; usually half of the gap
+    // A longer time without any record is a break, and not many missed doses.
+    int breakGaps = 3;
+    int breakDays = 7; // at least
+};
+
 // How a medication is shown.
 struct MedicationChoices
 {
@@ -55,6 +65,7 @@ struct MedicationChoices
     // user chose, and then it is taken or not.
     std::optional<bool> byDose = {};
     Unmarked unmarked = Unmarked::Unknown;
+    DoseRules doses = {}; // from the recipe of its source, and not saved with the data
 };
 
 // Moods that the user puts together under a name of their own. It starts at one of the

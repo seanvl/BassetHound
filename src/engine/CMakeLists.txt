@@ -27,6 +27,7 @@ add_library(basset_engine STATIC
     medication.cpp medication.h
     overlap.cpp overlap.h
     project.cpp project.h
+    recipe.cpp recipe.h
     refresh.cpp refresh.h
     series.cpp series.h
     spans.cpp spans.h
@@ -48,11 +49,12 @@ include(CTest)
 if(NOT BUILD_TESTING OR IOS OR ANDROID)
     return()
 endif()
-foreach(name files dates import groups health medication overlap refresh spans saving link daylight weather yesno)
+foreach(name files dates import groups health medication overlap recipe refresh spans saving link daylight weather yesno)
     add_executable(engine_${name} tests/${name}.cpp tests/check.h tests/helpers.h tests/wholeproject.h)
     target_link_libraries(engine_${name} PRIVATE basset_engine)
     target_compile_definitions(engine_${name} PRIVATE
         SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../../samples/"
-        CITIES="${CMAKE_CURRENT_SOURCE_DIR}/../../data/cities.txt")
+        CITIES="${CMAKE_CURRENT_SOURCE_DIR}/../../data/cities.txt"
+        RECIPES="${CMAKE_CURRENT_SOURCE_DIR}/../../recipes/")
     add_test(NAME engine_${name} COMMAND engine_${name})
 endforeach()
