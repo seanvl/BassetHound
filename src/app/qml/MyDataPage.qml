@@ -49,6 +49,11 @@ Page {
                     onClicked: App.shareWithAll(card.modelData.key)
                 }
                 PushButton {
+                    visible: card.modelData.deleted
+                    text: qsTr("Bring it back")
+                    onClicked: App.bringBackMemory(card.modelData.key)
+                }
+                PushButton {
                     text: qsTr("Delete for good")
                     Accessible.name: qsTr("Delete %1 for good").arg(card.modelData.name)
                     onClicked: App.askToDelete(card.modelData.key)

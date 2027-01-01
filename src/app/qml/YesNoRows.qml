@@ -13,6 +13,7 @@ Column {
     signal edit(string key)
 
     readonly property bool narrow: width < 460
+    readonly property real plotLeft: names.width
     readonly property bool hasAny: App.yesNo.mixes.length > 0 || !App.yesNo.grouped
 
     spacing: 10

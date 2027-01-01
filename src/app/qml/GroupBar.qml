@@ -35,7 +35,16 @@ Item {
             height: 18
             radius: 4
             anchors.verticalCenter: parent.verticalCenter
+            visible: !(row.modelData.remembered ?? false)
             color: row.modelData.share < 0 ? Theme.down : Theme.up
+        }
+        Stripes { // from memory
+            visible: row.modelData.remembered ?? false
+            x: row.modelData.share < 0 ? track.start - width : track.start
+            width: Math.max(4, track.size)
+            height: 18
+            anchors.verticalCenter: parent.verticalCenter
+            ink: Theme.focus
         }
         Rectangle {
             x: track.start

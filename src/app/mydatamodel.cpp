@@ -38,9 +38,14 @@ QVariantMap MyDataModel::described(const ProjectStore::Held &held) const
 {
     const QLocale locale;
     const auto date = [&locale](Day day) { return locale.toString(toQt(day), QStringLiteral("MMM d, yyyy")); };
-    QStringList about{held.source.isEmpty() ? tr("Logged here") : tr("From %1").arg(held.source)};
-    about.append(held.summary.records == 1 ? tr("1 entry") : tr("%1 entries").arg(locale.toString(qlonglong(held.summary.records))));
-    if (const auto &days = held.summary.days)
+    const bool isDeleted = held.memory && held.memory->deleted;
+    QStringList about{held.memory ? tr("From memory") : held.source.isEmpty() ? tr("Logged here") : tr("From %1").arg(held.source)};
+    if (!held.memory)
+        about.append(held.summary.records == 1 ? tr("1 entry") : tr("%1 entries").arg(locale.toString(qlonglong(held.summary.records))));
+    if (isDeleted)
+        about.append(tr("Deleted"));
+    const auto days = held.memory ? std::optional(DayRange{held.memory->first, held.memory->last}) : held.summary.days;
+    if (days)
         about.append(days->first == days->last ? date(days->first) : tr("%1 to %2").arg(date(days->first), date(days->last)));
 
     const Project *project = m_project();
@@ -53,8 +58,10 @@ QVariantMap MyDataModel::described(const ProjectStore::Held &held) const
     return {{QStringLiteral("key"), held.id},
             {QStringLiteral("name"), held.name},
             {QStringLiteral("about"), about.join(QStringLiteral(" \u00b7 "))},
-            {QStringLiteral("used"), used.isEmpty() ? tr("No project uses it now.") : tr("Used in %1.").arg(used)},
+            {QStringLiteral("used"), isDeleted ? tr("It no longer shows anywhere, and can come back.")
+                                         : used.isEmpty() ? tr("No project uses it now.") : tr("Used in %1.").arg(used)},
             {QStringLiteral("others"), usedIn(held, project ? toQt(project->name) : QString())},
+            {QStringLiteral("deleted"), isDeleted},
             {QStringLiteral("onlyIn"), onlyIn}};
 }
 

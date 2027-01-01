@@ -73,6 +73,27 @@ Page {
 
     DataButtons { visible: page.empty }
 
+    Row {
+        visible: App.memory.message !== ""
+        width: parent.width
+        spacing: 12
+        Words {
+            width: Math.min(implicitWidth, parent.width - (undo.visible ? undo.width + 12 : 0))
+            anchors.verticalCenter: parent.verticalCenter
+            text: App.memory.message
+            font.weight: Font.Bold
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+        PushButton {
+            id: undo
+            visible: App.memory.canUndo
+            look: "link"
+            text: qsTr("Undo")
+            onClicked: App.memory.undo()
+        }
+    }
+
     Grid {
         id: split
         visible: !page.empty
@@ -117,7 +138,7 @@ Page {
             }
             Row {
                 id: ranges
-                property int days: 182
+                readonly property int days: App.memory.days // kept while its screens show
                 spacing: 6
                 Repeater {
                     model: [[7, qsTr("Week")], [30, qsTr("Month")], [182, page.width < 520 ? qsTr("6 mo.") : qsTr("6 months")],
@@ -128,11 +149,12 @@ Page {
                         chosen: ranges.days === modelData[0]
                         leftPadding: page.width < 520 ? 9 : 16
                         font.pixelSize: page.width < 520 ? 15 : 16
-                        onClicked: ranges.days = modelData[0]
+                        onClicked: App.memory.days = modelData[0]
                     }
                 }
             }
             YesNoRows {
+                id: yesNoRows
                 visible: App.asYesNo
                 width: parent.width
                 onEdit: key => {
@@ -180,11 +202,16 @@ Page {
                 text: chart.key
                 font.pixelSize: 14
             }
+            MemoryRows {
+                width: parent.width
+                plotLeft: App.asYesNo ? yesNoRows.plotLeft : chart.plotLeft
+                selectedAt: App.asYesNo ? -1 : chart.selectedAt
+            }
             DataButtons {}
         }
         AnswerPanel {
             id: answers
-            visible: !App.asYesNo
+            visible: !App.asYesNo && App.memory.counting === ""
             width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
             days: ranges.days
             onAddLayer: page.openList()
@@ -192,9 +219,20 @@ Page {
         }
         YesNoPanel {
             id: yesNo
-            visible: App.asYesNo
+            visible: App.asYesNo && App.memory.counting === ""
             width: answers.width
             onAddLayer: page.openList()
+        }
+        MemoryAnswer {
+            id: remembered
+            visible: App.memory.counting !== ""
+            width: answers.width
+            // On a phone the answer is further down.
+            Component.onCompleted: {
+                if (visible && split.columns === 1)
+                    Qt.callLater(() => page.contentY = Math.max(0, Math.min(page.contentHeight - page.height,
+                        remembered.mapToItem(page.contentItem, 0, 0).y - 20)))
+            }
         }
     }
 

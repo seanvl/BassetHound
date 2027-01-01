@@ -73,6 +73,8 @@ MeasureChart::MeasureChart(QQuickItem *parent)
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptHoverEvents(true);
     connect(this, &MeasureChart::styleChanged, this, [this] { update(); });
+    // Where the first day is depends on the width.
+    connect(this, &QQuickItem::widthChanged, this, &MeasureChart::readingChanged);
 }
 
 void MeasureChart::setSource(AppModel *source)
@@ -347,6 +349,8 @@ QString MeasureChart::spoken() const
     if (m_selected >= 0) {
         for (const Strip &strip : m_strips)
             text += QStringLiteral(". %1: %2").arg(strip.layer.name, stripText(strip, m_selected));
+        if (const QString remembered = m_source->memory()->on(m_series.dayAt(size_t(m_selected))); !remembered.isEmpty())
+            text += QStringLiteral(". ") + remembered;
     }
     return text;
 }

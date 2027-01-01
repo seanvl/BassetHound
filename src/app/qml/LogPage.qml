@@ -61,6 +61,51 @@ Page {
         }
     }
 
+    Words {
+        visible: page.showing === "" && App.memory.message !== ""
+        text: App.memory.message
+        font.weight: Font.Bold
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
+    Card {
+        visible: page.showing === "" && App.memory.open.length > 0
+        Words {
+            text: qsTr("Is this still true?")
+            font { pixelSize: 21; weight: Font.ExtraBold }
+        }
+        Repeater {
+            model: App.memory.open
+            Column {
+                id: asked
+                required property var modelData
+                width: parent.width
+                spacing: 6
+                Words {
+                    text: asked.modelData.text
+                    font.weight: Font.Bold
+                }
+                MemoryTag {}
+                Words {
+                    quiet: true
+                    font.pixelSize: 14
+                    text: qsTr("Since %1. You last said so on %2.").arg(asked.modelData.since).arg(asked.modelData.day)
+                }
+                Flow {
+                    width: parent.width
+                    spacing: 10
+                    PushButton {
+                        text: qsTr("Still true")
+                        onClicked: App.memory.stillTrue(asked.modelData.key)
+                    }
+                    PushButton {
+                        text: qsTr("It ended")
+                        onClicked: App.memory.ended(asked.modelData.key)
+                    }
+                }
+            }
+        }
+    }
     LogTaps {
         visible: page.showing === "" && page.things.length > 0
         things: page.things.filter(thing => thing.oneTap)
@@ -112,6 +157,11 @@ Page {
             text: qsTr("Add a span of dates")
             hint: qsTr("Such as a trip, a project or a cold")
             onClicked: App.log.showing = "span"
+        }
+        PushButton {
+            text: qsTr("Something from memory")
+            hint: qsTr("You have no records of it")
+            onClicked: App.memory.add("log")
         }
     }
 

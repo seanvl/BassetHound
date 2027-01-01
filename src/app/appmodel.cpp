@@ -65,7 +65,7 @@ AppModel::AppModel(const QString &folder, QObject *parent)
             [this](const QString &name) {
                 const auto offered = current() ? m_store.heldFor(*current()) : QList<ProjectStore::Held>();
                 return std::any_of(offered.begin(), offered.end(), [&](const ProjectStore::Held &held) {
-                    return held.name.compare(name, Qt::CaseInsensitive) == 0;
+                    return !held.memory && held.name.compare(name, Qt::CaseInsensitive) == 0;
                 });
             },
             [this](const QString &id) {
@@ -75,6 +75,10 @@ AppModel::AppModel(const QString &folder, QObject *parent)
                     m_store.erase(id, &left);
                 m_myData.refresh();
             })
+    , m_memory({[this] { return current(); }, [this](const Project &project) { return keep(project); },
+                [this](int days) { return measureSeries(days); }, [this] { return measureReading(); },
+                [this](int days) { return shownDays(days); },
+                [this](const std::string &id) { return m_store.read(id); }})
     , m_check([this] { return current(); })
     , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
@@ -93,6 +97,16 @@ AppModel::AppModel(const QString &folder, QObject *parent)
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
     connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
+    connect(this, &AppModel::measureChanged, &m_memory, &MemoryModel::refresh);
+    connect(&m_yesNo, &YesNoModel::changed, &m_memory, &MemoryModel::changed); // its dates
+    connect(&m_memory, &MemoryModel::pageWanted, this, [this](const QString &page) {
+        if (page == QStringLiteral("tidy"))
+            backToData();
+        else if (page == QStringLiteral("log") || (page == QStringLiteral("chart") && !hasData()))
+            showLog();
+        else
+            setPage(page);
+    });
     connect(&m_healthSaver, &HealthSaver::changed, &m_log, &LogModel::refresh);
     m_log.setHealthSaver(&m_healthSaver);
     m_healthSaver.setWriter(HealthWriter::create()); // and does what was left from last time
@@ -135,6 +149,8 @@ void AppModel::setPage(const QString &page)
     if (page == m_page)
         return;
     m_page = page;
+    // Counting something from memory is for the answer that the user is looking at.
+    m_memory.clear();
     emit pageChanged();
 }
 
@@ -193,6 +209,15 @@ Series AppModel::measureSeries(int days) const
     const DataSet *set = mainMeasure();
     const Series all = set ? Series::from(daily(set->records, measureReading())) : Series();
     return days > 0 ? all.last(size_t(days)) : all;
+}
+
+std::optional<DayRange> AppModel::shownDays(int days) const
+{
+    if (asYesNo())
+        return m_yesNo.isGrouped() || m_yesNo.rows().empty() ? std::nullopt : std::optional(DayRange{m_yesNo.from(), m_yesNo.to()});
+    const Series series = measureSeries(days);
+    return series.values.empty() ? std::nullopt
+                                 : std::optional(DayRange{series.firstDay, series.dayAt(series.values.size() - 1)});
 }
 
 Day AppModel::today()
@@ -523,6 +548,7 @@ QString AppModel::createProject(const QString &name, const QString &folder,
     if (!problem.isEmpty())
         return problem;
     m_current.clear();
+    m_memory.startOver();
     m_layerList.clear();
     Project project;
     project.id = newId();
@@ -559,6 +585,7 @@ QString AppModel::editProject(const QString &id, const QString &name, const QStr
 void AppModel::openProject(const QString &id)
 {
     m_current = id;
+    m_memory.startOver();
     m_layerList.clear();
     m_list.opened(id);
     emit projectChanged();
@@ -672,7 +699,9 @@ void AppModel::openSample()
         project.otherRules = old->otherRules;
         project.weather = old->weather;
         project.others = old->others;
+        project.memories = old->memories;
     }
+    m_memory.startOver();
     // Nobody wants made-up data among their own.
     for (DataSet &set : project.dataSets)
         set.onlyIn = project.id;
@@ -822,6 +851,11 @@ QString AppModel::useData(const QStringList &ids)
         return {};
     Project project = *current();
     for (const QString &id : ids) {
+        if (const auto memory = m_store.readMemory(id.toStdString())) {
+            if (!project.findMemory(memory->id))
+                project.memories.push_back(*memory);
+            continue;
+        }
         const auto set = m_store.read(id.toStdString());
         if (!set || project.find(set->id))
             continue;
@@ -867,6 +901,12 @@ void AppModel::setOnlyHere(const QString &id, bool only)
 void AppModel::shareWithAll(const QString &id)
 {
     reportNotSaved(m_store.shareWithAll(id));
+    allChanged();
+}
+
+void AppModel::bringBackMemory(const QString &id)
+{
+    reportNotSaved(m_store.bringBackMemory(id));
     allChanged();
 }
 

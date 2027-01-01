@@ -194,10 +194,14 @@ QString LogModel::time() const
     return m_when || !m_dateError.isEmpty() || !m_timeError.isEmpty() ? m_time : timeText(now());
 }
 
-std::optional<When> LogModel::readWhen(const QString &date, const QString &time, QString &dateError, QString &timeError) const
+QString LogModel::dayText(Day day)
 {
-    dateError.clear();
-    timeError.clear();
+    return dateText(day);
+}
+
+std::optional<Day> LogModel::readDay(const QString &date, Day today, QString &error)
+{
+    error.clear();
     const QLocale locale;
     const QString format = dateFormat();
     std::optional<Day> day;
@@ -209,12 +213,19 @@ std::optional<When> LogModel::readWhen(const QString &date, const QString &time,
         if (reading.result == WhenReading::Read && reading.when.isWholeDay())
             day = reading.when.day;
     }
-    const When present = now();
     if (!day)
-        dateError = tr("Type a date, such as %1.").arg(dateText(present.day));
-    else if (present.day < *day)
-        dateError = tr("This day has not come yet. Type today's date or an earlier one.");
+        error = tr("Type a date, such as %1.").arg(dateText(today));
+    else if (today < *day)
+        error = tr("This day has not come yet. Type today's date or an earlier one.");
+    return error.isEmpty() ? day : std::nullopt;
+}
 
+std::optional<When> LogModel::readWhen(const QString &date, const QString &time, QString &dateError, QString &timeError) const
+{
+    timeError.clear();
+    const QLocale locale;
+    const When present = now();
+    const auto day = readDay(date, present.day, dateError);
     int milliseconds = When::WholeDay;
     if (const QString typed = time.simplified(); !typed.isEmpty()) {
         const QTime own = locale.toTime(time.trimmed(), QLocale::ShortFormat);

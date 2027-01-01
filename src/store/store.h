@@ -125,6 +125,10 @@ public:
     // False also if there is no such data.
     bool erase(const std::string &data);
 
+    // Says that some of the data is from memory. From then on, an app that can't tell leaves the
+    // database alone.
+    bool holdsMemories();
+
     // An import, to say which records came in together. Returns its id, or 0 if it fails.
     std::int64_t addImport(const std::string &source, const std::string &time, const Json &more = Json::object());
 
@@ -185,6 +189,7 @@ private:
     bool fail(const std::string &what) const;
     bool keepEarlier(std::int64_t record, Change how);
     bool hasPieces() const;
+    bool raiseFormat(int format); // never lowers it
     bool put(const std::string &data, const StoredRecord &record);
     std::optional<std::vector<StoredData>> dataWhere(const char *condition, const std::string &value) const;
 
