@@ -138,6 +138,7 @@ Page {
             }
         }
     }
+    MemoryCard { visible: !App.tidy.importing }
     Repeater {
         model: App.tidy.columns
         ColumnCard {

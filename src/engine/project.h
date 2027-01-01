@@ -5,6 +5,7 @@
 #pragma once
 
 #include "cities.h"
+#include "memory.h"
 #include "weather.h"
 
 #include <variant>
@@ -88,6 +89,7 @@ struct Project
     // Whole recipes of its own, at most one for each source. They are copies, so that changing
     // a file never changes the project.
     std::vector<Json> recipes = {};
+    std::vector<Memory> memories = {}; // apart from the data, and never part of a calculation
 
     // The view that fits the main measure now, whatever was chosen for an earlier one.
     View shownView() const;
@@ -102,6 +104,7 @@ struct Project
     // The layers to draw, from top to bottom.
     std::vector<ChartItem> shownLayers() const;
     const DataSet *find(std::string_view dataSet) const; // by its id, or null
+    const Memory *findMemory(std::string_view id) const; // also a deleted one
     // From the first record to the last one, in any of the data sets.
     std::optional<DayRange> recordedDays() const;
 

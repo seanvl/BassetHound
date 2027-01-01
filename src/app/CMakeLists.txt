@@ -44,6 +44,12 @@ qt_add_qml_module(bassethound
         qml/LogWhen.qml
         qml/LongField.qml
         qml/MedicationAnswer.qml
+        qml/MemoryAnswer.qml
+        qml/MemoryCard.qml
+        qml/MemoryForm.qml
+        qml/MemoryPage.qml
+        qml/MemoryRows.qml
+        qml/MemoryTag.qml
         qml/DeleteDataDialog.qml
         qml/MyDataPage.qml
         qml/NewThingCard.qml
@@ -83,11 +89,14 @@ qt_add_qml_module(bassethound
         logmodel.cpp logmodel.h
         measurechart.cpp measurechart.h
         medicationtext.cpp medicationtext.h
+        memorymodel.cpp memorymodel.h
+        memorytext.cpp memorytext.h
         mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
         recipes.cpp recipes.h
         sketch.cpp sketch.h
+        stripes.cpp stripes.h
         tidymodel.cpp tidymodel.h
         weatherlookup.cpp weatherlookup.h
         windowedges.h

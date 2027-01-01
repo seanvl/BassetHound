@@ -92,9 +92,16 @@ int main(int argc, char *argv[])
         QStringLiteral("Show everything in My data."));
     const QCommandLineOption deleteData(QStringLiteral("delete"),
         QStringLiteral("Ask whether to delete the data with this <name>."), QStringLiteral("name"));
+    const QCommandLineOption memory(QStringLiteral("memory"),
+        QStringLiteral("Add things from memory, such as \"I slept well,2025-12-01,2025-12-20\", with | between them. "
+                       "After the dates can come \"open\" if it is still going, and then what it is about."),
+        QStringLiteral("things"));
+    const QCommandLineOption memoryStep(QStringLiteral("memory-step"),
+        QStringLiteral("With --memory, show the first one: one, question, count, or form for adding another."),
+        QStringLiteral("step"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -229,6 +236,39 @@ int main(int argc, char *argv[])
         model.groups()->start();
         if (parser.value(groups) == QStringLiteral("chart"))
             model.groups()->save();
+    }
+
+    for (const QString &thing : parser.value(memory).split(u'|', Qt::SkipEmptyParts)) {
+        const QStringList parts = thing.split(u',');
+        const bool isOpen = parts.value(3) == QStringLiteral("open");
+        // What is still going lasts to the day when it is written down.
+        if (isOpen)
+            model.memory()->setClock([=] { return QDate::fromString(parts.value(2), Qt::ISODate); });
+        model.memory()->add(model.page());
+        model.memory()->enter(QStringLiteral("text"), parts.value(0));
+        model.memory()->enter(QStringLiteral("first"), parts.value(1));
+        model.memory()->enter(QStringLiteral("last"), parts.value(2));
+        model.memory()->enter(QStringLiteral("stillGoing"), isOpen);
+        for (const QVariant &choice : model.memory()->aboutChoices()) {
+            if (parts.size() > 4 && choice.toMap()[QStringLiteral("name")] == parts[4])
+                model.memory()->enter(QStringLiteral("about"), choice.toMap()[QStringLiteral("key")]);
+        }
+        const bool isSaved = model.memory()->save();
+        model.memory()->setClock(&QDate::currentDate);
+        if (!isSaved) {
+            qCritical("Could not add %s", qPrintable(thing));
+            return 1;
+        }
+    }
+    if (const QString step = parser.value(memoryStep); step == QStringLiteral("form")) {
+        model.memory()->add(QStringLiteral("chart"));
+    } else if (!step.isEmpty()) {
+        model.memory()->show(model.memory()->items().value(0).toMap()[QStringLiteral("key")].toString(),
+                             QStringLiteral("chart"));
+        if (step != QStringLiteral("one"))
+            model.memory()->ask();
+        if (step == QStringLiteral("count"))
+            model.memory()->count();
     }
 
     QQmlApplicationEngine engine;

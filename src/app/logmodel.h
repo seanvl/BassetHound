@@ -136,6 +136,9 @@ public:
     static QString shown(const basset::Reading &reading, const std::string &text);
     static QString fullDate(const basset::When &when);
     static QString clockTime(const basset::When &when);
+    // A day the way the user writes it, and back. `error` says what is wrong, if anything is.
+    static QString dayText(basset::Day day);
+    static std::optional<basset::Day> readDay(const QString &date, basset::Day today, QString &error);
 
     // Forgets what is on the screen.
     void clear();

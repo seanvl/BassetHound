@@ -36,6 +36,10 @@ class MeasureChart : public QQuickPaintedItem
     // The same for a screen reader, with the figures that are written on the strips.
     Q_PROPERTY(QString spoken READ spoken NOTIFY readingChanged)
     Q_PROPERTY(QString key READ key NOTIFY readingChanged)
+    // Where the days are, for what is shown under the chart, and the place of the selected
+    // day, or -1.
+    Q_PROPERTY(double plotLeft READ plotLeft NOTIFY readingChanged)
+    Q_PROPERTY(double selectedAt READ selectedAt NOTIFY readingChanged)
 
 public:
     explicit MeasureChart(QQuickItem *parent = nullptr);
@@ -49,6 +53,8 @@ public:
     QString detail() const;
     QString spoken() const;
     QString key() const;
+    double plotLeft() const { return plotArea().left(); }
+    double selectedAt() const { return m_selected >= 0 ? xOf(m_selected) : -1; }
     double layersHeight() const;
 
     void paint(QPainter *painter) override;

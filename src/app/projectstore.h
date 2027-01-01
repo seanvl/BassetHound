@@ -81,6 +81,7 @@ public:
         QStringList projects; // that use it
         QStringList deletedProjects; // that use it, and can still come back
         QString onlyIn; // the id of the one project that may use it, or empty
+        std::optional<basset::Memory> memory = {}; // if it is from memory, and no data set
     };
     // Everything, or what a project may choose from and does not use yet.
     QList<Held> held() const;
@@ -88,6 +89,10 @@ public:
     std::optional<Held> held(const std::string &data) const;
     // With its records, and the way that a project shows it at first.
     std::optional<basset::DataSet> read(const std::string &data) const;
+    // The same for what is from memory, which read() gives nothing for.
+    std::optional<basset::Memory> readMemory(const std::string &id) const;
+    // Brings a deleted one back in every project that had it.
+    QString bringBackMemory(const QString &id);
 
     // Lets every project use it. Returns an error to show, or nothing.
     QString shareWithAll(const QString &data);
@@ -116,6 +121,8 @@ private:
     bool write(const basset::Project &project, const QString &imported, Touched &touched);
     bool writeRecords(const basset::DataSet *old, const basset::DataSet &set, const QString &imported,
                       std::int64_t &import);
+    bool writeMemory(const basset::Memory &memory, const basset::Project *before, Touched &touched);
+    static std::vector<basset::Use> usesOf(const basset::Project &project);
     // The other projects chose how to show it when it still was something else.
     bool startAnew(const std::string &data, const basset::Reading &reading, const std::string &except);
     // Works out what it shows, if it has a recipe of its own.

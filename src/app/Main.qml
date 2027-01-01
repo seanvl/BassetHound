@@ -60,6 +60,7 @@ Window {
         source: App.page === "chart" ? "qml/ChartPage.qml"
             : App.page === "log" ? "qml/LogPage.qml"
             : App.page === "entries" ? "qml/EntriesPage.qml"
+            : App.page === "memory" ? "qml/MemoryPage.qml"
             : App.page === "choose" ? "qml/ChoosePage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
             : App.page === "check" ? "qml/CheckPage.qml"
