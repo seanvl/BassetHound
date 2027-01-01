@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<!-- The app's icon. AppIcon.png is this, drawn at 1024 by 1024. -->
+<rect width="1024" height="1024" fill="#fbd9c4"/>
+<!-- neck and chest -->
+<path d="M320 1024 C326 880 350 790 380 700 L644 700 C674 790 698 880 704 1024 Z" fill="#b5652e"/>
+<path d="M400 1024 C410 900 450 830 512 830 C574 830 614 900 624 1024 Z" fill="#ffffff"/>
+<!-- head -->
+<path d="M512 170 C650 170 716 262 712 400 C708 560 690 700 512 700 C334 700 316 560 312 400 C308 262 374 170 512 170 Z" fill="#b5652e"/>
+<!-- blaze -->
+<path d="M512 176 C548 180 552 300 572 420 L452 420 C472 300 476 180 512 176 Z" fill="#ffffff"/>
+<!-- ears -->
+<path d="M362 232 C250 232 176 360 150 540 C128 700 150 850 226 858 C312 866 356 740 352 600 C350 480 340 360 400 262 Z" fill="#6f3716"/>
+<path d="M662 232 C774 232 848 360 874 540 C896 700 874 850 798 858 C712 866 668 740 672 600 C674 480 684 360 624 262 Z" fill="#6f3716"/>
+<!-- muzzle with its hanging lips -->
+<path d="M512 400 C610 400 680 500 690 640 C698 760 640 800 580 790 C548 786 524 770 512 752 C500 770 476 786 444 790 C384 800 326 760 334 640 C344 500 414 400 512 400 Z" fill="#ffffff"/>
+<path d="M512 610 L512 752" stroke="#6f3716" stroke-width="12" stroke-linecap="round"/>
+<path d="M512 752 C500 770 476 786 444 790 M512 752 C524 770 548 786 580 790" fill="none" stroke="#6f3716" stroke-width="12" stroke-linecap="round"/>
+<!-- nose -->
+<path d="M512 500 C576 500 606 524 602 560 C598 596 548 624 512 624 C476 624 426 596 422 560 C418 524 448 500 512 500 Z" fill="#1d1828"/>
+<ellipse cx="482" cy="532" rx="26" ry="11" fill="#6b6478"/>
+<!-- eyes, with the droopy lower lid -->
+<circle cx="418" cy="384" r="38" fill="#1d1828"/>
+<circle cx="606" cy="384" r="38" fill="#1d1828"/>
+<circle cx="430" cy="371" r="11" fill="#ffffff"/>
+<circle cx="618" cy="371" r="11" fill="#ffffff"/>
+<path d="M374 404 C392 440 440 444 462 408" fill="none" stroke="#f0a58a" stroke-width="13" stroke-linecap="round"/>
+<path d="M562 408 C584 444 632 440 650 404" fill="none" stroke="#f0a58a" stroke-width="13" stroke-linecap="round"/>
+<!-- worried brows -->
+<path d="M366 330 C386 304 416 292 446 292" fill="none" stroke="#6f3716" stroke-width="16" stroke-linecap="round"/>
+<path d="M658 330 C638 304 608 292 578 292" fill="none" stroke="#6f3716" stroke-width="16" stroke-linecap="round"/>
+</svg>

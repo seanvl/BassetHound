@@ -1,0 +1,52 @@
+name: TestFlight
+
+# Started by hand only. The key is in the environment "testflight", which no pull request
+# can use. BUILDING.md says how to set it up.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+env:
+  QT_VERSION: "6.11.3"
+
+jobs:
+  send:
+    name: Send to TestFlight
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: testflight
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          target: ios
+          cache: true
+      - run: make ios-archive BUILD=${{ github.run_number }} QT_IOS="$QT_ROOT_DIR" QT="$QT_HOST_PATH"
+      # Only these two steps see the key.
+      - name: Sign
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          tools/testflight.sh export
+          # Without this permission, the app could not read Apple Health.
+          unzip -q build/ios/signed/*.ipa -d build/ios/unpacked
+          codesign -d --entitlements - --xml build/ios/unpacked/Payload/*.app | grep -q com.apple.developer.healthkit
+      - name: Send
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: tools/testflight.sh upload

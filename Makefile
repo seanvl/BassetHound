@@ -56,7 +56,7 @@ APP_mac   = build/mac/src/app/bassethound.app/Contents/MacOS/bassethound
 # for testing, so the projects in the usual place are never touched.
 FRESH_DATA = build/fresh-data
 
-.PHONY: all linux mac ios ios-sim ios-project ios-tools iphone run test engine-test clean help
+.PHONY: all linux mac ios ios-archive ios-sim ios-project ios-tools iphone run test engine-test clean help
 
 all: $(HOST)
 
@@ -102,7 +102,7 @@ engine-test:
 
 # Qt writes the Xcode project into build/ios, so nobody keeps it by hand.
 ios-project: ios-tools
-	$(IOS_PROJECT) -B build/ios
+	$(IOS_PROJECT) -B build/ios $(if $(BUILD),-DBASSETHOUND_BUILD=$(BUILD))
 
 # The app under an ID of its own, for testing on your own phone. Xcode signs it. An ID
 # belongs to the first team that used it, so another team needs another APP_ID.
@@ -119,6 +119,16 @@ ios-tools:
 
 ios: ios-project
 	$(IOS_BUILD) -sdk iphoneos CODE_SIGNING_ALLOWED=NO
+
+# What goes to TestFlight, but still unsigned. Signing takes the permissions from the app,
+# and an unsigned one has none, so they are put in here. See .github/workflows/testflight.yml.
+IOS_ARCHIVE = build/ios/bassethound.xcarchive
+ios-archive: ios-project
+	rm -rf $(IOS_ARCHIVE)
+	xcodebuild archive -project build/ios/BassetHound.xcodeproj -scheme bassethound -configuration Release \
+		-destination generic/platform=iOS -archivePath $(IOS_ARCHIVE) CODE_SIGNING_ALLOWED=NO
+	codesign --force --sign - --entitlements src/app/ios/BassetHound.entitlements \
+		$(IOS_ARCHIVE)/Products/Applications/bassethound.app
 
 ios-sim: ios-project
 	$(IOS_BUILD) -sdk iphonesimulator -arch x86_64 CODE_SIGNING_ALLOWED=NO
