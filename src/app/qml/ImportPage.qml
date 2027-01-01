@@ -56,7 +56,7 @@ Page {
             visible: health.choosing
             quiet: true
             text: qsTr("Pick what to bring in. Your device then asks whether you allow it. Reading "
-                     + "changes nothing there, and what you bring in stays on this device.")
+                     + "changes nothing there, and the app does not send what you bring in anywhere.")
         }
         Flow {
             visible: health.choosing

@@ -126,7 +126,7 @@ std::vector<RecipeChange> changesIn(const Json &from, const Json &to)
         if (before.type() == Json::Null || after.type() == Json::Null)
             changes.push_back({name, {}, before["name"].toText(), after["name"].toText()});
         else
-            compare(before, after, name, {}, {"id"}, changes);
+            compare(before, after, name, {}, {"id", "data"}, changes); // what the data is, is no choice
     };
     for (const Json &item : from["items"].items())
         compareItem(item["bringIn"]["read"].toText());
@@ -142,10 +142,10 @@ std::vector<RecipeChange> changesIn(const Json &from, const Json &to)
 
 bool countsInProject(std::string_view setting)
 {
-    // Keep this in line with workOut() and showAs() in days.cpp.
-    static const Words Not{"name", "pickedAtFirst", "needs.iOS", "bringIn.whenChanged", "bringIn.sameEntryWithin",
-                           "workOut.joinStrengths", "workOut.strengthUnits", "workOut.liquids.usedUpAtOnce",
-                           "workOut.liquids.poured", "workOut.unit", "workOut.today", "chart.openOn"};
+    // Keep this in line with workOut() and showAs() in days.cpp, and mostCareful() in refresh.cpp.
+    static const Words Not{"name", "pickedAtFirst", "needs.iOS", "workOut.joinStrengths", "workOut.strengthUnits",
+                           "workOut.liquids.usedUpAtOnce", "workOut.liquids.poured", "workOut.unit",
+                           "workOut.today"};
     return !isIn(Not, setting);
 }
 

@@ -81,7 +81,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                 [this](int days) { return measureSeries(days); }, [this] { return measureReading(); },
                 [this](int days) { return shownDays(days); },
                 [this](const std::string &id) { return m_store.read(id); }})
-    , m_check([this] { return current(); })
+    , m_check([this] { return current(); }, [this] { return m_store.projects(); })
     , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_recipes(recipes.isEmpty() ? QDir(folder).filePath(QStringLiteral("Recipes")) : recipes,
@@ -872,7 +872,7 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
     m_pieces = piecesOf(records);
     m_piecesUntil = records.today;
     if (m_isCheck && error.isEmpty() && !all.isEmpty() && m_check.read(records, missing)) {
-        m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil);
+        keepPieces();
         if (!current()->recipes.empty())
             allChanged(); // its days can be others now
         setPage(QStringLiteral("check"));
@@ -881,6 +881,17 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
     // Why there is nothing to read is the same for both.
     if (m_tidy.read(records, error))
         setPage(QStringLiteral("tidy"));
+}
+
+void AppModel::keepPieces()
+{
+    if (m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil))
+        return;
+    m_problem = {{QStringLiteral("title"), tr("Some details were not saved")},
+                 {QStringLiteral("text"), tr("The daily figures are safe, but not the stretches of sleep and hours of steps "
+                                             "behind them. Check that this device has free space, then check Apple "
+                                             "Health for new data again.")}};
+    emit problemChanged();
 }
 
 void AppModel::editData()
@@ -1174,7 +1185,7 @@ bool AppModel::finishTidy()
     const bool imported = m_tidy.isImporting();
     const QString file = m_tidy.fileName();
     if (imported && m_tidy.fromHealth())
-        m_store.keepPieces(m_current, std::exchange(m_pieces, {}), m_piecesUntil);
+        keepPieces();
     m_tidy.stop();
     const bool asks = imported && m_layerList.ask(file, changedSets(before, *project), m_tidy.goalLayer());
     setPage(asks ? QStringLiteral("choose") : QStringLiteral("chart"));

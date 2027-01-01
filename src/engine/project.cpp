@@ -292,8 +292,6 @@ void readUse(DataSet &set, const Json &use)
     reading.groups = groupsFrom(use["groups"]);
     if (reading.groups.empty())
         keepUnknown(set.otherUse, use, "groups");
-    if (use["byDose"].type() == Json::Bool)
-        reading.medication.byDose = use["byDose"].toBool();
     AfterChoices &after = reading.medication.after;
     after = {};
     if (const Json &hours = use["hoursAfterDose"]; hours.type() == Json::Number && AfterChoices::isHours(hours.toNumber()))
@@ -304,6 +302,8 @@ void readUse(DataSet &set, const Json &use)
         after.morningUntil = static_cast<int>(hour.toNumber());
     else
         keepUnknown(set.otherUse, use, "morningUntil");
+    if (use["byDose"].type() == Json::Bool)
+        reading.medication.byDose = use["byDose"].toBool();
     if (use["leftOut"].toBool())
         reading.kind = Kind::LeaveOut;
 }

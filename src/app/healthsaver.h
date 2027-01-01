@@ -9,8 +9,10 @@
 #include "projectstore.h"
 
 #include <QObject>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <set>
@@ -34,6 +36,8 @@ public:
     HealthSaver(ProjectStore &store, std::function<const basset::Library &()> library,
                 std::function<bool(const basset::Library &)> saveLibrary, QObject *parent = nullptr);
     void setWriter(std::unique_ptr<HealthWriter> writer);
+    // How long the health app may stay silent before the user hears about it.
+    void setPatience(std::chrono::milliseconds patience) { m_patience.setInterval(patience); }
 
     bool available() const { return bool(m_writer); }
     bool on() const { return available() && m_library().savesToHealth; }
@@ -65,6 +69,7 @@ signals:
 private:
     void takeAsked(bool allowed, const QString &error);
     void takeFinished(bool done, const QString &error);
+    void tellSilence();
     void forEach(const std::function<void(const basset::Record &)> &take, const QString &project = {}) const; // that has a HealthLink
 
     ProjectStore &m_store;
@@ -73,6 +78,7 @@ private:
     std::unique_ptr<HealthWriter> m_writer; // null without a health app
     bool m_asking = false;
     bool m_busy = false;
+    QTimer m_patience;
     QString m_problem;
     std::set<std::string> m_gone; // in what is being saved
     std::set<std::string> m_back;

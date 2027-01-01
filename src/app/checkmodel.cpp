@@ -33,9 +33,10 @@ QString lines(const QStringList &list)
 }
 }
 
-CheckModel::CheckModel(std::function<const Project *()> project, QObject *parent)
+CheckModel::CheckModel(std::function<const Project *()> project, std::function<QList<Project>()> all, QObject *parent)
     : QObject(parent)
     , m_project(std::move(project))
+    , m_all(std::move(all))
 {
 }
 
@@ -61,7 +62,7 @@ bool CheckModel::read(const HealthRecords &records, const std::set<std::string> 
     // Without other records there is only what this app saved there itself.
     const ImportDraft draft = records.isEmpty() ? ImportDraft() : readHealth(records, healthRecipe(), error);
     if (project && error.title.empty())
-        m_refresh = lookForNews(*project, draft, healthRecipe(), missing);
+        m_refresh = lookForNews(*project, draft, rulesForCheck(*project, m_all()), missing);
     emit changed();
     return error.title.empty();
 }

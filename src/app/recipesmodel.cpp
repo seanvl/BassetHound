@@ -200,6 +200,7 @@ void RecipesModel::undo()
     // Only what use() changed. Weather may have come in since then.
     Project project = *m_source.project();
     project.recipes = m_before->recipes;
+    project.mainSet = m_before->mainSet;
     for (DataSet &set : project.dataSets) {
         if (const DataSet *old = m_before->find(set.id))
             set.reading = old->reading;
@@ -405,7 +406,10 @@ QVariantList RecipesModel::guide() const
     return parts;
 }
 
-void RecipesModel::openFolder() const
+void RecipesModel::openFolder()
 {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(m_folder.path()));
+    const bool isOpen = QDesktopServices::openUrl(QUrl::fromLocalFile(m_folder.path()));
+    m_problem = isOpen ? QString()
+                       : tr("The folder could not be opened from here. It is %1.").arg(QDir::toNativeSeparators(m_folder.path()));
+    emit changed();
 }

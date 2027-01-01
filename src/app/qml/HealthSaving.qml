@@ -30,5 +30,11 @@ Column {
             : qsTr("Your device asks whether you allow it. The seven levels are saved evenly from -1, Very Unpleasant, "
                  + "to 1, Very Pleasant.")
     }
+    Words {
+        quiet: true
+        font.pixelSize: 14
+        text: qsTr("These moods then leave this app. Health may sync them through iCloud, and apps you allow in "
+                 + "Health can read them.")
+    }
     ErrorText { text: App.healthSaver.problem }
 }

@@ -183,6 +183,20 @@ void news()
     std::string asking = changed("use the new figure", "ask");
     asking = changed("use the new figure", "ask", asking);
     SAME(look(read(asking)).questions.size(), 1u);
+
+    // Projects that use the same data go by the most careful recipe.
+    const Recipe &usual = healthRecipe();
+    const Recipe longer = read(changed("30 minutes", "90 minutes"));
+    const Recipe shorter = read(changed("30 minutes", "5 minutes"));
+    CHECK(!mostCareful(usual, {usual, usual}).steps->askWhenChanged);
+    CHECK(mostCareful(usual, {usual, read(asking)}).steps->askWhenChanged);
+    SAME(mostCareful(usual, {shorter}).mood->sameEntryWithin, 5);
+    SAME(mostCareful(usual, {shorter, usual}).mood->sameEntryWithin, 30);
+    SAME(mostCareful(usual, {longer, shorter}).mood->sameEntryWithin, 90);
+    SAME(mostCareful(usual, {}).mood->sameEntryWithin, 30);
+    Recipe without = shorter; // then the built-in rules count
+    without.mood.reset();
+    SAME(mostCareful(usual, {without}).mood->sameEntryWithin, 30);
 }
 
 void mistakes()
@@ -218,6 +232,26 @@ void mistakes()
     SAME(mistakesIn(changed("\"license\"", "\"note\": \"my own words\", \"license\"")), "");
 }
 
+// A recipe can say what the data is, but not something else than it is.
+void whatTheDataIs()
+{
+    const auto with = [](const std::string &id, const std::string &data) {
+        return changed("\"id\": \"" + id + "\",", "\"id\": \"" + id + "\", \"data\": " + data + ",");
+    };
+    const std::string steps = R"({"type": "number", "addsUp": "yes", "timing": "whole day", "emptyDay": "unknown"})";
+    SAME(mistakesIn(with("steps", steps)), "");
+    SAME(mistakesIn(with("sleep", changed("whole day", "span", steps))), "");
+    SAME(mistakesIn(with("mood", changed("whole day", "moment", changed("yes", "no", steps)))), "");
+    SAME(mistakesIn(with("medications", R"({"type": "number", "addsUp": "yes", "timing": "moment"})")), "");
+    SAME(mistakesIn(with("steps", changed("yes", "no", steps))),
+         std::to_string(lineOf("\"id\": \"steps\"")) + ": \u201caddsUp\u201d is \u201cno\u201d. "
+             "The app takes the total of a day, so it has to add up. Write \u201cyes\u201d.\n");
+    CHECK(!mistakesIn(with("mood", changed("whole day", "moment", steps))).empty());
+    CHECK(!mistakesIn(with("steps", changed("unknown", "none", steps))).empty());
+    CHECK(!mistakesIn(with("steps", "{}")).empty());
+    CHECK(!mistakesIn(with("steps", "1")).empty());
+}
+
 // Whatever is missing or of another type is a mistake, and never a crash.
 void anythingElse()
 {
@@ -247,6 +281,7 @@ int main()
     doses();
     news();
     mistakes();
+    whatTheDataIs();
     anythingElse();
     return report();
 }
