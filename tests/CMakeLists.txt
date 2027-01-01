@@ -19,6 +19,7 @@ add_library(app_models STATIC
     ${app}/mydatamodel.cpp ${app}/mydatamodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
+    ${app}/recipes.cpp ${app}/recipes.h
     ${app}/tidymodel.cpp ${app}/tidymodel.h
     ${app}/weatherlookup.cpp ${app}/weatherlookup.h
     ${app}/yesnomodel.cpp ${app}/yesnomodel.h
@@ -40,6 +41,11 @@ foreach(name mydata projects import layers log medication yesno groups)
         PREFIX /samples
         BASE ${PROJECT_SOURCE_DIR}/samples
         FILES ${PROJECT_SOURCE_DIR}/samples/mood-and-sleep.csv
+    )
+    qt_add_resources(test_${name} recipes
+        PREFIX /recipes
+        BASE ${PROJECT_SOURCE_DIR}/recipes
+        FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json
     )
     add_test(NAME app_${name} COMMAND test_${name})
 endforeach()
@@ -128,6 +134,11 @@ add_screen_test(unclear --import ${samples}/unclear-dates.csv --size 390x844)
 # tools/make_projects.py. This turns them into My data for the app.
 qt_add_executable(make_data make_data.cpp)
 target_link_libraries(make_data PRIVATE app_models)
+qt_add_resources(make_data recipes
+    PREFIX /recipes
+    BASE ${PROJECT_SOURCE_DIR}/recipes
+    FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json
+)
 function(add_data_test name from)
     add_screen_test(${name} ${ARGN})
     add_test(NAME make_${name} COMMAND make_data

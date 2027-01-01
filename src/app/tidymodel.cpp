@@ -9,6 +9,7 @@
 #include "importfile.h"
 #include "importtext.h"
 #include "medication.h"
+#include "recipes.h"
 #include "text.h"
 
 #include <QFile>
@@ -70,7 +71,7 @@ bool TidyModel::read(const HealthRecords &records, const QString &problem)
         return false;
     }
     FileError error;
-    ImportDraft draft = readHealth(records, error);
+    ImportDraft draft = readHealth(records, healthRecipe(), error);
     m_fromHealth = true;
     if (!take(name, std::move(draft), error))
         return false;

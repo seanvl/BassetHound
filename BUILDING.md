@@ -174,6 +174,8 @@ pictures of the app, listed under "Artifacts" on the run's page.
   `src/engine/project.cpp` does not list are written back as they were. When you add
   a name, add it to its list there. When you change what an existing name means, or
   what a record holds, raise `Format` in `src/store/store.cpp`, so that older apps leave the database alone.
+- A rule about one source of data belongs in its recipe, in `recipes`, and not in the code.
+  `src/engine/recipe.cpp` accepts only what the app really follows.
 - `src/app/healthreader.h` is the only way to a health app. It never writes to one. Tests
   use made-up records.
 - Keep Apple-only code and settings separate, so that Windows and Android stay

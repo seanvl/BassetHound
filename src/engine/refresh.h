@@ -5,6 +5,7 @@
 #pragma once
 
 #include "importer.h"
+#include "recipe.h"
 
 // Looks for what is new in a source that the project already has data from, such as a health
 // app. What is new is simply added. What could be a mistake is a question.
@@ -50,8 +51,8 @@ struct Refresh
     bool nothingNew() const { return news.empty() && questions.empty(); }
 };
 
-// `draft` holds everything the source has now, and not only the latest.
-Refresh lookForNews(const Project &project, const ImportDraft &draft, const std::string &source);
+// `draft` holds everything the recipe's source has now, and not only the latest.
+Refresh lookForNews(const Project &project, const ImportDraft &draft, const Recipe &recipe);
 
 // Puts the news in the project, and does what the answers say. A value that gives way moves
 // to `replaced`. The user's own choice is marked as `here`, so it is not a question again.

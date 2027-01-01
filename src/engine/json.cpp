@@ -118,14 +118,16 @@ public:
         skipSpace();
         return m_rest.empty() ? value : std::nullopt;
     }
+    int line() const { return m_line; }
 
 private:
     static constexpr int Deepest = 50;
 
     void skipSpace()
     {
-        const auto start = m_rest.find_first_not_of(" \t\r\n");
-        m_rest.remove_prefix(std::min(start, m_rest.size()));
+        const auto start = std::min(m_rest.find_first_not_of(" \t\r\n"), m_rest.size());
+        m_line += static_cast<int>(std::count(m_rest.begin(), m_rest.begin() + static_cast<std::ptrdiff_t>(start), '\n'));
+        m_rest.remove_prefix(start);
     }
     bool take(std::string_view word)
     {
@@ -138,6 +140,15 @@ private:
     std::optional<Json> read(int depth)
     {
         skipSpace();
+        const int line = m_line;
+        auto value = readValue(depth);
+        if (value)
+            value->m_line = line;
+        return value;
+    }
+
+    std::optional<Json> readValue(int depth)
+    {
         if (depth > Deepest || m_rest.empty())
             return std::nullopt;
         if (take("null"))
@@ -211,6 +222,8 @@ private:
             m_rest.remove_prefix(1);
             if (c == '"')
                 return out;
+            if (c == '\n')
+                ++m_line;
             if (c != '\\') {
                 out += c;
                 continue;
@@ -242,11 +255,16 @@ private:
     }
 
     std::string_view m_rest;
+    int m_line = 1;
 };
 
-std::optional<Json> Json::read(std::string_view text)
+std::optional<Json> Json::read(std::string_view text, int *line)
 {
-    return JsonReader(text).document();
+    JsonReader reader(text);
+    auto value = reader.document();
+    if (line)
+        *line = reader.line();
+    return value;
 }
 
 }

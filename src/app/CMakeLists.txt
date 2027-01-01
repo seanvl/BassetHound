@@ -83,6 +83,7 @@ qt_add_qml_module(bassethound
         mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h
+        recipes.cpp recipes.h
         sketch.cpp sketch.h
         tidymodel.cpp tidymodel.h
         weatherlookup.cpp weatherlookup.h
@@ -102,6 +103,12 @@ qt_add_resources(bassethound cities
     PREFIX /data
     BASE ${PROJECT_SOURCE_DIR}/data
     FILES ${PROJECT_SOURCE_DIR}/data/cities.txt
+)
+# How data from each source is read.
+qt_add_resources(bassethound recipes
+    PREFIX /recipes
+    BASE ${PROJECT_SOURCE_DIR}/recipes
+    FILES ${PROJECT_SOURCE_DIR}/recipes/apple-health.json
 )
 
 target_include_directories(bassethound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

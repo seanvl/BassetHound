@@ -17,7 +17,6 @@ namespace basset {
 namespace {
 constexpr std::size_t FewQuestions = 3; // more than this about one data set are asked as one
 constexpr long long Minute = 60 * 1000;
-constexpr long long CloseBy = 30 * Minute; // two entries that can be the same one
 constexpr long long LongestShift = 26 * 60 * Minute; // between any two time zones
 constexpr std::size_t EnoughShifted = 3; // to be sure that it is no chance
 
@@ -35,13 +34,13 @@ bool sameValue(const Reading &reading, const std::string &a, const std::string &
 }
 
 // Whether something the user logged is what the source has too, as far as anyone can tell.
-bool looksTheSame(const Reading &reading, const Record &ours, const Record &theirs)
+bool looksTheSame(const Reading &reading, const Record &ours, const Record &theirs, long long closeBy)
 {
     if (ours.when.isWholeDay() != theirs.when.isWholeDay())
         return false;
     if (ours.when.isWholeDay()) // two figures for one day are for the same thing
         return ours.when.day == theirs.when.day;
-    if (std::llabs(milliseconds(ours.when) - milliseconds(theirs.when)) > CloseBy)
+    if (std::llabs(milliseconds(ours.when) - milliseconds(theirs.when)) > closeBy)
         return false;
     if (reading.kind == Kind::Mood) {
         const auto a = reading.mood(ours.text);
@@ -97,7 +96,16 @@ void ask(Refresh &refresh, Question::What what, std::size_t set, std::vector<Que
         refresh.questions.push_back({what, set, {std::move(item)}});
 }
 
-void compare(Refresh &refresh, const DataSet &set, std::size_t place, const std::vector<Record> &theirs)
+// The item of the recipe that a data set came from. Each medication has a column of its own.
+const RecipeItem *itemFor(const Recipe &recipe, const DataSet &set)
+{
+    const auto item = [](const auto &found) -> const RecipeItem * { return found ? &*found : nullptr; };
+    return set.column == "Mood" ? item(recipe.mood) : set.column == "Sleep" ? item(recipe.sleep)
+        : set.column == "Steps" ? item(recipe.steps) : item(recipe.medications);
+}
+
+void compare(Refresh &refresh, const DataSet &set, std::size_t place, const std::vector<Record> &theirs,
+             const RecipeItem &item)
 {
     const Reading &reading = set.reading;
     std::map<When, std::vector<const Record *>> ours;
@@ -161,7 +169,8 @@ void compare(Refresh &refresh, const DataSet &set, std::size_t place, const std:
                 const auto distance = [&](const Record &other) {
                     return std::llabs(milliseconds(other.when) - milliseconds(record.when));
                 };
-                if (looksTheSame(reading, record, *it) && (best == added.end() || distance(*it) < distance(*best)))
+                if (looksTheSame(reading, record, *it, item.sameEntryWithin * Minute)
+                    && (best == added.end() || distance(*it) < distance(*best)))
                     best = it;
             }
             if (best == added.end())
@@ -172,7 +181,7 @@ void compare(Refresh &refresh, const DataSet &set, std::size_t place, const std:
     }
 
     News news{place, std::move(added), {}};
-    if (reading.kind == Kind::Number)
+    if (reading.kind == Kind::Number && !item.askWhenChanged)
         news.updated = std::move(changed);
     else
         ask(refresh, Question::Changed, place, std::move(changed));
@@ -216,14 +225,14 @@ void keepOurs(DataSet &set, const Record &record)
 }
 }
 
-Refresh lookForNews(const Project &project, const ImportDraft &draft, const std::string &source)
+Refresh lookForNews(const Project &project, const ImportDraft &draft, const Recipe &recipe)
 {
     Refresh refresh;
     for (std::size_t column = 0; column < draft.columnNames().size(); ++column) {
         if (draft.isDateOrTime(column))
             continue;
         const std::string &name = draft.columnNames()[column];
-        const auto isIt = [&](const DataSet &set) { return set.source == source && set.column == name; };
+        const auto isIt = [&](const DataSet &set) { return set.source == recipe.source && set.column == name; };
         const auto set = std::find_if(project.dataSets.begin(), project.dataSets.end(), isIt);
         if (set == project.dataSets.end()) {
             refresh.others.push_back(name);
@@ -234,7 +243,8 @@ Refresh lookForNews(const Project &project, const ImportDraft &draft, const std:
         if (set->reading.kind == Kind::LeaveOut || theirs.empty())
             continue;
         const auto place = static_cast<std::size_t>(set - project.dataSets.begin());
-        compare(refresh, *set, place, theirs);
+        if (const RecipeItem *item = itemFor(recipe, *set))
+            compare(refresh, *set, place, theirs, *item);
         if (const auto it = draft.aboutDay.find(column); it != draft.aboutDay.end())
             refresh.aboutDay[place] = it->second;
     }

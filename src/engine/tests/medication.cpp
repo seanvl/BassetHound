@@ -158,7 +158,7 @@ static void kindsOfDays()
 static void names()
 {
     const auto split = [](const std::string &name) {
-        const NameParts parts = splitMedicationName(name);
+        const NameParts parts = splitMedicationName(name, healthRecipe().medications->names);
         return parts.name + "|" + (parts.strength ? inWords(Amounts{{parts.unit, *parts.strength}}) : "");
     };
     SAME(split("Example 20 mg Oral Tablet"), "Example|20 mg");
@@ -201,7 +201,7 @@ static void fromHealth()
                      {at(10, 8), "Weekly 5 MG/0.5ML Pen", 1, false},
                      {at(17, 8), "Weekly 5 MG/0.5ML Pen", 1, true}};
     FileError error;
-    const auto draft = readHealth(records, error);
+    const auto draft = readHealth(records, healthRecipe(), error);
     SAME(error.title, "");
     CHECK(draft.check().empty());
     const auto sets = draft.dataSets();
@@ -220,7 +220,7 @@ static void fromHealth()
 
     // A medication can be all there is.
     records.moods.clear();
-    SAME(readHealth(records, error).dataSets().size(), 3u);
+    SAME(readHealth(records, healthRecipe(), error).dataSets().size(), 3u);
 }
 
 static void files()
