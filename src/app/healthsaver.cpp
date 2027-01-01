@@ -47,12 +47,17 @@ HealthSaver::HealthSaver(ProjectStore &store, std::function<const Library &()> l
     , m_library(std::move(library))
     , m_saveLibrary(std::move(saveLibrary))
 {
+    using namespace std::chrono_literals;
+    m_patience.setSingleShot(true);
+    setPatience(1min);
+    connect(&m_patience, &QTimer::timeout, this, &HealthSaver::tellSilence);
 }
 
 void HealthSaver::setWriter(std::unique_ptr<HealthWriter> writer)
 {
     m_writer = std::move(writer);
     m_busy = m_asking = false;
+    m_patience.stop();
     if (m_writer) {
         connect(m_writer.get(), &HealthWriter::asked, this, &HealthSaver::takeAsked);
         connect(m_writer.get(), &HealthWriter::finished, this, &HealthSaver::takeFinished);
@@ -73,6 +78,7 @@ void HealthSaver::setOn(bool on)
     m_problem.clear();
     if (on) {
         m_asking = true;
+        m_patience.start();
         m_writer->ask();
     } else {
         Library library = m_library();
@@ -82,9 +88,26 @@ void HealthSaver::setOn(bool on)
     emit changed();
 }
 
+// An answer after this still counts.
+void HealthSaver::tellSilence()
+{
+    if (m_asking) {
+        m_asking = false; // so that the user can try again
+        m_problem = tr("Apple Health has not answered yet. If you see no question from it, try again.");
+    } else if (m_busy) {
+        // Nothing else is sent until it answers, as it may still be at work on this.
+        m_problem = tr("Apple Health has not answered, so your newest moods may not be there yet. Your entries are safe "
+                       "in this app. Close the app and open it again, and it tries once more.");
+    }
+    emit changed();
+}
+
 void HealthSaver::takeAsked(bool allowed, const QString &error)
 {
     m_asking = false;
+    m_problem.clear();
+    if (!m_busy)
+        m_patience.stop();
     if (allowed) {
         Library library = m_library();
         library.savesToHealth = true;
@@ -195,12 +218,14 @@ void HealthSaver::carryOn()
     if (moods.empty() && m_sentGone.empty())
         return;
     m_busy = true;
+    m_patience.start();
     m_writer->change(moods, m_sentGone);
 }
 
 void HealthSaver::takeFinished(bool done, const QString &error)
 {
     m_busy = false;
+    m_patience.stop();
     m_problem.clear();
     if (!done) {
         // It is tried again with the next entry, and when the app starts.

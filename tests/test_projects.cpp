@@ -310,6 +310,21 @@ private slots:
         QVERIFY(!app.list()->index(0).data(ProjectList::FavoriteRole).toBool());
     }
 
+    void aMissingCopyIsSaid()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            app.createProject(QStringLiteral("Mine"));
+            QVERIFY(app.notice().isEmpty());
+        }
+        QFile inTheWay(folder.filePath(QStringLiteral("my-data/copies")));
+        QVERIFY(inTheWay.open(QIODevice::WriteOnly));
+        AppModel app(folder.path());
+        QVERIFY(app.notice().contains(QStringLiteral("safety copy")));
+        QCOMPARE(app.projects().size(), 1);
+    }
+
     void anEmptiedExampleIsFilledAgain()
     {
         QTemporaryDir folder;
