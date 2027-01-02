@@ -56,6 +56,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                     })
     , m_myData(m_store, [this] { return current(); })
     , m_tidy(m_store, [this] { return current(); })
+    , m_chartSettings(folder)
     , m_layerList([this] { return current(); })
     , m_log([this] { return current(); }, [this](const Project &project) { return keep(project); },
             [this]() -> const Library & { return m_list.library(); },
@@ -115,6 +116,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
         else
             setPage(page);
     });
+    connect(&m_chartSettings, &ChartSettings::notSaved, this, &AppModel::reportNotSaved);
     connect(&m_healthSaver, &HealthSaver::changed, &m_log, &LogModel::refresh);
     m_log.setHealthSaver(&m_healthSaver);
     m_healthSaver.setWriter(HealthWriter::create()); // and does what was left from last time

@@ -223,7 +223,7 @@ Card {
         visible: card.isMedication && !card.isJoined && (card.doses.count ?? 0) > 1
         width: parent.width
         name: card.name
-        current: card.byDose
+        byDose: card.byDose
         onChosen: byDose => App.tidy.columns.setByDose(card.index, byDose)
     }
     Choice {

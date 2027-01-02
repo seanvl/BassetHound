@@ -10,10 +10,8 @@ Card {
     id: card
 
     visible: App.wizard.summary !== ""
-    property bool canFold: false // where it would push the chart away
-    property bool isOpen: false
-    readonly property bool isFolded: canFold && !isOpen
     signal yourDataWanted()
+    signal closed()
 
     Words {
         text: App.wizard.summary
@@ -22,7 +20,7 @@ Card {
         Accessible.name: text
     }
     Repeater {
-        model: card.isFolded ? [] : App.wizard.answers
+        model: App.wizard.answers
         Item {
             id: row
             required property var modelData
@@ -54,7 +52,6 @@ Card {
         }
     }
     Words {
-        visible: !card.isFolded
         quiet: true
         font.pixelSize: 15
         text: qsTr("Everything that came in is kept. What isn't on the chart waits under %1.").arg(App.layerListName)
@@ -65,16 +62,12 @@ Card {
         PushButton {
             text: qsTr("OK")
             fill: Theme.back
-            onClicked: App.wizard.dismiss()
+            onClicked: {
+                App.wizard.closeNews() // the answers stay under "More"
+                card.closed()
+            }
         }
         PushButton {
-            visible: card.isFolded && App.wizard.answers.length > 0
-            text: qsTr("See my answers")
-            fill: Theme.back
-            onClicked: card.isOpen = true
-        }
-        PushButton {
-            visible: !card.isFolded
             fill: Theme.back
             text: App.layerListName
             onClicked: card.yourDataWanted()

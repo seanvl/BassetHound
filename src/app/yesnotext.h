@@ -22,6 +22,7 @@ public:
     YesNoText(const ChartLayer &layer, const basset::Reading *reading, const basset::YesRule &rule);
 
     QString rule() const; // "7.4 h or more"
+    QString shortRule() const; // the same for a button
     // The plain names of the two sides: "Good days" and "Rough days", or "More steps" and
     // "Fewer steps".
     QString name(bool yes) const;

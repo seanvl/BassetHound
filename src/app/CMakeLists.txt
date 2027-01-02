@@ -9,11 +9,15 @@ qt_add_qml_module(bassethound
     RESOURCE_PREFIX /qt/qml
     QML_FILES
         Main.qml
+        qml/ActionMenu.qml
+        qml/AnswerBars.qml
         qml/AnswerPanel.qml
         qml/AskDialog.qml
         qml/Badge.qml
         qml/Card.qml
         qml/CheckPage.qml
+        qml/ChartHeader.qml
+        qml/ChartHelp.qml
         qml/ChartPage.qml
         qml/Choice.qml
         qml/ChoosePage.qml
@@ -22,6 +26,7 @@ qt_add_qml_module(bassethound
         qml/DoseChoice.qml
         qml/PreviewColumn.qml
         qml/ColumnCard.qml
+        qml/Comparison.qml
         qml/CountDialog.qml
         qml/EditDialog.qml
         qml/EntriesPage.qml
@@ -29,11 +34,14 @@ qt_add_qml_module(bassethound
         qml/EntryInput.qml
         qml/ErrorText.qml
         qml/Field.qml
+        qml/Fold.qml
         qml/GroupBar.qml
         qml/GroupCut.qml
+        qml/GroupDays.qml
         qml/GroupsDialog.qml
         qml/GroupsEditor.qml
         qml/HealthSaving.qml
+        qml/ImportNotice.qml
         qml/ImportPage.qml
         qml/LayerDialog.qml
         qml/LayerPopup.qml
@@ -63,6 +71,8 @@ qt_add_qml_module(bassethound
         qml/RecipeEditor.qml
         qml/RecipeGuide.qml
         qml/RecipesPage.qml
+        qml/Segments.qml
+        qml/ShareBar.qml
         qml/Sheet.qml
         qml/SpanInput.qml
         qml/Theme.qml
@@ -74,6 +84,9 @@ qt_add_qml_module(bassethound
         qml/WizardAnswers.qml
         qml/WizardOption.qml
         qml/WizardPage.qml
+        qml/Verdict.qml
+        qml/YesNoGroups.qml
+        qml/YesNoLegend.qml
         qml/YesNoPanel.qml
         qml/YesNoRows.qml
         qml/YesRuleEditor.qml
@@ -81,6 +94,7 @@ qt_add_qml_module(bassethound
         answertext.cpp answertext.h
         appmodel.cpp appmodel.h
         chartlayer.cpp chartlayer.h
+        chartsettings.cpp chartsettings.h
         checkmodel.cpp checkmodel.h
         columnsmodel.cpp columnsmodel.h
         convert.h

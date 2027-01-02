@@ -23,7 +23,9 @@ using namespace basset;
 
 constexpr int TrendReach = 3; // three days either side makes a 7-day average
 constexpr double DatesHeight = 28;
-constexpr double StripHeight = 76; // for a layer, with the space above it
+constexpr double StripHeight = 70; // for a layer, with the space above it
+constexpr int Levels = 7;
+constexpr double SqueezedHeight = 18; // still room for the name of the level
 constexpr int ShortRange = 45; // up to this many days, the line joins the dots
 
 QFont labelFont(bool strong = false)
@@ -147,6 +149,20 @@ void MeasureChart::setRange()
             if (auto layer = m_source->layer(item, m_series.firstDay, last))
                 m_strips.push_back(stripFor(std::move(*layer)));
         }
+    }
+
+    m_lowest = m_highest = 0;
+    bool anyLevel = false;
+    for (const auto &value : m_series.values) {
+        if (m_isMood && value) {
+            m_lowest = std::min(m_lowest, moodLevel(*value));
+            m_highest = std::max(m_highest, moodLevel(*value));
+            anyLevel = true;
+        }
+    }
+    if (!anyLevel) {
+        m_lowest = -3;
+        m_highest = 3;
     }
 
     // A scale of round numbers that fits every value.
@@ -278,8 +294,8 @@ QString MeasureChart::detail() const
         return QLocale().toString(dateAt(m_selected), QStringLiteral("dddd, MMM d, yyyy"));
     }
     const QDate last = dateAt(count() - 1);
-    return tr("%1 to %2. Touch the chart to see a day.")
-        .arg(shortDate(dateAt(0), dateAt(0).year() != last.year()), shortDate(last, true));
+    const QString dates = tr("%1 to %2").arg(shortDate(dateAt(0), dateAt(0).year() != last.year()), shortDate(last, true));
+    return isSmoothed() ? dates + QStringLiteral(" \u00b7 ") + tr("7-day averages") : dates;
 }
 
 QString MeasureChart::key() const
@@ -297,6 +313,15 @@ QString MeasureChart::key() const
             key += u' ';
         key += lines ? tr("The lines are 7-day averages.") : tr("The line is the 7-day average.");
     }
+    return key;
+}
+
+QString MeasureChart::marks() const
+{
+    const auto has = [this](auto test) { return std::any_of(m_strips.begin(), m_strips.end(), test); };
+    QString key;
+    if (m_compact && canSqueeze())
+        key = tr("Striped levels have no days here, so they are squeezed.");
     if (has([this](const Strip &strip) {
             const auto &days = strip.layer.course.days;
             return std::any_of(days.begin(), days.end(), [&](const auto &day) { return day.second.skipped > 0 && !(day.first < m_series.firstDay); });
@@ -312,7 +337,7 @@ QString MeasureChart::key() const
                             .arg(m_ungrouped == 1 ? tr("1 day") : tr("%1 days").arg(m_ungrouped));
     if (has([](const Strip &strip) { return strip.waitingFrom >= 0; }))
         key += u' ' + tr("Shaded days have no weather yet.");
-    return key;
+    return key.trimmed();
 }
 
 // What happened with a medication on one day. A day between two doses says how long it was.
@@ -355,6 +380,43 @@ QString MeasureChart::spoken() const
     return text;
 }
 
+void MeasureChart::setCompact(bool compact)
+{
+    if (compact == m_compact)
+        return;
+    m_compact = compact;
+    emit readingChanged();
+    update();
+}
+
+void MeasureChart::setLevelHeight(double height)
+{
+    if (height == m_levelHeight)
+        return;
+    m_levelHeight = height;
+    emit readingChanged();
+    update();
+}
+
+bool MeasureChart::canSqueeze() const
+{
+    return m_isMood && m_highest - m_lowest + 1 < Levels;
+}
+
+// Never a level between two others, which the line can pass through.
+bool MeasureChart::isSqueezed(int level) const
+{
+    return m_compact && m_isMood && (level < m_lowest || level > m_highest);
+}
+
+double MeasureChart::neededHeight() const
+{
+    double plot = 0;
+    for (int level = -3; level <= 3; ++level)
+        plot += isSqueezed(level) ? SqueezedHeight : m_levelHeight;
+    return plot + DatesHeight + layersHeight();
+}
+
 double MeasureChart::layersHeight() const
 {
     return StripHeight * double(m_strips.size());
@@ -363,6 +425,10 @@ double MeasureChart::layersHeight() const
 QRectF MeasureChart::plotArea() const
 {
     double left = isNarrow() ? 92 : 136;
+    for (int level = -3; level <= 3; ++level) {
+        if (isSqueezed(level)) // its name gets one line
+            left = std::max(left, QFontMetricsF(labelFont()).horizontalAdvance(toQt(moodLevelName(level))) + 12);
+    }
     if (!m_isMood && m_groups.empty()) {
         const QFontMetricsF metrics(labelFont());
         left = 0;
@@ -391,7 +457,7 @@ QRectF MeasureChart::stripArea(size_t strip) const
 {
     const QRectF plot = plotArea();
     const double top = height() - DatesHeight - StripHeight * double(m_strips.size() - strip);
-    return QRectF(plot.left(), top + 24, plot.width(), StripHeight - 32);
+    return QRectF(plot.left(), top + 23, plot.width(), StripHeight - 30);
 }
 
 double MeasureChart::xOf(qsizetype day) const
@@ -413,8 +479,18 @@ std::optional<std::pair<double, double>> MeasureChart::placeOf(const DoseSpan &s
 double MeasureChart::yOf(double value) const
 {
     const QRectF plot = plotArea();
-    const double share = m_isMood ? (value + 3.5) / 7 : (value - m_bottom) / (m_top - m_bottom);
-    return plot.top() + plot.height() * (1 - share);
+    if (!m_isMood)
+        return plot.top() + plot.height() * (1 - (value - m_bottom) / (m_top - m_bottom));
+    int squeezed = 0;
+    for (int level = -3; level <= 3; ++level)
+        squeezed += isSqueezed(level);
+    const double open = (plot.height() - squeezed * SqueezedHeight) / (Levels - squeezed);
+    double y = plot.bottom();
+    for (int level = -3; level <= 3; ++level) {
+        const double part = std::clamp(value - (level - 0.5), 0.0, 1.0);
+        y -= part * (isSqueezed(level) ? SqueezedHeight : open);
+    }
+    return y;
 }
 
 size_t MeasureChart::groupAt(double value) const
@@ -444,8 +520,10 @@ void MeasureChart::paint(QPainter *painter)
     if (m_series.values.empty())
         return;
     paintDosesBehind(painter);
-    if (m_isMood)
+    if (m_isMood) {
+        paintSqueezed(painter);
         paintLevels(painter);
+    }
     else if (!m_groups.empty())
         paintGroups(painter);
     else
@@ -455,6 +533,34 @@ void MeasureChart::paint(QPainter *painter)
     for (size_t i = 0; i < m_strips.size(); ++i)
         paintStrip(painter, i);
     paintSelection(painter);
+}
+
+// Stripes and a broken edge, so that nobody reads these levels as if they had their height.
+void MeasureChart::paintSqueezed(QPainter *painter) const
+{
+    const QRectF plot = plotArea();
+    const auto paintPart = [&](int from, int to) { // from the lower level to the higher one
+        if (from > to || !isSqueezed(from))
+            return;
+        const double top = yOf(to + 0.5);
+        const double bottom = yOf(from - 0.5);
+        painter->save();
+        painter->setClipRect(QRectF(plot.left(), top, plot.width(), bottom - top));
+        QColor stripe = m_muted;
+        stripe.setAlphaF(0.28);
+        painter->setPen(QPen(stripe, 1));
+        for (double x = plot.left() - (bottom - top); x < plot.right(); x += 9)
+            painter->drawLine(QPointF(x, bottom), QPointF(x + bottom - top, top));
+        painter->restore();
+        painter->setPen(QPen(m_muted, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->setBrush(Qt::NoBrush);
+        QPolygonF edge;
+        for (int i = 0; top + i * 4.5 <= bottom + 0.1; ++i)
+            edge.append(QPointF(plot.left() + (i % 2 ? 6 : 0), top + i * 4.5));
+        painter->drawPolyline(edge);
+    };
+    paintPart(-3, m_lowest - 1);
+    paintPart(m_highest + 1, 3);
 }
 
 void MeasureChart::paintLevels(QPainter *painter) const

@@ -5,34 +5,25 @@
 import QtQuick
 import BassetHound
 
-// Whether the chart shows a medication with several doses as one, or each dose apart. The
-// answer always has both.
+// How a medication with several doses is shown. All together is the usual one, and the app
+// remembers the choice.
 Column {
     id: choice
 
     property string name
-    property int current: 0 // 1 is each dose apart
+    property bool byDose: false // each dose apart
     signal chosen(bool byDose)
 
-    spacing: 8
-    bottomPadding: 6
+    spacing: 6
 
     Words {
+        quiet: true
         text: qsTr("What should the chart show for %1?").arg(choice.name)
-        font { pixelSize: 17; weight: Font.Bold }
+        font.pixelSize: 15
     }
-    Flow {
-        width: parent.width
-        spacing: 8
-        PushButton {
-            text: qsTr("Taken or not taken")
-            chosen: choice.current === 0
-            onClicked: choice.chosen(false)
-        }
-        PushButton {
-            text: qsTr("Each dose")
-            chosen: choice.current === 1
-            onClicked: choice.chosen(true)
-        }
+    Segments {
+        options: [{key: false, text: qsTr("Taken or not taken")}, {key: true, text: qsTr("Each dose")}]
+        current: choice.byDose
+        onChosen: byDose => choice.chosen(byDose)
     }
 }

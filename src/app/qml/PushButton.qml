@@ -46,7 +46,10 @@ Button {
         Badge {
             id: mark
             visible: button.badge !== ""
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            // Right after the text, also in a wide button.
+            x: label.horizontalAlignment === Text.AlignHCenter
+               ? Math.min(parent.width - width, (label.width + label.contentWidth) / 2 + 8) : parent.width - width
+            anchors.verticalCenter: parent.verticalCenter
             text: button.badge
         }
         Text {

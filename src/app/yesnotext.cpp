@@ -86,6 +86,16 @@ QString YesNoText::rule() const
     return (m_rule.below ? tr("%1 or less") : tr("%1 or more")).arg(figure(m_layer, *m_rule.from));
 }
 
+QString YesNoText::shortRule() const
+{
+    if (m_isSpan)
+        return tr("Your dates");
+    if (!m_layer.course.days.empty())
+        return m_layer.course.asNeeded ? tr("Dose days")
+            : m_layer.course.lastsThroughOneMissed() ? tr("Allows 1 miss") : tr("Until next dose");
+    return m_layer.form == ChartLayer::Form::YesNo ? tr("Yes or no") : rule();
+}
+
 // Which of the two sides has the higher figures.
 QString YesNoText::numberName(bool high) const
 {

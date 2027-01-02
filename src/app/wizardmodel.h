@@ -38,6 +38,8 @@ class WizardModel : public QObject
     Q_PROPERTY(bool changing READ isChanging NOTIFY changed)
     // After an import: what came from where, and the answers as step, question, answer and canChange.
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
+    // Whether to say so on the chart. Closing that keeps the answers.
+    Q_PROPERTY(bool isNews READ isNews NOTIFY changed)
     Q_PROPERTY(QVariantList answers READ answers NOTIFY changed)
 
 public:
@@ -59,12 +61,13 @@ public:
     bool isChanging() const { return m_mode == Changing; }
     bool isImporting() const { return m_mode == Importing; }
     QString summary() const { return m_mode == Answered ? m_summary : QString(); }
+    bool isNews() const { return m_isNews && !m_summary.isEmpty(); }
+    Q_INVOKABLE void closeNews();
     QVariantList answers() const;
 
     Q_INVOKABLE void choose(const QString &key);
     Q_INVOKABLE void toggleGroup(const QString &heading); // in a long list
     // Takes the list of answers off the chart.
-    Q_INVOKABLE void dismiss();
 
     // Starts with what TidyModel has read. False if there is nothing to ask.
     bool start();
@@ -114,6 +117,7 @@ private:
     QString m_search;
     QString m_open; // the group in a long list that is not folded
     QString m_summary;
+    bool m_isNews = false;
     mutable std::optional<basset::DataSet> m_mood;
     mutable bool m_moodIsKnown = false;
 };

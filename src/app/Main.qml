@@ -14,6 +14,8 @@ Window {
     property bool showList: false
     // The same for the groups of moods.
     property bool showGroups: false
+    // Opens every part of an answer, "help" or "answers", on the chart.
+    property string unfold: ""
     // And for the guide to recipes.
     property bool showGuide: false
 
@@ -78,6 +80,13 @@ Window {
                 item.openList()
             if (window.showGroups && App.page === "chart")
                 item.openGroups()
+            if (window.unfold !== "" && App.page === "chart") {
+                item.unfolded = true
+                if (window.unfold === "help")
+                    item.openHelp()
+                else if (window.unfold === "answers")
+                    item.openAnswers()
+            }
             if (window.showGuide && App.page === "recipes")
                 item.isReading = true
         }

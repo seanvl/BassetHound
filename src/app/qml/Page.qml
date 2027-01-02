@@ -13,9 +13,10 @@ Flickable {
     default property alias content: column.data
     property real widest: 760
     property real bottomEdge: 0
+    property real covered: 0 // how much a bar at the bottom covers
     readonly property real margin: Math.max(16, Math.min(32, width * 0.03))
 
-    contentHeight: column.height + 2 * margin + bottomEdge
+    contentHeight: column.height + 2 * margin + bottomEdge + covered
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.StopAtBounds
     clip: true

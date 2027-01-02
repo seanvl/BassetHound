@@ -5,12 +5,18 @@
 import QtQuick
 import BassetHound
 
+// The chart over the full width, and the answer below it.
 Page {
     id: page
 
     readonly property bool empty: App.measureName === ""
+    readonly property bool isNarrow: width < 700 // a phone, or half of an iPad
+    readonly property int answerColumns: width >= 1000 ? 3 : isNarrow ? 1 : 2
+    readonly property bool showsCards: App.asYesNo && App.yesNo.grouped && isNarrow
+    property bool unfolded: false // for pictures of the app
 
-    widest: 1180
+    widest: 1340
+    covered: bars.height
 
     function openList() {
         contentY = 0
@@ -22,48 +28,28 @@ Page {
         groupsDialog.open()
     }
 
-    PushButton {
-        look: "link"
-        text: "\u2039 " + App.projectName
-        Accessible.name: qsTr("Back to projects. This project is %1.").arg(App.projectName)
-        width: Math.min(implicitWidth, parent.width)
-        onClicked: App.showProjects()
+    function openHelp() {
+        help.open()
     }
-    Item {
-        width: parent.width
-        height: Math.max(title.height, buttons.height)
-        Title {
-            id: title
-            width: parent.width - buttons.width - 12
-            anchors.verticalCenter: parent.verticalCenter
-            text: page.empty ? qsTr("Nothing to chart yet") : App.measureName
-        }
-        Row {
-            id: buttons
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            spacing: 8
-            PushButton {
-                id: yours
-                visible: !page.empty
-                text: App.layerListName
-                badge: App.layerList.offCount > 0 ? qsTr("%1 more").arg(App.layerList.offCount) : ""
-                chosen: list.opened
-                Accessible.name: qsTr("%1: choose what is on the chart").arg(App.layerListName)
-                onClicked: list.opened ? list.close() : page.openList()
 
-                LayerPopup {
-                    id: list
-                    highest: Math.max(240, Math.min(page.width < 700 ? 360 : 480, page.height - 130))
-                    width: Math.min(370, page.width - 2 * page.margin)
-                    onWanted: row => {
-                        if (row.on)
-                            App.removeLayer(row.key)
-                        else
-                            layers.ask(row)
-                    }
-                }
-            }
-        }
+    function openAnswers() {
+        answersSheet.open()
+    }
+
+    // On a phone, what was asked for is further down.
+    function scrollTo(item, above) {
+        Qt.callLater(() => contentY = Math.max(0, Math.min(contentHeight - height,
+            item.mapToItem(contentItem, 0, 0).y - above)))
+    }
+
+    ChartHeader {
+        id: header
+        width: parent.width
+        isNarrow: page.isNarrow
+        onHelpWanted: help.open()
+        onAnswersWanted: answersSheet.open()
+        onGroupsWanted: page.openGroups()
+        onListWanted: list.opened ? list.close() : page.openList()
     }
     Words {
         visible: page.empty
@@ -94,169 +80,261 @@ Page {
         }
     }
 
-    WizardAnswers {
-        visible: !page.empty && split.columns === 1 && App.wizard.summary !== ""
-        canFold: true
-        onYourDataWanted: page.openList()
+    Column {
+        visible: !page.empty && App.asYesNo
+        width: parent.width
+        spacing: 12
+        // On a phone the answer comes first, and then the groups below each other.
+        Verdict {
+            visible: page.isNarrow && answer.sentence !== undefined && App.memory.counting === ""
+            width: parent.width
+            isSmall: true
+            answer: App.yesNo.answer
+        }
+        YesNoRows {
+            id: yesNoRows
+            visible: !page.showsCards
+            width: parent.width
+            isTall: page.height > 1000
+            onEdit: key => {
+                App.yesNo.editing = App.yesNo.editing === key ? "" : key
+                if (App.yesNo.editing !== "" && page.isNarrow)
+                    page.scrollTo(yesNo, page.height * 0.3)
+            }
+        }
+        YesNoGroups {
+            visible: page.showsCards
+            width: parent.width
+        }
+        YesNoLegend {
+            visible: page.showsCards
+            width: parent.width
+        }
+        Words {
+            visible: page.showsCards && text !== ""
+            quiet: true
+            font.pixelSize: 14
+            text: App.yesNo.missing
+        }
     }
 
-    Grid {
-        id: split
-        visible: !page.empty
+    Column {
+        visible: !page.empty && !App.asYesNo
         width: parent.width
-        columns: page.width >= 1000 ? 2 : 1
-        columnSpacing: 44
-        rowSpacing: 24
-        readonly property real chartWidth: columns === 2 ? (width - 44) * 0.62 : width
-
-        Column {
-            width: split.chartWidth
-            spacing: 14
-
+        spacing: 6
+        Item {
+            width: parent.width
+            height: Math.max(words.height, scale.visible ? scale.height : 0, compact.visible ? compact.height : 0)
+            // Next to each other where there is room, so that the chart gets the height.
             Flow {
-                width: parent.width
-                spacing: 6
-                PushButton {
-                    text: qsTr("Over time")
-                    leftPadding: page.width < 520 ? 14 : 18
-                    chosen: !App.asYesNo && !App.asGroups
-                    onClicked: App.asGroups ? App.asGroups = false : App.asYesNo = false
+                id: words
+                width: parent.width - (scale.visible ? scale.width + 12 : compact.visible ? compact.width + 10 : 0)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: page.isNarrow ? 0 : 10
+                // Measured apart from the texts: a text that wraps to a width taken from
+                // its own implicitWidth can go round in circles.
+                FontMetrics {
+                    id: headingSize
+                    font: heading.font
                 }
-                PushButton {
-                    text: qsTr("Yes or no")
-                    leftPadding: page.width < 520 ? 14 : 18
-                    chosen: App.asYesNo
-                    onClicked: App.asYesNo = true
+                FontMetrics {
+                    id: detailSize
+                    font: detail.font
                 }
-                // The first time, there is something to set up.
-                PushButton {
-                    visible: App.groups.fits
-                    text: qsTr("My groups")
-                    leftPadding: page.width < 520 ? 14 : 18
-                    chosen: App.asGroups
-                    onClicked: App.groups.made ? App.asGroups = true : page.openGroups()
-                }
-                PushButton {
-                    visible: App.asGroups
-                    text: qsTr("Edit groups")
-                    onClicked: page.openGroups()
-                }
-            }
-            Row {
-                id: ranges
-                readonly property int days: App.memory.days // kept while its screens show
-                spacing: 6
-                Repeater {
-                    model: [[7, qsTr("Week")], [30, qsTr("Month")], [182, page.width < 520 ? qsTr("6 mo.") : qsTr("6 months")],
-                        [365, qsTr("Year")], [0, qsTr("All")]]
-                    PushButton {
-                        required property var modelData
-                        text: modelData[1]
-                        chosen: ranges.days === modelData[0]
-                        leftPadding: page.width < 520 ? 9 : 16
-                        font.pixelSize: page.width < 520 ? 15 : 16
-                        onClicked: App.memory.days = modelData[0]
-                    }
-                }
-            }
-            YesNoRows {
-                id: yesNoRows
-                visible: App.asYesNo
-                width: parent.width
-                onEdit: key => {
-                    App.yesNo.editing = App.yesNo.editing === key ? "" : key
-                    // On a phone the answers to that are further down.
-                    if (App.yesNo.editing !== "" && split.columns === 1)
-                        Qt.callLater(() => page.contentY = Math.max(0, Math.min(page.contentHeight - page.height,
-                            yesNo.mapToItem(page.contentItem, 0, 0).y - page.height * 0.45)))
-                }
-            }
-            Column {
-                visible: !App.asYesNo
-                width: parent.width
                 Words {
+                    id: heading
+                    width: Math.min(Math.ceil(headingSize.advanceWidth(text)) + 2, parent.width)
                     text: chart.heading
-                    font { pixelSize: 20; weight: Font.Bold }
+                    font { pixelSize: page.isNarrow ? 18 : 19; weight: Font.ExtraBold }
                 }
                 Words {
+                    id: detail
+                    width: page.isNarrow ? parent.width
+                                         : Math.min(Math.ceil(detailSize.advanceWidth(text)) + 2, parent.width)
+                    height: page.isNarrow ? implicitHeight : heading.height
+                    verticalAlignment: Text.AlignVCenter
                     quiet: true
                     text: chart.detail
-                    font.pixelSize: 15
+                    font.pixelSize: page.isNarrow ? 14 : 15
                 }
             }
-            MeasureChart {
-                id: chart
-                visible: !App.asYesNo
-                width: parent.width
-                height: Math.max(290, Math.min(440, page.height - 390)) + layersHeight
-                source: App
-                days: ranges.days
-                focus: true
-                activeFocusOnTab: true
-                ink: Theme.ink
-                muted: Theme.muted
-                gridLine: Theme.line
-                pleasant: Theme.up
-                unpleasant: Theme.down
-                layerColor: Theme.layer
-                Accessible.role: Accessible.Chart
-                Accessible.name: App.measureName + ". " + chart.spoken
+            Segments {
+                id: scale
+                visible: !page.isNarrow && chart.canSqueeze
+                anchors.right: parent.right
+                options: [{key: false, text: qsTr("Full scale")}, {key: true, text: qsTr("Compact")}]
+                current: App.chartSettings.compact
+                onChosen: compact => App.chartSettings.compact = compact
             }
-            Words {
-                visible: !App.asYesNo
-                quiet: true
-                text: chart.key
-                font.pixelSize: 14
+            PushButton {
+                id: compact
+                visible: page.isNarrow && chart.canSqueeze
+                anchors.right: parent.right
+                height: 44
+                leftPadding: 12
+                font.pixelSize: 15
+                text: qsTr("Compact")
+                chosen: App.chartSettings.compact
+                Accessible.checkable: true
+                Accessible.checked: chosen
+                Accessible.description: qsTr("Squeezes levels that no day reached.")
+                onClicked: App.chartSettings.compact = !chosen
             }
-            MemoryRows {
-                width: parent.width
-                plotLeft: App.asYesNo ? yesNoRows.plotLeft : chart.plotLeft
-                selectedAt: App.asYesNo ? -1 : chart.selectedAt
-            }
-            DataButtons {}
         }
-        Column {
-            width: split.columns === 2 ? split.width - split.chartWidth - 44 : split.width
-            spacing: 24
-            WizardAnswers {
-                visible: split.columns === 2 && App.wizard.summary !== ""
-                onYourDataWanted: page.openList()
+        MeasureChart {
+            id: chart
+            width: parent.width
+            height: neededHeight
+            levelHeight: page.isNarrow ? 36 : page.height > 1000 ? 56 : 40
+            compact: App.chartSettings.compact
+            source: App
+            days: App.memory.days
+            focus: true
+            activeFocusOnTab: true
+            ink: Theme.ink
+            muted: Theme.muted
+            gridLine: Theme.line
+            pleasant: Theme.up
+            unpleasant: Theme.down
+            layerColor: Theme.layer
+            Accessible.role: Accessible.Chart
+            Accessible.name: App.measureName + ". " + chart.spoken
+        }
+        Words {
+            visible: text !== ""
+            quiet: true
+            text: chart.marks
+            font.pixelSize: 14
+        }
+    }
+    MemoryRows {
+        width: parent.width
+        plotLeft: App.asYesNo ? yesNoRows.plotLeft : chart.plotLeft
+        selectedAt: App.asYesNo ? -1 : chart.selectedAt
+        Component.onCompleted: visible = Qt.binding(() => shown.length > 0 && !page.empty)
+    }
+
+    Rectangle {
+        visible: !page.empty && !(page.isNarrow && App.asYesNo)
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
+    AnswerPanel {
+        id: answers
+        visible: !page.empty && !App.asYesNo && App.memory.counting === ""
+        width: parent.width
+        columns: page.answerColumns
+        days: App.memory.days
+        unfolded: page.unfolded
+        onAddLayer: page.openList()
+        onChangeCity: layers.askCity()
+    }
+    YesNoPanel {
+        id: yesNo
+        visible: !page.empty && App.asYesNo && App.memory.counting === ""
+        width: parent.width
+        columns: page.answerColumns
+        showsAnswer: !page.isNarrow
+        showsGroups: !page.isNarrow && App.yesNo.grouped && yesNoRows.namesSides
+        onAddLayer: page.openList()
+    }
+    MemoryAnswer {
+        id: remembered
+        visible: App.memory.counting !== ""
+        width: Math.min(620, parent.width)
+        Component.onCompleted: if (visible) page.scrollTo(remembered, page.isNarrow ? 20 : page.height * 0.45)
+    }
+
+    // What stays at the bottom while the page scrolls.
+    Column {
+        id: bars
+        parent: page
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        Item {
+            visible: notice.visible
+            width: parent.width
+            height: notice.height + 12 + (bar.visible ? 0 : Math.max(12, page.bottomEdge))
+            ImportNotice {
+                id: notice
+                visible: App.wizard.isNews && !page.empty
+                x: page.isNarrow ? 10 : page.margin
+                width: parent.width - 2 * x
+                onAnswersWanted: answersSheet.open()
             }
-            AnswerPanel {
-                id: answers
-                visible: !App.asYesNo && App.memory.counting === ""
-                width: parent.width
-                days: ranges.days
-                onAddLayer: page.openList()
-                onChangeCity: layers.askCity()
+        }
+        Rectangle {
+            id: bar
+            visible: page.isNarrow && !page.empty
+            width: parent.width
+            height: 64 + page.bottomEdge
+            color: Theme.back
+            Rectangle { width: parent.width; height: 1; color: Theme.line }
+            PushButton {
+                id: yours
+                x: page.margin
+                y: 8
+                width: parent.width - 2 * page.margin - log.width - 10
+                height: 48
+                leftPadding: 10
+                text: App.layerListName
+                badge: App.layers.length > 0 ? App.layers.length : ""
+                Accessible.name: qsTr("%1: choose what is on the chart").arg(App.layerListName)
+                onClicked: list.opened ? list.close() : list.open()
             }
-            YesNoPanel {
-                id: yesNo
-                visible: App.asYesNo && App.memory.counting === ""
-                width: answers.width
-                onAddLayer: page.openList()
+            PushButton {
+                id: log
+                anchors { right: parent.right; rightMargin: page.margin }
+                y: 8
+                width: page.width < 360 ? 92 : 118
+                leftPadding: 10
+                height: 48
+                look: "main"
+                text: qsTr("+ Log")
+                Accessible.name: qsTr("Log a new entry")
+                onClicked: App.showLog()
             }
-            MemoryAnswer {
-                id: remembered
-                visible: App.memory.counting !== ""
-                width: answers.width
-                // On a phone the answer is further down.
-                Component.onCompleted: {
-                    if (visible && split.columns === 1)
-                        Qt.callLater(() => page.contentY = Math.max(0, Math.min(page.contentHeight - page.height,
-                            remembered.mapToItem(page.contentItem, 0, 0).y - 20)))
-                }
-            }
+        }
+    }
+
+    LayerPopup {
+        id: list
+        parent: page.isNarrow ? yours : header.listButton
+        isAbove: page.isNarrow
+        highest: page.isNarrow ? Math.max(240, page.height - 150) : Math.max(240, Math.min(560, page.height - 130))
+        width: Math.min(370, page.width - 2 * page.margin)
+        onWanted: row => {
+            if (row.on)
+                App.removeLayer(row.key)
+            else
+                layers.ask(row)
         }
     }
 
     Binding {
         target: App.yesNo
         property: "days"
-        value: ranges.days
+        value: App.memory.days
     }
 
     GroupsDialog { id: groupsDialog }
+
+    ChartHelp {
+        id: help
+        about: chart.key
+        isNarrow: page.isNarrow
+    }
+
+    Sheet {
+        id: answersSheet
+        WizardAnswers {
+            onClosed: answersSheet.close()
+            onYourDataWanted: {
+                answersSheet.close()
+                page.openList()
+            }
+        }
+    }
 
     LayerDialog {
         id: layers

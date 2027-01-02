@@ -11,10 +11,11 @@ Popup {
     id: popup
 
     property real highest: 480
+    property bool isAbove: false // for a button at the bottom of the screen
     signal wanted(var row)
 
-    y: parent.height + 10
-    x: parent.width - width
+    y: !parent ? 0 : isAbove ? -height - 10 : parent.height + 10
+    x: !parent || isAbove ? 0 : parent.width - width
     width: 370
     height: Math.min(highest, content.y + rows.height + 14 + dots.height)
     margins: 8
@@ -30,6 +31,7 @@ Popup {
         color: Theme.back
         border { width: 1.5; color: Theme.line }
         Rectangle { // points at the button
+            visible: !popup.isAbove
             x: parent.width - 54
             y: -8
             width: 15
@@ -39,6 +41,7 @@ Popup {
             border { width: 1.5; color: Theme.line }
         }
         Rectangle {
+            visible: !popup.isAbove
             x: parent.width - 62
             y: 1.5
             width: 32

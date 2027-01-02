@@ -214,7 +214,15 @@ back, never changes a record.
    bars, yes or no, or words. The values come from a data set, from `daylight`, which
    works them out, or from `weather`, which holds the figures from NASA that
    `weatherlookup` fetched.
-4. `measurechart` draws them all, with the layers below the main measure.
+4. `measurechart` draws them all, with the layers below the main measure. When the user wants
+   it compact, the levels of mood above and below every day on the chart get only a thin strip,
+   with stripes and a broken edge. A level between two others always keeps its height, because
+   the line can pass through it.
+5. `chartsettings` remembers that choice for the device, in `chart-settings.ini` next to My data.
+   It is not in a project, and losing it loses no data.
+6. `ChartPage.qml` has the answer below the chart, in three columns, two or one. Below 700 wide,
+   which is a phone or half of an iPad, the groups of alike days are cards below each other
+   (`YesNoGroups.qml`), and the main buttons are in a bar at the bottom.
 
 **Showing the chart as yes or no**
 
@@ -224,6 +232,7 @@ back, never changes a record.
    their group. `PatternDays` and `PatternShare` in `yesno.h` say when a group is
    alike enough for that.
 3. `yesnomodel` holds the rows, and `yesnochart` draws them. `yesnotext` has the words.
+   `comparisons` in the model has each row against the first one, whatever the others say.
 
 **Showing moods in the user's own groups**
 
@@ -356,7 +365,7 @@ keep all of these without using them.
 | When a link counts as a link | `src/engine/link.cpp` |
 | What is saved of a data set and of a project | `src/engine/project.cpp`, and `src/store/store.cpp` for the database |
 | Which data a project uses, and deleting data | `src/app/projectstore.cpp`, and `src/app/mydatamodel.cpp` for the screen |
-| How the chart looks | `src/app/measurechart.cpp` |
+| How the chart looks | `src/app/measurechart.cpp`, and `src/app/qml/ChartPage.qml` for what is around it |
 | The project list, its folders and its search | `src/app/projectlist.cpp` |
 | The tidy-up screen and importing | `src/app/tidymodel.cpp` |
 | The questions of an import, and when each one is asked | `src/app/wizardmodel.cpp` |
