@@ -6,209 +6,269 @@ import QtQuick
 import QtQuick.Controls.Basic
 import BassetHound
 
-ListView {
+// Every project: the favorites first, and the others in their folders.
+Item {
     id: page
 
     property real bottomEdge: 0
-    readonly property real margin: Math.max(16, Math.min(32, width * 0.03))
-    readonly property real side: Math.max(margin, (width - 900) / 2)
+    readonly property bool isNarrow: width < 700
+    readonly property real margin: isNarrow ? 16 : 24
+    readonly property real wide: Math.min(1340, width - 2 * margin)
+    readonly property real edge: (width - wide) / 2
     readonly property bool first: App.list.total === 0 && App.list.folderCount === 0
+    readonly property bool hasTools: App.list.total > 1 || App.list.narrowed
+    readonly property bool hasMyData: App.myData.items.length > 0
+    readonly property var orders: [qsTr("Last opened"), qsTr("Newest"), qsTr("Name")]
     readonly property var periods: [qsTr("Any time"), qsTr("Past 7 days"), qsTr("Past 30 days"),
         qsTr("Past year"), qsTr("More than a year ago")]
 
-    model: App.list
-    // No row is the current one, so none can take the focus from the search box.
-    currentIndex: -1
-    keyNavigationEnabled: false
-    boundsBehavior: Flickable.StopAtBounds
-    clip: true
-    ScrollBar.vertical: ScrollBar {}
-
-    delegate: ProjectRow {
-        id: row
-        x: page.side
-        width: page.width - 2 * page.side
-        onEditing: {
-            // The row can go away while the dialog is open, so this is a copy.
-            remove.item = { itemId: row.itemId, name: row.name, isFolder: row.isFolder, holds: row.holds,
-                            description: row.description, favorite: row.favorite, count: row.count }
-            edit.openFor(remove.item, row.isFolder)
+    component Find: Search {
+        height: 44
+        placeholderText: qsTr("Find a project or data")
+        text: App.list.search
+        onTextEdited: App.list.search = text
+    }
+    component Sort: PushButton {
+        id: sort
+        height: 44
+        leftPadding: 14
+        text: (page.isNarrow ? qsTr("Sort") : page.orders[App.list.sort]) + " \u25be"
+        Accessible.name: qsTr("Sorted by: %1").arg(page.orders[App.list.sort])
+        onClicked: sorting.opened ? sorting.close() : sorting.open()
+        ActionMenu {
+            id: sorting
+            options: page.orders.map((text, index) => ({key: index, text: text}))
+            current: App.list.sort
+            onChosen: key => App.list.sort = key
         }
     }
 
-    header: Item {
-        width: page.width
-        height: top.height + page.margin + 12
-        // Opening the filters makes this taller. Keep its top in sight.
-        onHeightChanged: Qt.callLater(() => { if (page.contentY < 0) page.positionViewAtBeginning() })
-
-        Column {
-            id: top
-            x: page.side
-            y: page.margin
-            width: parent.width - 2 * page.side
-            spacing: 14
-
-            Title { text: page.first ? qsTr("Basset Hound") : qsTr("Projects") }
-            Words {
-                visible: page.first
-                quiet: true
-                font.pixelSize: 18
-                text: qsTr("Bring in records that have a date, tidy them up, and see them on one chart.")
+    Item {
+        id: header
+        x: page.edge
+        y: page.isNarrow ? 12 : 20
+        width: page.wide
+        height: page.isNarrow && page.hasTools ? 98 : 44
+        Title {
+            anchors { left: parent.left; right: buttons.left; rightMargin: 8 }
+            y: (44 - height) / 2
+            text: page.first ? qsTr("Basset Hound") : qsTr("Projects")
+            font.pixelSize: page.isNarrow ? 24 : 26
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
+        }
+        Row {
+            id: buttons
+            anchors.right: parent.right
+            spacing: 8
+            Find {
+                visible: !page.isNarrow && page.hasTools
+                width: Math.min(300, page.wide * 0.27)
             }
-            // Has to name every way in which data can leave the device. See README.md.
-            Words {
-                visible: page.first
-                quiet: true
-                text: qsTr("Basset Hound keeps your data on this device. Nothing leaves it unless you explicitly turn "
-                         + "on saving data to Apple Health or look up weather data which will need to send the "
-                         + "location of your choosing to the services we use for gathering this information. If you "
-                         + "back up your device, for example to iCloud, the backup includes your Basset Hound data.")
-            }
-            ErrorText { text: App.notice }
+            Sort { visible: !page.isNarrow && page.hasTools }
             PushButton {
-                visible: App.hasCopy
-                text: qsTr("Go on with the copy")
-                onClicked: App.useCopy()
-            }
-            Row {
-                spacing: 10
-                PushButton {
-                    look: "main"
-                    text: qsTr("New project")
-                    onClicked: edit.openFor(null, false)
-                }
-                PushButton {
-                    height: 54
-                    visible: !page.first
-                    text: qsTr("New folder")
-                    onClicked: edit.openFor(null, true)
-                }
-            }
-            PushButton {
-                visible: App.myData.items.length > 0
+                visible: !page.isNarrow && page.hasMyData
+                height: 44
+                leftPadding: 14
                 text: qsTr("My data")
                 onClicked: App.showMyData()
             }
-
-            Grid {
-                id: tools
-                readonly property bool wide: width >= 620
-                visible: App.list.total > 1 || App.list.narrowed
-                width: parent.width
-                columns: 2
-                spacing: 12
-                Field {
-                    id: search
-                    width: tools.width - sorting.width - 12
-                    label: qsTr("Search")
-                    placeholder: tools.wide ? qsTr("Name, description, folder or data") : qsTr("Any word")
-                    hints: Qt.ImhNoPredictiveText
-                    onEdited: text => App.list.search = text
-                    Component.onCompleted: text = App.list.search
-                    Connections {
-                        target: App.list
-                        function onViewChanged() {
-                            if (search.text !== App.list.search)
-                                search.text = App.list.search
-                        }
+            PushButton {
+                visible: !page.first
+                height: 44
+                leftPadding: 14
+                look: "main"
+                font.pixelSize: 16
+                text: "+ " + qsTr("New")
+                Accessible.name: qsTr("New project")
+                onClicked: edit.openFor(null, false)
+            }
+            PushButton {
+                visible: !page.first || more.options.length > 2
+                width: 44
+                height: 44
+                leftPadding: 0
+                font.pixelSize: 13
+                text: "\u2022\u2022\u2022"
+                Accessible.name: qsTr("More")
+                onClicked: more.opened ? more.close() : more.open()
+                ActionMenu {
+                    id: more
+                    options: [page.isNarrow && page.hasMyData ? {key: "data", text: qsTr("My data")} : null,
+                        {key: "folder", text: qsTr("New folder")},
+                        page.hasTools ? {key: "dates", text: qsTr("Filter by date")} : null,
+                        {key: "sample", text: qsTr("Try it with made-up data")},
+                        App.myData.deletedProjects.length > 0 ? {key: "deleted", text: qsTr("Deleted projects")} : null]
+                        .filter(option => option !== null)
+                    onChosen: key => {
+                        if (key === "data")
+                            App.showMyData()
+                        else if (key === "folder")
+                            edit.openFor(null, true)
+                        else if (key === "dates")
+                            dates.open()
+                        else if (key === "sample")
+                            App.openSample()
+                        else
+                            deleted.open()
                     }
                 }
-                Choice {
-                    id: sorting
-                    width: tools.wide ? 200 : 150
-                    label: qsTr("Sort by")
-                    options: [qsTr("Last opened"), qsTr("Newest"), qsTr("Name")]
-                    current: App.list.sort
-                    onChosen: index => App.list.sort = index
-                }
             }
-            Flow {
-                visible: tools.visible
-                width: parent.width
-                spacing: 10
-                PushButton {
-                    text: qsTr("\u2605 Favorites")
-                    chosen: App.list.onlyFavorites
-                    Accessible.name: qsTr("Show only favorites")
-                    Accessible.checkable: true
-                    Accessible.checked: chosen
-                    onClicked: App.list.onlyFavorites = !App.list.onlyFavorites
-                }
-                PushButton {
-                    id: dates
-                    property bool open: App.list.openedFilter > 0 || App.list.createdFilter > 0
-                    text: qsTr("Filter by date")
-                    chosen: App.list.openedFilter > 0 || App.list.createdFilter > 0
-                    Accessible.checkable: true
-                    Accessible.checked: open
-                    onClicked: open = !open
-                }
+        }
+        Find {
+            visible: page.isNarrow && page.hasTools
+            y: 54
+            width: parent.width - order.width - 8
+        }
+        Sort {
+            id: order
+            visible: page.isNarrow && page.hasTools
+            anchors.right: parent.right
+            y: 54
+        }
+    }
+
+    ListView {
+        id: list
+        anchors { top: header.bottom; topMargin: 8; bottom: parent.bottom }
+        x: page.edge - 8 // room for what is pointed at
+        width: page.wide + 8
+        bottomMargin: page.bottomEdge + 16
+        model: App.list
+        // No row is the current one, so none can take the focus from the search box.
+        currentIndex: -1
+        keyNavigationEnabled: false
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: ScrollBar {}
+
+        delegate: ProjectRow {
+            id: row
+            x: 8
+            width: page.wide
+            onMenuWanted: button => {
+                // The row can go away while the menu or a dialog is open, so this is a copy.
+                rowMenu.item = { itemId: row.itemId, name: row.name, isFolder: row.isFolder, holds: row.holds,
+                                 description: row.description, favorite: row.favorite, count: row.count }
+                const place = button.mapToItem(page, button.width, button.height)
+                spot.x = place.x
+                spot.y = place.y
+                rowMenu.open()
             }
-            Grid {
-                visible: tools.visible && dates.open
-                width: parent.width
-                columns: 2
-                spacing: 12
-                Choice {
-                    width: (parent.width - 12) / 2
-                    label: qsTr("Last opened")
-                    options: page.periods
-                    current: App.list.openedFilter
-                    onChosen: index => App.list.openedFilter = index
-                }
-                Choice {
-                    width: (parent.width - 12) / 2
-                    label: qsTr("Created")
-                    options: page.periods
-                    current: App.list.createdFilter
-                    onChosen: index => App.list.createdFilter = index
-                }
-            }
-            Row {
-                visible: App.list.narrowed
-                spacing: 16
+        }
+
+        header: Item {
+            width: list.width
+            height: top.height > 0 ? top.height + 12 : 0
+            // Keep its top in sight when it grows.
+            onHeightChanged: Qt.callLater(() => { if (list.contentY < 0) list.positionViewAtBeginning() })
+            Column {
+                id: top
+                x: 8
+                width: page.first ? Math.min(page.wide, 760) : page.wide
+                spacing: 14
                 Words {
-                    width: implicitWidth
-                    height: 46
-                    verticalAlignment: Text.AlignVCenter
+                    visible: page.first
+                    text: qsTr("Bring in records that have a date, tidy them up, and see them on one chart.")
+                }
+                // Has to name every way in which data can leave the device. See README.md.
+                Words {
+                    visible: page.first
                     quiet: true
-                    text: App.list.matching === 0 ? qsTr("No project matches")
-                        : qsTr("%1 of %2 projects").arg(App.list.matching).arg(App.list.total)
+                    text: qsTr("Basset Hound keeps your data on this device. Nothing leaves it unless you explicitly turn "
+                             + "on saving data to Apple Health or look up weather data which will need to send the "
+                             + "location of your choosing to the services we use for gathering this information. If you "
+                             + "back up your device, for example to iCloud, the backup includes your Basset Hound data.")
                 }
+                ErrorText { text: App.notice }
                 PushButton {
-                    look: "link"
-                    text: qsTr("Show all")
-                    onClicked: App.list.clear()
+                    visible: App.hasCopy
+                    text: qsTr("Go on with the copy")
+                    onClicked: App.useCopy()
+                }
+                Flow {
+                    visible: page.first
+                    width: parent.width
+                    spacing: 12
+                    PushButton {
+                        look: "main"
+                        text: qsTr("New project")
+                        onClicked: edit.openFor(null, false)
+                    }
+                    PushButton {
+                        height: 54
+                        text: qsTr("Try it with made-up data")
+                        onClicked: App.openSample()
+                    }
+                }
+                Row {
+                    visible: App.list.narrowed
+                    spacing: 16
+                    Words {
+                        width: implicitWidth
+                        height: 44
+                        verticalAlignment: Text.AlignVCenter
+                        quiet: true
+                        text: App.list.matching === 0 ? qsTr("No project matches")
+                            : qsTr("%1 of %2 projects").arg(App.list.matching).arg(App.list.total)
+                    }
+                    PushButton {
+                        look: "link"
+                        height: 44
+                        text: qsTr("Show all")
+                        onClicked: App.list.clear()
+                    }
                 }
             }
         }
     }
 
-    footer: Item {
-        width: page.width
-        height: last.height + 2 * page.margin + page.bottomEdge
-        Column {
-            id: last
-            x: page.side
-            y: page.margin
-            PushButton {
-                look: "link"
-                text: qsTr("Try it with made-up data")
-                onClicked: App.openSample()
-            }
-            PushButton {
-                visible: App.myData.deletedProjects.length > 0
-                look: "link"
-                text: qsTr("Deleted projects")
-                onClicked: deleted.open()
+    Item { // where the menu of a row opens
+        id: spot
+        ActionMenu {
+            id: rowMenu
+            property var item: ({})
+            options: [{key: "edit", text: item.isFolder ? qsTr("Edit folder") : qsTr("Edit project")},
+                {key: "delete", text: qsTr("Delete")}]
+            onChosen: key => {
+                remove.item = item
+                if (key === "edit")
+                    edit.openFor(item, item.isFolder)
+                else
+                    remove.open()
             }
         }
     }
-
     EditDialog {
         id: edit
         onRemoving: remove.open()
+    }
+    Sheet {
+        id: dates
+        Words {
+            text: qsTr("Filter by date")
+            font { pixelSize: 24; weight: Font.ExtraBold }
+        }
+        Choice {
+            width: parent.width
+            label: qsTr("Last opened")
+            options: page.periods
+            current: App.list.openedFilter
+            onChosen: index => App.list.openedFilter = index
+        }
+        Choice {
+            width: parent.width
+            label: qsTr("Created")
+            options: page.periods
+            current: App.list.createdFilter
+            onChosen: index => App.list.createdFilter = index
+        }
+        PushButton {
+            width: parent.width
+            chosen: true
+            text: qsTr("Close")
+            onClicked: dates.close()
+        }
     }
     AskDialog {
         id: remove
