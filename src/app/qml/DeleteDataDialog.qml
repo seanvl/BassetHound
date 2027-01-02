@@ -9,6 +9,7 @@ import BassetHound
 // can't come back.
 Sheet {
     id: ask
+    title: qsTr("Delete %1 for good?").arg(ask.data.name ?? "")
 
     readonly property var data: App.deleting
     readonly property bool asked: data.name !== undefined
@@ -24,10 +25,6 @@ Sheet {
     onClosed: App.keepData()
 
     Words {
-        text: qsTr("Delete %1 for good?").arg(ask.data.name ?? "")
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
-    Words {
         text: qsTr("This deletes %1, right away. It can't come back.").arg(ask.data.records ?? "") + " " + (ask.data.used ?? "")
     }
     Words {
@@ -41,17 +38,20 @@ Sheet {
         label: qsTr("To go on, type: %1").arg(ask.data.words ?? "")
         hints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
     }
-    PushButton {
-        text: qsTr("Keep it")
-        width: parent.width
-        chosen: true
-        onClicked: ask.close()
-    }
-    PushButton {
-        text: qsTr("Delete this data")
-        width: parent.width
-        // It looks at `data` too, so that it follows a new question.
-        enabled: ask.asked && App.isRightToDelete(typed.text)
-        onClicked: App.deleteData(typed.text)
-    }
+
+    footer: [
+        PushButton {
+            text: qsTr("Keep it")
+            width: Math.min(implicitWidth, parent.width)
+            chosen: true
+            onClicked: ask.close()
+        },
+        PushButton {
+            text: qsTr("Delete this data")
+            width: Math.min(implicitWidth, parent.width)
+            // It looks at `data` too, so that it follows a new question.
+            enabled: ask.asked && App.isRightToDelete(typed.text)
+            onClicked: App.deleteData(typed.text)
+        }
+    ]
 }

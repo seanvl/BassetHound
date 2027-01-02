@@ -8,6 +8,8 @@ import BassetHound
 // Makes a project or a folder, or changes one.
 Sheet {
     id: dialog
+    title: dialog.itemId === "" ? (dialog.isFolder ? qsTr("New folder") : qsTr("New project"))
+                                   : (dialog.isFolder ? qsTr("Edit folder") : qsTr("Edit project"))
 
     property string itemId: "" // nothing for a new one
     property bool isFolder: false
@@ -58,11 +60,6 @@ Sheet {
             name.input.forceActiveFocus()
     }
 
-    Words {
-        text: dialog.itemId === "" ? (dialog.isFolder ? qsTr("New folder") : qsTr("New project"))
-                                   : (dialog.isFolder ? qsTr("Edit folder") : qsTr("Edit project"))
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
     Field {
         id: name
         width: parent.width
@@ -99,24 +96,30 @@ Sheet {
         onClicked: on = !on
     }
     ErrorText { id: problem }
-    PushButton {
-        look: "main"
-        width: parent.width
-        text: dialog.itemId !== "" ? qsTr("Save") : dialog.isFolder ? qsTr("Create folder") : qsTr("Create project")
-        onClicked: dialog.save()
-    }
-    PushButton {
-        text: qsTr("Cancel")
-        width: parent.width
-        onClicked: dialog.close()
-    }
-    PushButton {
-        look: "link"
-        visible: dialog.itemId !== ""
-        text: dialog.isFolder ? qsTr("Delete this folder") : qsTr("Delete this project")
-        onClicked: {
-            dialog.close()
-            dialog.removing()
+
+    footer: [
+        PushButton {
+            look: "main"
+            height: 46
+            font.pixelSize: 16
+            width: Math.min(implicitWidth, parent.width)
+            text: dialog.itemId !== "" ? qsTr("Save") : dialog.isFolder ? qsTr("Create folder") : qsTr("Create project")
+            onClicked: dialog.save()
+        },
+        PushButton {
+            text: qsTr("Cancel")
+            width: Math.min(implicitWidth, parent.width)
+            onClicked: dialog.close()
+        },
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            look: "link"
+            visible: dialog.itemId !== ""
+            text: dialog.isFolder ? qsTr("Delete this folder") : qsTr("Delete this project")
+            onClicked: {
+                dialog.close()
+                dialog.removing()
+            }
         }
-    }
+    ]
 }

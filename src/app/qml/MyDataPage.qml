@@ -191,6 +191,8 @@ Item {
 
     Sheet {
         id: one
+        title: (one.about.name ?? "") === "" ? qsTr("(no name)") : one.about.name
+        closeText: qsTr("Close")
 
         readonly property var about: App.myDataList.details
         readonly property bool isThere: about.key !== undefined
@@ -200,10 +202,6 @@ Item {
         Component.onCompleted: if (isThere) open()
         onClosed: App.myDataList.picked = ""
 
-        Words {
-            text: (one.about.name ?? "") === "" ? qsTr("(no name)") : one.about.name
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
         Words {
             quiet: true
             text: one.about.about ?? ""
@@ -235,30 +233,16 @@ Item {
                 App.askToDelete(key)
             }
         }
-        PushButton {
-            width: parent.width
-            chosen: true
-            text: qsTr("Close")
-            onClicked: one.close()
-        }
     }
 
     Sheet {
         id: help
-        Words {
-            text: qsTr("My data")
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
+        title: qsTr("My data")
+        closeText: qsTr("Close")
         Words {
             text: qsTr("Everything you imported or logged is here once, and any project can use it. A new entry or a "
                      + "correction counts in all of them.")
         }
         Words { text: qsTr("Tap something to see which projects use it, or to delete it.") }
-        PushButton {
-            width: parent.width
-            chosen: true
-            text: qsTr("Close")
-            onClicked: help.close()
-        }
     }
 }

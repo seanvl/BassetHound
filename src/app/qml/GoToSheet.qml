@@ -9,6 +9,8 @@ import BassetHound
 // Jumps to a month in a long list of entries. Each one says how many entries it has.
 Sheet {
     id: sheet
+    title: qsTr("Go to")
+    closeText: qsTr("Cancel")
 
     signal chosen(int year, int month)
 
@@ -77,22 +79,6 @@ Sheet {
         font.pixelSize: 15
     }
 
-    Item {
-        width: parent.width
-        height: 44
-        Words {
-            anchors { left: parent.left; right: cancel.left; verticalCenter: parent.verticalCenter }
-            text: qsTr("Go to")
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
-        PushButton {
-            id: cancel
-            anchors.right: parent.right
-            height: 44
-            text: qsTr("Cancel")
-            onClicked: sheet.close()
-        }
-    }
     Heading {
         visible: App.entryList.hasDecades
         text: qsTr("Decade")

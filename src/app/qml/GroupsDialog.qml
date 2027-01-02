@@ -8,28 +8,30 @@ import BassetHound
 // Puts the seven levels of mood into groups of the user's own.
 Sheet {
     id: dialog
+    title: qsTr("Group my moods")
 
-    Words {
-        text: qsTr("Group my moods")
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
     Words {
         quiet: true
         text: qsTr("Split or join the levels, and give each group a name of your own. Your records stay as they are.")
     }
     GroupsEditor {}
-    PushButton {
-        look: "main"
-        width: parent.width
-        text: qsTr("Use these groups")
-        onClicked: {
-            if (App.groups.save())
-                dialog.close()
+
+    footer: [
+        PushButton {
+            look: "main"
+            height: 46
+            font.pixelSize: 16
+            width: Math.min(implicitWidth, parent.width)
+            text: qsTr("Use these groups")
+            onClicked: {
+                if (App.groups.save())
+                    dialog.close()
+            }
+        },
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            text: qsTr("Cancel")
+            onClicked: dialog.close()
         }
-    }
-    PushButton {
-        width: parent.width
-        text: qsTr("Cancel")
-        onClicked: dialog.close()
-    }
+    ]
 }

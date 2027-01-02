@@ -61,10 +61,8 @@ Rectangle {
 
     Sheet {
         id: more
-        Words {
-            text: source.modelData.name
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
+        title: source.modelData.name
+        closeText: qsTr("Done")
         HealthSaving {
             visible: source.modelData.savable
             width: parent.width
@@ -80,12 +78,6 @@ Rectangle {
             width: Math.min(implicitWidth, parent.width)
             text: qsTr("How this project reads it: %1").arg(App.recipes.current.name)
             onClicked: source.leaving(() => App.showRecipes())
-        }
-        PushButton {
-            look: "main"
-            width: parent.width
-            text: qsTr("Done")
-            onClicked: more.close()
         }
     }
 }

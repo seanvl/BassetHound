@@ -284,21 +284,13 @@ Item {
 
     Sheet {
         id: help
-        Words {
-            text: qsTr("Manage data")
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
+        title: qsTr("Manage data")
+        closeText: qsTr("Done")
         Words { text: App.tidy.text }
         Words { text: qsTr("A change is saved right away.") }
         Words {
             text: qsTr("What is from memory is something you remember but didn't record. It is background only, in "
                      + "every project that shows it.")
-        }
-        PushButton {
-            look: "main"
-            width: parent.width
-            text: qsTr("Done")
-            onClicked: help.close()
         }
     }
 }

@@ -8,15 +8,12 @@ import BassetHound
 // How to read the chart, for who wants to know.
 Sheet {
     id: help
+    title: qsTr("How to read this chart")
+    closeText: qsTr("Close")
 
     property string about // what the chart says about itself
     property bool isNarrow: false // where the rules are below the groups
 
-    Words {
-        text: qsTr("How to read this chart")
-        font { pixelSize: 24; weight: Font.ExtraBold }
-        Accessible.role: Accessible.Heading
-    }
     Words {
         visible: text !== ""
         text: App.asYesNo ? App.yesNo.note : help.about
@@ -36,11 +33,5 @@ Sheet {
         visible: !App.asYesNo && !App.asGroups
         text: qsTr("Compact takes the height from levels of mood that no day here reached. Those get stripes and a broken edge, "
                  + "and the others keep their height. Full scale shows all seven the same size.")
-    }
-    PushButton {
-        width: parent.width
-        text: qsTr("Close")
-        focus: true
-        onClicked: help.close()
     }
 }

@@ -258,6 +258,7 @@ Page {
 
     Sheet {
         id: copy
+        title: qsTr("Save it in My recipes")
         property string key
         property bool isForChoices: false
         function openForChoices() {
@@ -276,10 +277,6 @@ Page {
             if (field.error === "")
                 close()
         }
-        Words {
-            text: qsTr("Save it in My recipes")
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
         Field {
             id: field
             width: parent.width
@@ -288,16 +285,21 @@ Page {
             onEdited: error = ""
             onAccepted: copy.save()
         }
-        PushButton {
-            look: "main"
-            width: parent.width
-            text: qsTr("Save")
-            onClicked: copy.save()
-        }
-        PushButton {
-            width: parent.width
-            text: qsTr("Cancel")
-            onClicked: copy.close()
-        }
+
+        footer: [
+            PushButton {
+                look: "main"
+                height: 46
+                font.pixelSize: 16
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Save")
+                onClicked: copy.save()
+            },
+            PushButton {
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Cancel")
+                onClicked: copy.close()
+            }
+        ]
     }
 }

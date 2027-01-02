@@ -10,6 +10,8 @@ Sheet {
     id: sheet
 
     property string heading
+    title: heading
+    closeText: qsTr("Cancel")
     property var options: []
     property int usual: 0 // how many of them come first
     signal chosen(string value)
@@ -25,24 +27,6 @@ Sheet {
         chosen(value)
     }
 
-    Item {
-        width: parent.width
-        height: 44
-        Words {
-            anchors { left: parent.left; right: cancel.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            text: sheet.heading
-            wrapMode: Text.NoWrap
-            elide: Text.ElideRight
-            font { pixelSize: 22; weight: Font.ExtraBold }
-        }
-        PushButton {
-            id: cancel
-            anchors.right: parent.right
-            height: 44
-            text: qsTr("Cancel")
-            onClicked: sheet.close()
-        }
-    }
     Search {
         id: search
         width: parent.width

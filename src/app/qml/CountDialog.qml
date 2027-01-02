@@ -8,6 +8,7 @@ import BassetHound
 // Turns a medication into something that is counted.
 Sheet {
     id: dialog
+    title: qsTr("Not a medication")
 
     property string key
     property string source
@@ -27,10 +28,6 @@ Sheet {
         error = ""
     }
 
-    Words {
-        text: qsTr("Not a medication")
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
     Field {
         id: field
         width: parent.width
@@ -70,19 +67,24 @@ Sheet {
             ? qsTr("The records stay as they are, and you can make it a medication again. What you logged here then stays with it.")
             : qsTr("The records stay as they are, and you can make it a medication again at any time.")
     }
-    PushButton {
-        look: "main"
-        width: parent.width
-        text: qsTr("Save")
-        onClicked: {
-            dialog.error = App.countDoses(dialog.key, field.text, dialog.together)
-            if (dialog.error === "")
-                dialog.close()
+
+    footer: [
+        PushButton {
+            look: "main"
+            height: 46
+            font.pixelSize: 16
+            width: Math.min(implicitWidth, parent.width)
+            text: qsTr("Save")
+            onClicked: {
+                dialog.error = App.countDoses(dialog.key, field.text, dialog.together)
+                if (dialog.error === "")
+                    dialog.close()
+            }
+        },
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            text: qsTr("Cancel")
+            onClicked: dialog.close()
         }
-    }
-    PushButton {
-        width: parent.width
-        text: qsTr("Cancel")
-        onClicked: dialog.close()
-    }
+    ]
 }

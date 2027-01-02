@@ -9,31 +9,30 @@ import BassetHound
 Sheet {
     id: ask
 
-    property alias heading: title.text
+    property alias heading: ask.title
     property alias body: words.text
     property alias action: agree.text
     property alias refusal: keep.text
     signal agreed()
 
-    Words {
-        id: title
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
     Words { id: words }
-    PushButton {
-        id: keep
-        text: qsTr("Keep it")
-        width: parent.width
-        chosen: true
-        focus: true
-        onClicked: ask.close()
-    }
-    PushButton {
-        id: agree
-        width: parent.width
-        onClicked: {
-            ask.close()
-            ask.agreed()
+
+    footer: [
+        PushButton {
+            id: keep
+            text: qsTr("Keep it")
+            width: Math.min(implicitWidth, parent.width)
+            chosen: true
+            focus: true
+            onClicked: ask.close()
+        },
+        PushButton {
+            id: agree
+            width: Math.min(implicitWidth, parent.width)
+            onClicked: {
+                ask.close()
+                ask.agreed()
+            }
         }
-    }
+    ]
 }
