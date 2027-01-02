@@ -14,17 +14,19 @@ Page {
 
     onStepChanged: contentY = 0
 
-    PushButton {
-        look: "link"
-        text: "\u2039 " + (page.step === "question" || (page.step === "form" && page.one.key !== undefined && App.memory.from !== "log")
-            ? qsTr("Back") : App.memory.from === "log" ? qsTr("Log a new entry")
-            : App.memory.from === "data" ? qsTr("Manage data") : qsTr("Chart"))
-        onClicked: App.memory.back()
-    }
-    Title {
-        text: page.step === "question" ? qsTr("Count something from memory?")
+    readonly property bool isWide: width >= 900
+    readonly property real half: isWide ? (Math.min(widest, width - 2 * margin) - 24) / 2 : Math.min(widest, width - 2 * margin)
+    widest: 1340
+
+    PageTop {
+        isNarrow: page.width < 700
+        title: page.step === "question" ? qsTr("Count something from memory?")
             : page.step === "one" ? qsTr("From memory")
             : page.one.key !== undefined ? qsTr("Change it") : qsTr("Something from memory")
+        back: page.step === "question" || (page.step === "form" && page.one.key !== undefined && App.memory.from !== "log")
+            ? qsTr("Back") : App.memory.from === "log" ? qsTr("Log a new entry")
+            : App.memory.from === "data" ? qsTr("Manage data") : qsTr("Chart")
+        onBackClicked: App.memory.back()
     }
 
     Column {
@@ -33,7 +35,7 @@ Page {
         spacing: 12
         Words {
             text: page.one.text ?? ""
-            font { pixelSize: 24; weight: Font.ExtraBold }
+            font { pixelSize: 20; weight: Font.Bold }
         }
         Words {
             quiet: true
@@ -42,7 +44,7 @@ Page {
         Card {
             Words {
                 text: qsTr("Background only")
-                font { pixelSize: 21; weight: Font.ExtraBold }
+                font { pixelSize: 18; weight: Font.Bold }
             }
             Words {
                 text: page.one.shown ?? true
@@ -91,10 +93,10 @@ Page {
         active: page.step === "question"
         visible: active
         width: parent.width
-        sourceComponent: Column {
-            spacing: 14
+        sourceComponent: Flow {
+            spacing: 24
             Rectangle {
-                width: parent.width
+                width: page.half
                 height: warning.height + 32
                 radius: 20
                 color: "transparent"
@@ -107,47 +109,51 @@ Page {
                     spacing: 6
                     Words {
                         text: qsTr("Memory is often wrong")
-                        font { pixelSize: 21; weight: Font.ExtraBold }
+                        font { pixelSize: 18; weight: Font.Bold }
                     }
                     Words {
                         text: qsTr("People don't remember a stretch of time very well. How you feel today and a few strong days can color the rest.")
                     }
                 }
             }
-            Words { text: qsTr("You would compare %1 on these days:").arg(page.question.measure ?? "") }
-            Card {
-                Words {
-                    text: qsTr("Days you describe as %1: %2").arg(page.one.text ?? "").arg(page.question.inside ?? 0)
-                    font.weight: Font.Bold
+            Column {
+                width: page.half
+                spacing: 14
+                Words { text: qsTr("You would compare %1 on these days:").arg(page.question.measure ?? "") }
+                Card {
+                    Words {
+                        text: qsTr("Days you describe as %1: %2").arg(page.one.text ?? "").arg(page.question.inside ?? 0)
+                        font.weight: Font.Bold
+                    }
+                    Words {
+                        text: qsTr("Other days, which you said nothing about: %1").arg(page.question.others ?? 0)
+                        font.weight: Font.Bold
+                    }
+                    Words {
+                        visible: text !== ""
+                        quiet: true
+                        text: page.question.leftOut ?? ""
+                    }
                 }
-                Words {
-                    text: qsTr("Other days, which you said nothing about: %1").arg(page.question.others ?? 0)
-                    font.weight: Font.Bold
+                Words { text: qsTr("It counts in this one answer. Next time, the app asks again.") }
+                Tick {
+                    id: understood
+                    text: qsTr("I understand this is my memory, not a record")
                 }
-                Words {
-                    visible: text !== ""
-                    quiet: true
-                    text: page.question.leftOut ?? ""
-                }
-            }
-            Words { text: qsTr("It counts in this one answer. Next time, the app asks again.") }
-            Tick {
-                id: understood
-                text: qsTr("I understand this is my memory, not a record")
-            }
-            Flow {
-                width: parent.width
-                spacing: 12
-                PushButton {
-                    look: "main"
-                    text: qsTr("Keep it as background")
-                    onClicked: App.memory.back()
-                }
-                PushButton {
-                    height: 54
-                    enabled: understood.checked
-                    text: qsTr("Count it this once")
-                    onClicked: App.memory.count()
+                Flow {
+                    width: parent.width
+                    spacing: 12
+                    PushButton {
+                        look: "main"
+                        text: qsTr("Keep it as background")
+                        onClicked: App.memory.back()
+                    }
+                    PushButton {
+                        height: 54
+                        enabled: understood.checked
+                        text: qsTr("Count it this once")
+                        onClicked: App.memory.count()
+                    }
                 }
             }
         }

@@ -5,8 +5,8 @@ A recipe tells Basset Hound how to read one source of data, such as Apple Health
 # Start with a copy
 
 1. In a project, choose Manage data, and then the link under Apple Health that says how this project reads it.
-2. Under the built-in recipe, choose Make my own copy, and give it a name. The copy is a file in the folder My recipes.
-3. Choose Change it to do that in the app. On a computer, you can also open the file with any text editor.
+2. Under the built-in recipe, choose •••, then Make my own copy, and give it a name. The copy is a file in the folder My recipes.
+3. Choose ••• and then Change it to do that in the app. On a computer, you can also open the file with any text editor.
 4. Choose See what changes, and then Use it in this project.
 
 A project keeps a copy of the recipe it uses. If you change the file later, choose it again. Other projects stay as they are.

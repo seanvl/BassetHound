@@ -81,7 +81,7 @@ QVariantList RecipesModel::files() const
             name = file.key.section(u'/', -1);
         QString state;
         if (isUsed)
-            state = tr("This project uses it.");
+            state.clear(); // a mark next to the name says so
         else if (!mistakes.isEmpty())
             state = tr("It can't be used until this is fixed. A project that uses an earlier version keeps that.");
         else if (isSame)
