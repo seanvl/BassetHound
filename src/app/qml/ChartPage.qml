@@ -131,14 +131,26 @@ Page {
                 width: parent.width - (scale.visible ? scale.width + 12 : compact.visible ? compact.width + 10 : 0)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: page.isNarrow ? 0 : 10
+                // Measured apart from the texts: a text that wraps to a width taken from
+                // its own implicitWidth can go round in circles.
+                FontMetrics {
+                    id: headingSize
+                    font: heading.font
+                }
+                FontMetrics {
+                    id: detailSize
+                    font: detail.font
+                }
                 Words {
                     id: heading
-                    width: Math.min(implicitWidth, parent.width)
+                    width: Math.min(Math.ceil(headingSize.advanceWidth(text)) + 2, parent.width)
                     text: chart.heading
                     font { pixelSize: page.isNarrow ? 18 : 19; weight: Font.ExtraBold }
                 }
                 Words {
-                    width: page.isNarrow ? parent.width : Math.min(implicitWidth, parent.width)
+                    id: detail
+                    width: page.isNarrow ? parent.width
+                                         : Math.min(Math.ceil(detailSize.advanceWidth(text)) + 2, parent.width)
                     height: page.isNarrow ? implicitHeight : heading.height
                     verticalAlignment: Text.AlignVCenter
                     quiet: true
