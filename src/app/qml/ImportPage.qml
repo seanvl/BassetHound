@@ -1,169 +1,123 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
-
 import QtQuick
 import QtQuick.Dialogs
 import BassetHound
 
+// The ways to bring data into the open project, side by side where there is room.
 Page {
     id: page
 
-    TopBar { stage: 0 }
-    Title {
-        text: App.hasData ? qsTr("Import data") : qsTr("Bring in your data")
-        topPadding: 12
+    readonly property bool isNarrow: width < 700
+    readonly property bool hasOffer: App.offerList.total > 0
+    readonly property var files: App.log.sources.filter(source => !source.isHealth)
+    readonly property bool byHand: !App.hasData // it has a button of its own by then
+    // What the left side has without a health app: a file, and nothing beside it if that is all.
+    readonly property bool filesLead: !App.hasHealth && !hasOffer
+    readonly property bool hasRight: !filesLead || byHand || files.length > 0
+    readonly property real between: 16
+
+    widest: hasRight ? 1340 : 760
+
+    component Other: ImportChoice {
+        isNarrow: page.isNarrow
+        title: page.files.length > 0 ? qsTr("Another CSV file") : qsTr("A CSV file")
+        text: qsTr("One record a line, with a date. The first line names the columns. Most spreadsheets and apps can save one.")
+        brief: qsTr("One record a line, with a date")
+        button: qsTr("Choose a file")
+        onClicked: dialog.open()
+    }
+    component Known: Repeater {
+        model: page.files
+        ImportChoice {
+            required property var modelData
+            isNarrow: page.isNarrow
+            title: modelData.name
+            text: qsTr("This project has %1. The newest is from %2.").arg(modelData.count).arg(modelData.newest)
+                + " " + qsTr("The app can't check a file by itself, so choose a newer copy. Only what is new is added.")
+            button: qsTr("Choose a newer file")
+            onClicked: dialog.open()
+        }
+    }
+
+    PageTop {
+        isNarrow: page.isNarrow
+        title: App.hasData ? qsTr("Import data") : qsTr("Bring in your data")
+        back: App.hasData ? App.projectName : qsTr("Projects")
+        backName: App.hasData ? qsTr("Back to the chart") : qsTr("Back to projects")
+        note: App.hasData ? "" : page.isNarrow ? qsTr("1 of 3") : qsTr("Step 1 of 3")
+        onBackClicked: App.hasData ? App.showChart() : App.showProjects()
+    }
+    Flow {
+        id: sides
+        width: parent.width
+        spacing: page.between
+        readonly property real most: page.filesLead ? (width - page.between) / 2 : (width - page.between) * 2 / 3
+        Column {
+            width: page.isNarrow || !page.hasRight ? sides.width : sides.most
+            spacing: page.between
+            HealthCard { visible: App.hasHealth }
+            OfferedCard { visible: page.hasOffer }
+            Loader {
+                active: page.filesLead
+                visible: active
+                width: parent.width
+                sourceComponent: page.files.length > 0 ? knownFiles : otherFile
+            }
+        }
+        Column {
+            visible: page.hasRight
+            width: page.isNarrow ? sides.width : sides.width - sides.most - page.between
+            spacing: page.isNarrow ? 0 : page.between
+            Loader {
+                active: !page.filesLead
+                visible: active
+                width: parent.width
+                sourceComponent: knownFiles
+            }
+            Loader {
+                active: !page.filesLead || page.files.length > 0
+                visible: active
+                width: parent.width
+                sourceComponent: otherFile
+            }
+            ImportChoice {
+                visible: page.byHand
+                isNarrow: page.isNarrow
+                title: qsTr("By hand")
+                text: qsTr("One tap a day is enough, such as happy or not. You can bring in a file later.")
+                brief: qsTr("One tap a day is enough")
+                button: qsTr("Start logging")
+                onClicked: App.showLog()
+            }
+        }
+    }
+    Words {
+        visible: !App.hasHealth
+        text: Qt.platform.os === "ios" ? qsTr("Apple Health is not available on this device.")
+            : qsTr("Apple Health import is only available on iPhone and iPad.")
     }
     Words {
         quiet: true
-        font.pixelSize: 18
-        visible: !App.hasData
-        text: qsTr("Start with a file you already have. Every record needs a date, and that is all.")
-    }
-    OfferedCard {}
-    Card {
-        id: health
-        visible: App.hasHealth
-        readonly property var known: App.log.sources.find(source => source.isHealth)
-        property bool choosing: !known // what to bring in
-        Words {
-            text: qsTr("Apple Health")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Words {
-            visible: Boolean(health.known)
-            quiet: true
-            text: !health.known ? "" : qsTr("This project has %1. The newest is from %2.")
-                .arg(health.known.holds).arg(health.known.newest)
-        }
-        PushButton {
-            look: "main"
-            visible: Boolean(health.known)
-            enabled: !App.healthLoading
-            text: App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
-            onClicked: App.checkHealth()
-        }
-        HealthSaving {
-            visible: health.known?.savable ?? false
-            width: parent.width
-        }
-        PushButton {
-            visible: !health.choosing
-            text: qsTr("Choose what to bring in")
-            onClicked: health.choosing = true
-        }
-        Words {
-            visible: health.choosing
-            quiet: true
-            text: qsTr("Pick what to bring in. Your device then asks whether you allow it. Reading "
-                     + "changes nothing there, and the app does not send what you bring in anywhere.")
-        }
-        Flow {
-            visible: health.choosing
-            width: parent.width
-            spacing: 8
-            PushButton {
-                id: mood
-                text: qsTr("Mood")
-                checkable: true
-                checked: true
-                chosen: checked
-            }
-            PushButton {
-                id: sleep
-                text: qsTr("Sleep")
-                checkable: true
-                checked: true
-                chosen: checked
-            }
-            PushButton {
-                id: steps
-                text: qsTr("Steps")
-                checkable: true
-                checked: true
-                chosen: checked
-            }
-            PushButton {
-                id: medications
-                text: qsTr("Medications")
-                checkable: true
-                chosen: checked
-            }
-        }
-        Words {
-            visible: health.choosing && medications.checked
-            quiet: true
-            text: qsTr("Doses you marked as taken or skipped. This needs iOS or iPadOS 26. The first time, your "
-                     + "device asks which medications the app may read. Later you can change that in the Health app.")
-        }
-        PushButton {
-            look: health.known ? "plain" : "main"
-            visible: health.choosing
-            enabled: !App.healthLoading && (mood.checked || sleep.checked || steps.checked || medications.checked)
-            text: App.healthLoading ? qsTr("Reading") : qsTr("Read from Apple Health")
-            onClicked: App.importHealth(mood.checked, sleep.checked, steps.checked, medications.checked)
-        }
-    }
-    Repeater {
-        model: App.log.sources.filter(source => !source.isHealth)
-        Card {
-            id: known
-            required property var modelData
-            Words {
-                text: known.modelData.name
-                font { pixelSize: 21; weight: Font.ExtraBold }
-            }
-            Words {
-                quiet: true
-                text: qsTr("This project has %1. The newest is from %2.").arg(known.modelData.holds).arg(known.modelData.newest)
-                    + " " + qsTr("The app can't check a file by itself, so choose a newer copy. Only what is new is added.")
-            }
-            PushButton {
-                text: qsTr("Choose a newer file")
-                onClicked: files.open()
-            }
-        }
-    }
-    Card {
-        Words {
-            text: App.log.sources.length > 0 ? qsTr("Something else") : qsTr("A CSV file")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Words {
-            quiet: true
-            text: (App.log.sources.length > 0 ? qsTr("A CSV file.") + " " : "") + qsTr("The first line names the columns, and each line after it is one record. Most "
-                     + "spreadsheets and apps can save one.")
-        }
-        PushButton {
-            look: App.log.sources.length > 0 ? "plain" : "main"
-            text: qsTr("Choose a file")
-            onClicked: files.open()
-        }
-    }
-    Card {
-        visible: !App.hasData // it has a button of its own by then
-        Words {
-            text: qsTr("Or log it by hand")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Words {
-            quiet: true
-            text: qsTr("One tap a day is enough, such as happy or not. You can bring in a file later.")
-        }
-        PushButton {
-            text: qsTr("Start logging")
-            onClicked: App.showLog()
-        }
-    }
-    PushButton {
-        look: "link"
-        visible: App.hasData
-        text: qsTr("Back to the chart")
-        onClicked: App.showChart()
+        font.pixelSize: 15
+        text: qsTr("The app does not send what you bring in anywhere.")
+            + (App.hasData ? "" : " " + qsTr("Every record needs a date, and that is all."))
     }
 
+    Component {
+        id: otherFile
+        Other {}
+    }
+    Component {
+        id: knownFiles
+        Column {
+            spacing: page.isNarrow ? 0 : page.between
+            Known {}
+        }
+    }
     FileDialog {
-        id: files
+        id: dialog
         title: qsTr("Choose a CSV file")
         nameFilters: [qsTr("CSV and text files (*.csv *.tsv *.txt)"), qsTr("All files (*)")]
         onAccepted: App.importFile(selectedFile)

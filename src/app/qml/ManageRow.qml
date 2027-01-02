@@ -18,6 +18,7 @@ AbstractButton {
     property bool isMore: false
     property bool isPicked: false
     property bool ticks: false // with a box to tick instead of an arrow
+    property bool isOneOf: false // and only one of them at a time
     property bool switches: false // or with a switch at the end
     property bool isTicked: false // or switched on
     property real aside: 0 // room for what a table shows after the name
@@ -66,6 +67,7 @@ AbstractButton {
             x: row.indent
             anchors.verticalCenter: parent.verticalCenter
             on: row.isTicked
+            isRound: row.isOneOf
         }
         Column {
             anchors {

@@ -164,7 +164,7 @@ the user remembers and did not record (`memorymodel`). `App.healthSaver` is desc
 **Managing data**
 
 `datalist` (`App.dataList`) is the list on that screen (`ManagePage.qml`): what the project
-holds. It also knows which one is picked. Like `chartlist`, `mydatalist`, `loglist` and `entrylist` it is a `longlist`, which has the
+holds. It also knows which one is picked. Like `chartlist`, `mydatalist`, `loglist`, `entrylist` and `picklist` (to choose one or several on the import screen and in the questions) it is a `longlist`, which has the
 groups that open and close, the search, and the rest that keeps a long list short. `ManageDetails.qml` shows that one, from its column in `columnsmodel`. A
 change goes there first, and `AppModel::saveData()` saves it right away. A name that can't
 be used is marked and not saved. If a file can't be written, the app says so, and tries the

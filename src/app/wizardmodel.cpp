@@ -6,7 +6,6 @@
 
 #include "convert.h"
 #include "groups.h"
-#include "names.h"
 #include "recipefile.h"
 #include "recipes.h"
 
@@ -18,7 +17,8 @@
 using namespace basset;
 
 namespace {
-constexpr int LongList = 8; // more choices than this get a search field
+constexpr int ManyGoals = 8; // with more than this, alike ones share a button
+constexpr int ManyMeasures = 5;
 
 // The project's own recipes that leave out one kind of mood.
 const QString KindsId = QStringLiteral("basset-hound/apple-health-moods-");
@@ -48,6 +48,7 @@ WizardModel::WizardModel(TidyModel &tidy, GroupsModel &groups, std::function<con
     , m_tidy(tidy)
     , m_groups(groups)
     , m_project(std::move(project))
+    , m_picks([this] { return picksNow(); }, false)
 {
     connect(&m_tidy, &TidyModel::changed, this, [this] {
         m_moodIsKnown = false;
@@ -149,7 +150,7 @@ QString WizardModel::text() const
         return lines.join(u'\n');
     }
     if (m_step == QStringLiteral("goal"))
-        return tr("Your chart opens on this. Everything else is kept, and you can put it next to it.");
+        return tr("Your chart opens on this. Everything else is kept.");
     if (m_step == QStringLiteral("good"))
         return tr("The app keeps your exact moods, so you can change this any time.");
     if (m_step == QStringLiteral("kinds")) {
@@ -204,88 +205,106 @@ QVariantList WizardModel::options() const
     return {};
 }
 
-static QString nameIn(const QVariantMap &goal)
+QVariantList WizardModel::goals() const
 {
-    return goal[QStringLiteral("name")].toString();
+    return isChanging() ? m_goals : m_tidy.goals();
 }
 
-bool WizardModel::isLong() const
+QString WizardModel::chosenGoal() const
 {
-    return m_step == QStringLiteral("goal") && (isChanging() ? m_goals : m_tidy.goals()).size() > LongList;
+    return !m_goal.isEmpty() || isChanging() ? m_goal : QStringLiteral("with:") + m_tidy.mainKey();
+}
+
+static QString startOf(const QString &key)
+{
+    return key.section(u':', 0, 0);
+}
+
+// Few enough get a button each.
+bool WizardModel::isMany(const QString &what) const
+{
+    const QVariantList all = goals();
+    const auto alike = std::count_if(all.begin(), all.end(), [&what](const QVariant &goal) {
+        return startOf(goal.toMap()[QStringLiteral("key")].toString()) == what;
+    });
+    return all.size() > ManyGoals && alike > (what == QStringLiteral("with") ? ManyMeasures : 1);
 }
 
 QVariantList WizardModel::goalOptions() const
 {
-    const QVariantList goals = isChanging() ? m_goals : m_tidy.goals();
-    const QString usual = isChanging() ? QString() : QStringLiteral("with:") + m_tidy.mainKey();
-    const QString chosen = !m_goal.isEmpty() ? m_goal : usual;
-    const QString first = m_answered.contains(QStringLiteral("goal")) ? QString() : usual;
-    const auto shown = [&](const QVariantMap &goal) {
-        const QString key = goal[QStringLiteral("key")].toString();
-        // The name alone is enough for a measure. A medication can be there for two reasons.
-        const QString name = isLong() && key.startsWith(QStringLiteral("with:")) ? nameIn(goal) : QString();
-        return option(key, name.isEmpty() ? goal[QStringLiteral("text")].toString() : name, {}, key == chosen, key == first && m_goal.isEmpty());
-    };
+    const QString chosen = chosenGoal();
+    const QString usual = m_goal.isEmpty() && !isChanging() && !m_answered.contains(QStringLiteral("goal")) ? chosen : QString();
     QVariantList options;
-    if (!isLong()) {
-        for (const QVariant &goal : goals)
-            options.append(shown(goal.toMap()));
-        return options;
-    }
-    const QString wanted = m_search.simplified();
-    if (!wanted.isEmpty()) {
-        for (const QVariant &goal : goals) {
-            if (nameIn(goal.toMap()).contains(wanted, Qt::CaseInsensitive))
-                options.append(shown(goal.toMap()));
-        }
-        return options;
-    }
-    // Names that start alike go together, and only one of those groups is open.
-    std::vector<std::string> names;
-    const auto isAbout = [&goals](size_t i, const char *what) {
-        return goals[int(i)].toMap()[QStringLiteral("key")].toString().startsWith(QLatin1String(what));
-    };
-    for (size_t i = 0; i < size_t(goals.size()); ++i)
-        names.push_back(isAbout(i, "with:") ? nameIn(goals[int(i)].toMap()).toStdString() : std::string());
-    auto starts = sharedStarts(names);
-    // Of many medications, the first few are in sight and the others one tap away.
-    constexpr int MostInSight = 3;
-    for (const auto &[what, heading] : {std::pair("dose:", tr("Whether another medication helps")),
-                                        std::pair("skip:", tr("When I skip another medication"))}) {
-        int count = 0;
-        for (size_t i = 0; i < starts.size(); ++i) {
-            if (isAbout(i, what) && ++count > MostInSight)
-                starts[i] = heading.toStdString();
-        }
-    }
     QStringList done;
-    for (size_t i = 0; i < starts.size(); ++i) {
-        const QString heading = toQt(starts[i]);
-        if (heading.isEmpty()) {
-            options.append(shown(goals[int(i)].toMap()));
+    const QVariantList all = goals();
+    for (const QVariant &one : all) {
+        const QVariantMap goal = one.toMap();
+        const QString key = goal[QStringLiteral("key")].toString();
+        const QString what = startOf(key);
+        // The first measure is the likeliest one, so it is in sight.
+        if (!isMany(what) || options.isEmpty()) {
+            options.append(option(key, goal[QStringLiteral("text")].toString(), {}, key == chosen, key == usual));
             continue;
         }
-        if (done.contains(heading))
-            continue;
-        done.append(heading);
-        QVariantList members;
-        bool hasChosen = false;
-        for (size_t other = i; other < starts.size(); ++other) {
-            if (starts[other] != starts[i])
-                continue;
-            members.append(shown(goals[int(other)].toMap()));
-            hasChosen = hasChosen || members.last().toMap()[QStringLiteral("chosen")].toBool();
+        if (!done.contains(what)) {
+            done.append(what);
+            QVariantMap many = option(what + QStringLiteral(":*"), what == QStringLiteral("with") ? tr("What goes with something else")
+                                      : what == QStringLiteral("dose") ? tr("Whether a medication helps") : tr("When I skip a medication"),
+                                      {}, false);
+            many[QStringLiteral("picks")] = true;
+            options.append(many);
         }
-        const bool isOpen = m_open == heading || (m_open.isEmpty() && hasChosen);
-        options.append(QVariantMap{{QStringLiteral("heading"), heading}, {QStringLiteral("isOpen"), isOpen},
-                                   {QStringLiteral("hint"), isAbout(i, "with:") ? tr("%1 columns").arg(members.size())
-                                                                              : tr("%1 more").arg(members.size())}});
-        for (const QVariant &member : members) {
-            if (isOpen || member.toMap()[QStringLiteral("chosen")].toBool())
-                options.append(member);
+        if (key == chosen) {
+            for (QVariant &shown : options) {
+                QVariantMap many = shown.toMap();
+                if (many[QStringLiteral("key")] != what + QStringLiteral(":*"))
+                    continue;
+                many[QStringLiteral("chosen")] = true;
+                many[QStringLiteral("hint")] = goal[QStringLiteral("name")];
+                shown = many;
+            }
         }
     }
     return options;
+}
+
+QVariantList WizardModel::picksNow() const
+{
+    QVariantList picks;
+    const QVariantList all = m_picking.isEmpty() ? QVariantList() : goals();
+    for (qsizetype i = 0; i < all.size(); ++i) {
+        QVariantMap goal = all[i].toMap();
+        const QString key = goal[QStringLiteral("key")].toString();
+        if (startOf(key) != m_picking || i == 0)
+            continue;
+        const bool isMeasure = m_picking == QStringLiteral("with");
+        goal[QStringLiteral("kind")] = int(isMeasure ? Kind::Number : Kind::Medication);
+        goal[QStringLiteral("charted")] = isMeasure;
+        picks.append(goal);
+    }
+    return picks;
+}
+
+QString WizardModel::pickTitle() const
+{
+    return m_picking.isEmpty() ? QString() : m_picking == QStringLiteral("with") ? tr("With what?") : tr("Which medication?");
+}
+
+void WizardModel::showPicks()
+{
+    QString picking;
+    if (m_step == QStringLiteral("goal")) {
+        const QVariantList all = goals();
+        const QString chosen = chosenGoal();
+        if (isMany(startOf(chosen)) && !all.isEmpty() && all.first().toMap()[QStringLiteral("key")] != chosen)
+            picking = startOf(chosen);
+    }
+    if (picking != m_picking) {
+        m_picking = picking;
+        m_picks.startOver();
+    }
+    if (isPicking())
+        m_picks.setTicked({chosenGoal()});
 }
 
 bool WizardModel::isReady() const
@@ -295,21 +314,6 @@ bool WizardModel::isReady() const
     return m_step != QStringLiteral("repeats") || m_tidy.repeatsCount() >= 0;
 }
 
-void WizardModel::setSearch(const QString &search)
-{
-    if (search == m_search)
-        return;
-    m_search = search;
-    emit changed();
-}
-
-void WizardModel::toggleGroup(const QString &heading)
-{
-    // "-" is no group, so that the one with the choice in it can fold too.
-    m_open = m_open == heading ? QStringLiteral("-") : heading;
-    emit changed();
-}
-
 void WizardModel::choose(const QString &key)
 {
     if (m_step == QStringLiteral("repeats")) {
@@ -317,9 +321,18 @@ void WizardModel::choose(const QString &key)
     } else if (m_step == QStringLiteral("changed")) {
         m_useNew = key == QStringLiteral("new");
     } else if (m_step == QStringLiteral("goal")) {
-        m_goal = key;
+        QString wanted = key;
+        if (key.endsWith(QStringLiteral(":*"))) {
+            // One of them is chosen from the start, so that there always is an answer.
+            if (startOf(key) == m_picking)
+                return;
+            m_picking = startOf(key);
+            wanted = picksNow().value(0).toMap()[QStringLiteral("key")].toString();
+            m_picks.startOver();
+        }
+        m_goal = wanted;
         if (m_mode == Importing)
-            m_tidy.setGoal(key);
+            m_tidy.setGoal(wanted);
     } else if (m_step == QStringLiteral("good")) {
         m_good = key;
         const QString about = m_mode == Importing ? m_tidy.mainKey() : QStringLiteral("saved");
@@ -330,6 +343,7 @@ void WizardModel::choose(const QString &key)
     } else if (m_step == QStringLiteral("kinds")) {
         m_kinds = key;
     }
+    showPicks();
     emit changed();
 }
 
@@ -359,6 +373,7 @@ bool WizardModel::start()
     m_mode = Importing;
     m_moodIsKnown = false;
     m_step = steps().value(0);
+    showPicks();
     emit changed();
     return !m_step.isEmpty() || m_tidy.nothingNew();
 }
@@ -374,7 +389,7 @@ bool WizardModel::next()
     if (place >= all.size())
         return false;
     m_step = all[place];
-    m_search.clear();
+    showPicks();
     emit changed();
     return true;
 }
@@ -386,7 +401,7 @@ bool WizardModel::back()
     if (place < 0)
         return false;
     m_step = all[place];
-    m_search.clear();
+    showPicks();
     emit changed();
     return true;
 }
@@ -455,6 +470,7 @@ void WizardModel::imported(int things)
     m_isNews = true;
     m_mode = Answered;
     m_step.clear();
+    showPicks();
     m_grouped.clear();
     m_moodIsKnown = false;
     emit changed();
@@ -541,22 +557,27 @@ bool WizardModel::change(const QString &step)
     m_grouped.clear();
     m_mode = Changing;
     m_step = step;
+    m_goalBefore = m_goal;
     m_good = goodNow(*project);
     m_kinds = kindsNow(*project);
     if (m_goal.isEmpty() || m_goal.startsWith(QStringLiteral("with:")))
         m_goal = QStringLiteral("with:") + toQt(project->mainSet.empty() ? project->mainMeasure()->id : project->mainSet);
     if (isGrouping())
         choose(m_good); // opens the groups
+    showPicks();
     emit changed();
     return true;
 }
 
-void WizardModel::stopChanging()
+void WizardModel::stopChanging(bool isSaved)
 {
     if (m_mode != Changing)
         return;
+    if (!isSaved)
+        m_goal = m_goalBefore;
     m_mode = Answered;
     m_step.clear();
+    showPicks();
     emit changed();
 }
 
@@ -577,8 +598,7 @@ void WizardModel::clear()
     m_kinds = QStringLiteral("all");
     m_useNew = true;
     m_grouped.clear();
-    m_search.clear();
-    m_open.clear();
+    m_picking.clear();
     m_summary.clear();
     m_mood.reset();
     m_moodIsKnown = false;

@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "helpers.h"
+#include "store.h"
 
 #include <QTest>
 
@@ -225,6 +226,51 @@ private slots:
         QVERIFY(!app.useData({diary, app.myData()->offered()[0].toMap()[QStringLiteral("key")].toString(),
                               app.myData()->offered()[1].toMap()[QStringLiteral("key")].toString()}).isEmpty());
         QVERIFY(!app.hasData());
+    }
+
+    // The list on the import screen: what is ticked stays until it is used.
+    void theOfferedOnesAreTicked()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        makeTwo(app);
+        app.createProject(QStringLiteral("Third"));
+        QCOMPARE(app.page(), QStringLiteral("import"));
+        PickList &list = *app.offerList();
+        QCOMPARE(list.total(), 2);
+        QVERIFY(list.ticked().isEmpty());
+        const QString mood = keyOf(app, QStringLiteral("Mood"));
+        list.tick(mood);
+        QCOMPARE(list.ticked(), QStringList(mood));
+        list.setSearch(QStringLiteral("sleep")); // out of sight is not taken off
+        QCOMPARE(list.found(), 1);
+        QCOMPARE(list.ticked(), QStringList(mood));
+        list.tick(mood);
+        QVERIFY(list.ticked().isEmpty());
+        list.tickAll();
+        QCOMPARE(list.ticked().size(), 2);
+        list.tickAll();
+        QVERIFY(list.ticked().isEmpty());
+        list.tickAll();
+
+        // When it can't be saved, the ticks are still there for another try.
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        QString error;
+        other->change([&] { // nobody else can write in the meantime
+            error = app.useData(list.ticked());
+            return true;
+        });
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!app.hasData());
+        app.closeProblem();
+        QCOMPARE(list.ticked().size(), 2);
+        QCOMPARE(app.useData(list.ticked()), QString());
+        QVERIFY(app.hasData());
+        app.showImport();
+        QCOMPARE(list.total(), 0);
+        QVERIFY(list.ticked().isEmpty());
     }
 
     void importsFindWhatIsThere()

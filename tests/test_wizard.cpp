@@ -314,20 +314,48 @@ private slots:
         WizardModel &wizard = *app.wizard();
         QCOMPARE(wizard.step(), QStringLiteral("goal"));
         QCOMPARE(app.tidy()->goals().size(), 3 + 8 + 8 + 1);
-        QCOMPARE(wizard.options()[3].toMap()[QStringLiteral("text")].toString(), QStringLiteral("Whether Example H helps"));
-        QCOMPARE(wizard.options().size(), 3 + 4 + 4 + 1); // three of each in sight, and a heading for the others
-        QVERIFY(option(app, QStringLiteral("Whether Example A helps")).isEmpty());
-        wizard.toggleGroup(wizard.options()[6].toMap()[QStringLiteral("heading")].toString());
-        QVERIFY(!option(app, QStringLiteral("Whether Example A helps")).isEmpty());
-        wizard.setSearch(QStringLiteral("example a"));
-        QCOMPARE(wizard.options().size(), 2); // whether it helps, and when it is skipped
-        wizard.choose(option(app, QStringLiteral("Whether Example A helps"))[QStringLiteral("key")].toString());
-        wizard.setSearch({});
-        QVERIFY(option(app, QStringLiteral("Whether Example A helps"))[QStringLiteral("chosen")].toBool());
+        QCOMPARE(wizard.options().size(), 3 + 1 + 1 + 1); // helps, skipped, and just looking
+        QCOMPARE(wizard.options().last().toMap()[QStringLiteral("key")].toString(), QStringLiteral("look"));
+        QVERIFY(!wizard.isPicking());
+        wizard.choose(QStringLiteral("dose:*"));
+        QVERIFY(wizard.isPicking());
+        PickList &picks = *wizard.picks();
+        QCOMPARE(picks.total(), 8);
+        QCOMPARE(picks.ticked().size(), 1); // so that there is an answer
+        QCOMPARE(option(app, QStringLiteral("Whether a medication helps"))[QStringLiteral("hint")].toString(), QStringLiteral("Example H"));
+        picks.setSearch(QStringLiteral("example a"));
+        QCOMPARE(picks.found(), 1);
+        QString key;
+        for (int row = 0; row < picks.rowCount(); ++row) {
+            if (picks.data(picks.index(row), PickList::NameRole) == QStringLiteral("Example A"))
+                key = picks.data(picks.index(row), PickList::KeyRole).toString();
+        }
+        wizard.choose(key);
+        QCOMPARE(picks.ticked(), QStringList(key));
+        QCOMPARE(picks.search(), QStringLiteral("example a")); // the list stays as it is
+        wizard.choose(QStringLiteral("dose:*")); // is there already
+        QCOMPARE(picks.ticked(), QStringList(key));
+        wizard.choose(QStringLiteral("skip:*")); // another list, from its start
+        QCOMPARE(picks.total(), 8);
+        QCOMPARE(picks.search(), QString());
+        QVERIFY(picks.ticked().first().startsWith(QStringLiteral("skip:")));
+        wizard.choose(QStringLiteral("look"));
+        QVERIFY(!wizard.isPicking());
+        wizard.choose(key);
+        QVERIFY(option(app, QStringLiteral("Whether a medication helps"))[QStringLiteral("chosen")].toBool());
         app.skipQuestions();
         QCOMPARE(app.page(), QStringLiteral("choose"));
         app.finishChoosing();
         QCOMPARE(app.layers().first().toMap()[QStringLiteral("name")].toString(), QStringLiteral("Example A"));
+        QCOMPARE(answer(app, QStringLiteral("goal")), QStringLiteral("Whether Example A helps"));
+        // The same list is there for changing the answer, and turning back changes nothing.
+        app.changeAnswer(QStringLiteral("goal"));
+        QVERIFY(wizard.isPicking());
+        QCOMPARE(picks.total(), 8);
+        QCOMPARE(picks.ticked().size(), 1);
+        wizard.choose(QStringLiteral("skip:*"));
+        app.previousQuestion();
+        QVERIFY(!wizard.isPicking());
         QCOMPARE(answer(app, QStringLiteral("goal")), QStringLiteral("Whether Example A helps"));
     }
 
@@ -418,13 +446,20 @@ private slots:
         }
         app.importFile(write(text, QStringLiteral("rooms.csv")));
         WizardModel &wizard = *app.wizard();
-        QVERIFY(wizard.isLong());
-        QCOMPARE(wizard.options().size(), 3 + 4 + 1); // the rooms, the open one, and just looking
-        wizard.toggleGroup(QStringLiteral("Attic"));
-        QCOMPARE(wizard.options().size(), 3 + 4 + 1 + 1); // and the one that is chosen
-        wizard.setSearch(QStringLiteral("noise"));
-        QCOMPARE(wizard.options().size(), 3);
-        wizard.choose(option(app, QStringLiteral("Attic noise"))[QStringLiteral("key")].toString());
+        QCOMPARE(wizard.options().size(), 3); // the first one, something else, and just looking
+        QVERIFY(option(app, QStringLiteral("What goes with Hall light"))[QStringLiteral("chosen")].toBool());
+        wizard.choose(QStringLiteral("with:*"));
+        PickList &picks = *wizard.picks();
+        QCOMPARE(picks.total(), 11);
+        QString noise;
+        picks.setSearch(QStringLiteral("attic noise"));
+        QCOMPARE(picks.found(), 1);
+        for (int row = 0; row < picks.rowCount(); ++row)
+            noise += picks.data(picks.index(row), PickList::KeyRole).toString();
+        wizard.choose(noise);
+        QCOMPARE(wizard.options().size(), 3); // they stay where they are
+        QVERIFY(!option(app, QStringLiteral("What goes with Hall light"))[QStringLiteral("chosen")].toBool());
+        QCOMPARE(option(app, QStringLiteral("What goes with something else"))[QStringLiteral("hint")].toString(), QStringLiteral("Attic noise"));
         app.nextQuestion();
         QCOMPARE(app.measureName(), QStringLiteral("Attic noise"));
         QCOMPARE(app.page(), QStringLiteral("choose"));

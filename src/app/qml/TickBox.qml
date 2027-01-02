@@ -10,15 +10,16 @@ Rectangle {
     id: box
 
     property bool on: false
+    property bool isRound: false // for one of several
 
     width: 26
     height: 26
-    radius: 8
-    color: on ? Theme.ink : "transparent"
-    border { width: 2; color: on ? Theme.ink : Theme.muted }
+    radius: isRound ? 13 : 8
+    color: on && !isRound ? Theme.ink : "transparent"
+    border { width: on && isRound ? 8 : 2; color: on ? Theme.ink : Theme.muted }
     Text {
         anchors.centerIn: parent
-        visible: box.on
+        visible: box.on && !box.isRound
         text: "\u2713"
         color: Theme.back
         font { pixelSize: 17; weight: Font.Bold }
