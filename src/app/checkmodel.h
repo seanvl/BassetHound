@@ -48,6 +48,9 @@ public:
     int unanswered() const;
     QString others() const;
     Q_INVOKABLE void answer(int question, bool yes);
+    // The project with what Health says now about when medications are due, and nothing else new.
+    // Nothing if that did not change.
+    std::optional<basset::Project> withPlans() const;
     // The project with the new data in it, for saving.
     std::optional<basset::Project> finished() const;
 

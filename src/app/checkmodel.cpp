@@ -174,6 +174,16 @@ void CheckModel::answer(int question, bool yes)
     emit changed();
 }
 
+std::optional<Project> CheckModel::withPlans() const
+{
+    const Project *project = m_project();
+    if (!project || m_refresh.plans.empty())
+        return std::nullopt;
+    Project result = *project;
+    applyPlans(m_refresh, result);
+    return result;
+}
+
 std::optional<Project> CheckModel::finished() const
 {
     const Project *project = m_project();

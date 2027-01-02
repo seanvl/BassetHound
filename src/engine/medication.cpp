@@ -59,6 +59,35 @@ std::optional<bool> skippedFrom(std::string_view text)
         return true;
     return std::nullopt;
 }
+
+bool has(const std::vector<Day> &days, Day day)
+{
+    return std::binary_search(days.begin(), days.end(), day);
+}
+
+Day later(Day day, int days)
+{
+    return Day(day.number() + days);
+}
+
+int usualGapOf(const std::vector<Day> &days)
+{
+    DailyValues marked;
+    for (const Day day : days)
+        marked[day] = 1;
+    return Series::from(marked).usualGap();
+}
+
+// Whether the doses came like clockwork, with the same number of days between most of them.
+// Some people take a weekly one without a plan, and the health app then says "as needed".
+bool isRegular(const std::map<Day, DoseDay> &days, int gap)
+{
+    int close = 0;
+    int all = 0;
+    for (auto it = days.begin(); it != days.end() && std::next(it) != days.end(); ++it, ++all)
+        close += std::abs(std::next(it)->first.number() - it->first.number() - gap) <= gap / 6;
+    return gap > 1 && all >= 2 && close * 3 >= all * 2;
+}
 }
 
 std::optional<Dose> readDose(std::string_view text, const Reading &reading)
@@ -107,6 +136,19 @@ bool isLess(const Amounts &a, const Amounts &b)
     return a < b;
 }
 
+void update(DosePlan &plan, const DosePlan &now, bool isKnown)
+{
+    plan.archived = now.archived;
+    if (!isKnown)
+        return;
+    std::vector<Day> due = now.due;
+    if (due.empty())
+        due = plan.due;
+    else
+        due.insert(due.begin(), plan.due.begin(), std::lower_bound(plan.due.begin(), plan.due.end(), now.due.front()));
+    plan = {std::move(due), now.asNeeded, now.archived};
+}
+
 Course courseOf(const std::vector<Record> &records, const Reading &reading)
 {
     Course course;
@@ -128,11 +170,21 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
     if (course.days.empty())
         return course;
     const DoseRules &rules = reading.medication.doses;
-    course.usualGap = rules.gap.value_or(Series::from(marked).usualGap());
-    course.late = rules.late.value_or(course.usualGap / 2);
+    const DosePlan &plan = reading.medication.plan;
+    course.usualGap = Series::from(marked).usualGap();
+    course.asNeeded = plan.asNeeded && plan.due.empty() && !isRegular(course.days, course.usualGap);
+    if (course.asNeeded) {
+        course.usualGap = 1;
+    } else if (rules.gap) {
+        course.usualGap = *rules.gap;
+    } else if (plan.due.size() > 1) { // one day says nothing about how often
+        course.due = plan.due;
+        course.usualGap = usualGapOf(course.due);
+    }
+    course.late = course.asNeeded ? 0 : rules.late.value_or(course.usualGap / 2);
     const bool isWeekly = course.usualGap >= 6 && course.usualGap <= 8;
     course.lasts = course.usualGap * (isWeekly && rules.weeklyLastsThroughOneMissed ? 2 : 1);
-    const int longest = std::max(rules.breakDays, rules.breakGaps * course.usualGap);
+    const int longest = course.asNeeded ? 1 : std::max(rules.breakDays, rules.breakGaps * course.usualGap);
     const Day end = course.days.rbegin()->first;
     std::vector<DoseSpan> stretches;
     for (const auto &[day, dose] : course.days) {
@@ -145,7 +197,9 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
         for (const DoseSpan &stretch : stretches) {
             for (int number = stretch.first.number(); number < stretch.last.number(); ++number) {
                 const Day day(number);
-                if (course.days.count(day))
+                // Before there was a plan, it was taken when it was needed.
+                const bool isBefore = plan.asNeeded && !course.due.empty() && day < course.due.front();
+                if (course.days.count(day) || isBefore || !course.isDue(day))
                     continue;
                 if (reading.medication.unmarked == Unmarked::Unknown)
                     course.unmarked.push_back(day);
@@ -181,9 +235,9 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
             }
         }
         // A weekly dose counts for its week, and maybe for the next one.
-        int last = stretch.last.number() + course.usualGap - 1;
+        int last = course.nextDue(stretch.last).number() - 1;
         if (const auto since = course.sinceTaken(stretch.last); since && course.lastsThroughOneMissed())
-            last = std::max(last, stretch.last.number() - *since + course.lasts - 1);
+            last = std::max(last, course.countsUntil(later(stretch.last, -*since)).number() - 1);
         if (i + 1 < stretches.size())
             last = std::min(last, stretches[i + 1].first.number() - 1);
         span.last = Day(last);
@@ -195,6 +249,47 @@ Course courseOf(const std::vector<Record> &records, const Reading &reading)
     }
     std::sort(course.doses.begin(), course.doses.end(), isLess);
     return course;
+}
+
+bool Course::isDue(Day day) const
+{
+    if (due.empty() || day < due.front() || due.back() < day || has(due, day))
+        return true;
+    // A planned day can be missing at the source. Then the days around it still show it: the ones
+    // before and after, or for some days of every week, the same day in the weeks next to it.
+    const auto isBetween = [&](int apart) { return has(due, later(day, -apart)) && has(due, later(day, apart)); };
+    return isBetween(usualGap) || (usualGap == 1 && isBetween(7));
+}
+
+Day Course::nextDue(Day dose) const
+{
+    if (due.empty() || dose < later(due.front(), -late) || later(due.back(), late) < dose)
+        return later(dose, usualGap);
+    Day planned = dose;
+    if (!has(due, dose)) {
+        const auto after = std::lower_bound(due.begin(), due.end(), dose);
+        planned = after == due.end() ? due.back() : *after;
+        if (after != due.begin() && after != due.end()
+            && dose.number() - std::prev(after)->number() <= planned.number() - dose.number())
+            planned = *std::prev(after);
+    }
+    // A longer time without a planned day is a pause in the plan, and the dose doesn't last for it.
+    const int longest = usualGap == 1 ? 7 : usualGap + late;
+    for (int days = 1; days <= longest; ++days) {
+        const Day day = later(planned, days);
+        if (due.back() < day)
+            break;
+        if (dose < day && isDue(day))
+            return day;
+    }
+    return std::max(later(planned, usualGap), later(dose, 1));
+}
+
+Day Course::countsUntil(Day dose) const
+{
+    const Day next = nextDue(dose);
+    // Through a missed one, a late dose counts no shorter than one that was in time.
+    return lastsThroughOneMissed() ? std::max(later(dose, lasts), nextDue(next)) : next;
 }
 
 std::optional<std::size_t> Course::doseOn(Day day) const
@@ -295,12 +390,14 @@ NameParts splitMedicationName(std::string_view name, const MedicationNames &rule
 static bool stillLasts(const Course &course, Day day)
 {
     const auto since = course.sinceTaken(day);
-    if (!since || *since < course.lasts)
-        return since.has_value();
-    const int last = day.number() - *since;
+    if (!since)
+        return false;
+    const Day until = course.countsUntil(later(day, -*since));
+    if (day < until)
+        return true;
     const auto next = std::find_if(course.days.upper_bound(day), course.days.end(),
                                    [](const auto &one) { return one.second.taken > 0; });
-    return next != course.days.end() && next->first.number() - last <= course.lasts + course.late;
+    return next != course.days.end() && !(later(until, course.late) < next->first);
 }
 
 DailyValues takenDays(const Course &course, Day from, Day to)
@@ -322,9 +419,14 @@ DailyValues takenDays(const Course &course, Day from, Day to)
         bool lasts = false;
         if (next != course.days.begin()) {
             const auto &[last, dose] = *std::prev(next);
+            // It counts until a day that nobody knows about, such as through a weekend after it.
+            const auto unmarked = std::lower_bound(course.unmarked.begin(), course.unmarked.end(), day);
+            if (unmarked != course.unmarked.begin() && last < *std::prev(unmarked))
+                continue;
+            const Day until = course.countsUntil(last);
             const bool isLate = next != course.days.end() && next->second.skipped == 0
-                && next->first.number() - last.number() <= course.usualGap + course.late;
-            lasts = dose.skipped == 0 && (day.number() - last.number() < course.usualGap || isLate);
+                && !(later(until, course.late) < next->first);
+            lasts = dose.skipped == 0 && (day < until || isLate);
         }
         taken[day] = lasts;
     }

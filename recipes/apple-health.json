@@ -134,7 +134,7 @@
         "weeklyLastsThroughOneMissed": true,
         "longBreakAfter": { "timesBetweenDoses": 3, "atLeastDays": 7 },
         "daysWithoutRecord": "unknown",
-        "note": "Example 10 mg and Example 20 mg become one medication called Example. weeklyLastsThroughOneMissed is about one taken about once a week: one missed or skipped dose still counts as taken, and a second in a row does not. daysWithoutRecord is about a medication taken every day."
+        "note": "Example 10 mg and Example 20 mg become one medication called Example. timeBetweenDoses goes by the days when Health had a dose planned, and by the doses themselves where it had none. A number of days here counts instead of both. weeklyLastsThroughOneMissed is about one taken about once a week: one missed or skipped dose still counts as taken, and a second in a row does not. daysWithoutRecord is about a medication taken every day."
       },
 
       "show": {

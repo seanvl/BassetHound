@@ -13,6 +13,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <tuple>
 #include <utility>
 
@@ -65,6 +66,71 @@ std::map<std::string, std::map<When, std::string>> dosesOf(std::vector<HealthRec
         times[when] = text;
     }
     return found;
+}
+
+// When each medication was due, by its name in small letters. Strengths that were joined have a
+// plan together.
+std::map<std::string, DosePlan> plansOf(const HealthRecords &records, const MedicationRecipe &recipe)
+{
+    // Somebody who goes on to another strength may leave the reminders of the old one on, so the
+    // plan of a strength ends with its last marked dose, unless that is the last one of all.
+    struct Strength
+    {
+        std::set<Day> due;
+        std::optional<Day> first;
+        std::optional<Day> last;
+    };
+    std::map<std::string, std::map<std::string, Strength>> strengths;
+    std::map<std::string, DosePlan> plans;
+    const auto keyOf = [&](const std::string &medication) {
+        return lower(splitMedicationName(medication, recipe.names).name);
+    };
+    for (const auto &dose : records.doses) {
+        const std::string key = keyOf(dose.medication);
+        Strength &strength = strengths[key][dose.medication];
+        const Day day = localTime(dose.when).day;
+        strength.first = std::min(strength.first.value_or(day), day);
+        strength.last = std::max(strength.last.value_or(day), day);
+        if (dose.due)
+            strength.due.insert(localTime(*dose.due).day);
+        plans[key].asNeeded = plans[key].asNeeded || dose.asNeeded;
+    }
+    for (const auto &planned : records.planned) {
+        const Day day = localTime(planned.due).day;
+        if (day < records.today) // today's can still be marked
+            strengths[keyOf(planned.medication)][planned.medication].due.insert(day);
+    }
+    for (auto &[key, all] : strengths) {
+        std::optional<Day> last;
+        for (const auto &[name, strength] : all) {
+            if (strength.last)
+                last = std::max(last.value_or(*strength.last), *strength.last);
+        }
+        std::set<Day> due;
+        for (const auto &[name, strength] : all) {
+            if (!strength.last)
+                continue;
+            for (const Day day : strength.due) {
+                // The planned day of the first dose can be a little before it, or after the last.
+                const bool isBefore = all.size() > 1 && day.number() < strength.first->number() - 3;
+                if (!isBefore && (!(*strength.last < day) || *strength.last == *last))
+                    due.insert(day);
+            }
+        }
+        plans[key].due.assign(due.begin(), due.end());
+    }
+    for (auto &[key, plan] : plans) {
+        if (!records.plansKnown)
+            plan = {};
+    }
+    std::map<std::string, bool> archived; // only if all of its strengths are
+    for (const auto &medication : records.medications) {
+        const auto it = archived.emplace(keyOf(medication.name), true).first;
+        it->second = it->second && medication.archived;
+    }
+    for (const auto &[key, isArchived] : archived)
+        plans[key].archived = isArchived;
+    return plans;
 }
 
 // A cell of a CSV file, whatever is in it.
@@ -195,6 +261,7 @@ ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileE
         }
     }
     ImportDraft draft = ImportDraft::read(text, error);
+    draft.plansKnown = records.plansKnown;
     if (!error.title.empty())
         return draft;
     // What the columns are is known here, so nothing is left to a guess.
@@ -221,11 +288,17 @@ ImportDraft readHealth(const HealthRecords &records, const Recipe &recipe, FileE
         draft.readings[i + 1] = reading;
     }
     std::size_t place = columns.size() + 1;
+    const auto plans = recipe.medications ? plansOf(records, *recipe.medications) : std::map<std::string, DosePlan>();
     for (const auto &[name, times] : doses) {
         Reading reading;
         reading.name = name;
         reading.kind = Kind::Medication;
         reading.medication = recipe.medications->choices;
+        const auto plan = plans.find(lower(name));
+        if (plan != plans.end()) {
+            reading.medication.plan = plan->second;
+            draft.plans[place] = plan->second;
+        }
         draft.readings[place++] = reading;
     }
     return draft;

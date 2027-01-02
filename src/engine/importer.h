@@ -77,6 +77,9 @@ public:
     std::vector<ColumnFacts> facts;
     // For a mood column of a health app: see DataSet::aboutDay.
     std::map<std::size_t, std::vector<When>> aboutDay;
+    // For a medication of a health app: when it was due, and whether it is archived there.
+    std::map<std::size_t, DosePlan> plans;
+    bool plansKnown = true; // false if only the archiving is known this time
 
     // Every problem in the file, in order.
     std::vector<Problem> check() const;

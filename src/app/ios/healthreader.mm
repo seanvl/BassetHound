@@ -38,6 +38,7 @@ constexpr int ForMedicationList = 10;
 constexpr int ForQuestion = 180; // while no panel is open, as the user may take long to choose
 constexpr int BetweenLooks = 5; // whether the question was answered without Health saying so
 constexpr int ForRecords = 60; // since the last answer
+constexpr int ForPlans = 20; // the rest can do without them
 
 void after(double seconds, dispatch_block_t then)
 {
@@ -96,6 +97,25 @@ const char *stageOf(NSInteger value)
         return "asleep";
     }
 }
+
+#ifdef BASSET_HAS_MEDICATIONS
+API_AVAILABLE(ios(26.0))
+std::string nameOf(HKUserAnnotatedMedication *medication)
+{
+    return medication.medication.displayText.UTF8String ?: "";
+}
+
+// A dose only has the code of its medication.
+API_AVAILABLE(ios(26.0))
+HKUserAnnotatedMedication *medicationOf(HKMedicationDoseEvent *dose, NSArray<HKUserAnnotatedMedication *> *medications)
+{
+    for (HKUserAnnotatedMedication *medication in medications) {
+        if ([medication.medication.identifier isEqual:dose.medicationConceptIdentifier])
+            return medication;
+    }
+    return nil;
+}
+#endif
 
 class AppleHealth : public HealthReader
 {
@@ -408,8 +428,12 @@ private:
                 if (!done && !error)
                     return;
                 isOver = true;
-                if (self && !error && all.count > 0)
+                if (self && !error && all.count > 0) {
+                    for (HKUserAnnotatedMedication *medication in all)
+                        answers->records.medications.push_back({nameOf(medication), bool(medication.isArchived)});
                     self->doses(all, group, answers);
+                    self->plans(all, group, answers);
+                }
                 if (!error && all.count == 0 && answers->needsMedications)
                     answers->noMedications = true;
                 answered(what, group, answers, error);
@@ -433,14 +457,58 @@ private:
             const bool skipped = dose.logStatus == HKMedicationDoseEventLogStatusSkipped;
             if (!skipped && dose.logStatus != HKMedicationDoseEventLogStatusTaken)
                 return;
-            for (HKUserAnnotatedMedication *medication in medications) {
-                if ([medication.medication.identifier isEqual:dose.medicationConceptIdentifier]) {
-                    answers->records.doses.push_back({moment(dose.startDate, dose),
-                                                      medication.medication.displayText.UTF8String ?: "",
-                                                      dose.doseQuantity ? dose.doseQuantity.doubleValue : 1, skipped});
-                    return;
-                }
+            if (HKUserAnnotatedMedication *medication = medicationOf(dose, medications)) {
+                HealthRecords::Dose record{moment(dose.startDate, dose), nameOf(medication),
+                                           dose.doseQuantity ? dose.doseQuantity.doubleValue : 1, skipped};
+                if (dose.scheduledDate)
+                    record.due = moment(dose.scheduledDate, dose);
+                record.asNeeded = dose.scheduleType == HKMedicationDoseEventScheduleTypeAsNeeded;
+                answers->records.doses.push_back(record);
             }
+        });
+    }
+
+    // When the doses that the user never marked were due. Without an answer, the rest is still
+    // right, so this neither fails nor holds up the others for long.
+    API_AVAILABLE(ios(26.0))
+    void plans(NSArray<HKUserAnnotatedMedication *> *medications, dispatch_group_t group,
+               const std::shared_ptr<Answers> &shared)
+    {
+        const std::shared_ptr<Answers> answers = shared; // the block needs a copy of its own
+        NSPredicate *unmarked = [HKQuery predicateForMedicationDoseEventWithStatuses:
+            [NSSet setWithObjects:@(HKMedicationDoseEventLogStatusNotInteracted),
+                                  @(HKMedicationDoseEventLogStatusNotificationNotSent),
+                                  @(HKMedicationDoseEventLogStatusSnoozed), @(HKMedicationDoseEventLogStatusNotLogged), nil]];
+        NSString *what = tr("when doses were due").toNSString();
+        __block bool isOver = false;
+        const auto finish = ^(NSArray<HKSample *> *found, bool isKnown) {
+            if (isOver)
+                return;
+            isOver = true;
+            answers->records.plansKnown = isKnown;
+            for (HKSample *sample in found) {
+                HKMedicationDoseEvent *dose = static_cast<HKMedicationDoseEvent *>(sample);
+                HKUserAnnotatedMedication *medication = medicationOf(dose, medications);
+                if (medication && dose.scheduledDate)
+                    answers->records.planned.push_back({moment(dose.scheduledDate, dose), nameOf(medication)});
+            }
+            answered(what, group, answers, nil);
+        };
+        HKSampleQuery *query = [[HKSampleQuery alloc] initWithSampleType:HKObjectType.medicationDoseEventType
+                                                               predicate:unmarked
+                                                                   limit:HKObjectQueryNoLimit
+                                                         sortDescriptors:nil
+                                                          resultsHandler:^(HKSampleQuery *, NSArray<HKSample *> *found,
+                                                                           NSError *error) {
+            const bool isKnown = !error || error.code == HKErrorNoData;
+            dispatch_async(dispatch_get_main_queue(), ^{ finish(found, isKnown); });
+        }];
+        run(query, what, group, answers);
+        HKHealthStore *store = m_store;
+        after(ForPlans, ^{
+            if (!isOver)
+                [store stopQuery:query];
+            finish(nil, false);
         });
     }
 #endif

@@ -264,6 +264,12 @@ Refresh lookForNews(const Project &project, const ImportDraft &draft, const Reci
             refresh.others.push_back(name);
             continue;
         }
+        if (const auto plan = draft.plans.find(column); plan != draft.plans.end()) {
+            DosePlan now = set->reading.medication.plan;
+            update(now, plan->second, draft.plansKnown);
+            if (!(now == set->reading.medication.plan))
+                refresh.plans[static_cast<std::size_t>(set - project.dataSets.begin())] = std::move(now);
+        }
         const auto theirs = draft.records(column, true);
         // Nothing at all most likely means that the app is not allowed to read it.
         if (set->reading.kind == Kind::LeaveOut || theirs.empty())
@@ -285,8 +291,15 @@ Refresh lookForNews(const Project &project, const ImportDraft &draft, const Reci
     return refresh;
 }
 
+void applyPlans(const Refresh &refresh, Project &project)
+{
+    for (const auto &[place, plan] : refresh.plans)
+        project.dataSets[place].reading.medication.plan = plan;
+}
+
 void apply(const Refresh &refresh, Project &project)
 {
+    applyPlans(refresh, project);
     for (const News &news : refresh.news) {
         DataSet &set = project.dataSets[news.set];
         for (const Record &record : news.added)

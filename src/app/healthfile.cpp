@@ -52,7 +52,13 @@ public:
         for (const QJsonValue &hour : rows(kinds.steps, "stepHours"))
             records.stepHours.push_back({moment(hour[0]), hour[1].toDouble()});
         for (const QJsonValue &dose : rows(kinds.medications, "doses"))
-            records.doses.push_back({moment(dose[0]), dose[1].toString().toStdString(), dose[2].toDouble(1), dose[3].toBool()});
+            records.doses.push_back({moment(dose[0]), dose[1].toString().toStdString(), dose[2].toDouble(1), dose[3].toBool(),
+                                     dose[4].isString() ? std::optional(moment(dose[4])) : std::nullopt, dose[5].toBool()});
+        for (const QJsonValue &planned : rows(kinds.medications, "planned"))
+            records.planned.push_back({moment(planned[0]), planned[1].toString().toStdString()});
+        for (const QJsonValue &medication : rows(kinds.medications, "medications"))
+            records.medications.push_back({medication[0].toString().toStdString(), medication[1].toBool()});
+        records.plansKnown = !kinds.medications || json[QStringLiteral("plansKnown")].toBool(true);
         emit finished(records, {});
     }
 

@@ -50,6 +50,10 @@ struct Refresh
     std::vector<std::string> others; // columns that the project has no data set for
     std::map<std::size_t, std::vector<When>> aboutDay; // see DataSet::aboutDay
 
+    // What the source says now about when medications are due, where that is something else. It is
+    // no question and no news, so it is saved apart from those, see applyPlans().
+    std::map<std::size_t, DosePlan> plans;
+
     bool nothingNew() const { return news.empty() && questions.empty(); }
 };
 
@@ -68,5 +72,6 @@ Refresh lookForNews(const Project &project, const ImportDraft &draft, const Reci
 // Puts the news in the project, and does what the answers say. A value that gives way moves
 // to `replaced`. The user's own choice is marked as `here`, so it is not a question again.
 void apply(const Refresh &refresh, Project &project);
+void applyPlans(const Refresh &refresh, Project &project);
 
 }
