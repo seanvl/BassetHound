@@ -42,7 +42,7 @@ QVariantMap MemoryText::of(const DataSet &measure, const Reading &reading, const
                           : tr("There were fewer days with \u201c%2\u201d in the time you describe as %1"))
                   : (isUp ? tr("%2 was higher in the time you describe as %1") : tr("%2 was lower in the time you describe as %1"));
     // Both at once, because the user's words can have a %1 in them too.
-    const QString sentence = isMood ? found.arg(words) : found.arg(words, isYesNo ? YesNoText::yesAnswer(measure.reading) : name);
+    const QString sentence = isMood ? found.arg(words) : found.arg(words, isYesNo ? YesNoText::yesAnswer(reading) : name);
     QString said;
     switch (result.verdict) {
     case Verdict::NotEnoughData:
@@ -75,7 +75,7 @@ QVariantMap MemoryText::of(const DataSet &measure, const Reading &reading, const
                 {QStringLiteral("name"), place == 1 ? tr("Days you describe") : tr("Other days")},
                 {QStringLiteral("days"), (place == 1 ? tr("%1, from memory") : tr("%1, nothing said")).arg(days)},
                 {QStringLiteral("value"), isMood ? toQt(moodLevelName(moodLevel(side.average)))
-                     : isYesNo ? tr("%1% %2").arg(std::lround(side.average * 100)).arg(YesNoText::yesAnswer(measure.reading))
+                     : isYesNo ? tr("%1% %2").arg(std::lround(side.average * 100)).arg(YesNoText::yesAnswer(reading))
                      : reading.unit.empty() ? number : number + u' ' + toQt(reading.unit)},
                 {QStringLiteral("share"), largest > 0 ? side.average / largest : 0.0},
                 {QStringLiteral("remembered"), place == 1}});

@@ -239,13 +239,18 @@ QString AppModel::measureName() const
 Reading AppModel::measureReading() const
 {
     const DataSet *set = mainMeasure();
-    return !set ? Reading() : asGroups() ? set->reading.asMood() : chartReading(*set);
+    return !set ? Reading() : asGroups() ? set->reading.asMood() : basset::measureReading(*set);
+}
+
+DailyValues AppModel::measureDays() const
+{
+    const DataSet *set = mainMeasure();
+    return set ? basset::measureDays(*current(), *set, measureReading()) : DailyValues();
 }
 
 Series AppModel::measureSeries(int days) const
 {
-    const DataSet *set = mainMeasure();
-    const Series all = set ? Series::from(daily(set->shown(), measureReading())) : Series();
+    const Series all = mainMeasure() ? Series::from(measureDays()) : Series();
     return days > 0 ? all.last(size_t(days)) : all;
 }
 
@@ -1309,8 +1314,6 @@ void AppModel::makeMedication(const QString &id)
         if (toQt(set.id) != id || !cameAsMedication(set))
             continue;
         basset::makeMedication(set);
-        if (project.mainSet == set.id)
-            project.mainSet.clear();
         const DataSet changed = set;
         if (keep(project))
             m_tidy.showAgain(changed);

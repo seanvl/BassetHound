@@ -24,4 +24,6 @@ public:
     // choices hours and morningUntil with what can be picked.
     static QVariantMap of(const basset::Project &project, const basset::DataSet &set,
                           const ChartLayer &layer, const basset::Series &series);
+    // Which days count as taken and which don't.
+    static QString whenTaken(const basset::Course &course);
 };

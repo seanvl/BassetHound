@@ -22,7 +22,8 @@ about screens or where files are kept, so it builds and is tested by itself with
 
 - **My data** is everything the user imported or logged. Each data set is there once.
 - A **project** is a view of some of My data, with settings of its own, and opens on one
-  data set, its **main measure**.
+  data set, its **main measure**. That is a mood, a number or a yes or no, unless the user
+  chooses something else, which can be anything but a note.
 - A **data set** is one thing that was recorded, such as mood or hours of sleep. A
   file with five columns next to the dates becomes up to five data sets.
 - A **record** is one value with its date, and a time if there is one. The value is
@@ -223,6 +224,8 @@ back, never changes a record.
 1. `column` turns the records of the main measure into one value a day. `combineChoices`
    says which ways to do that make sense for it, so moods and yes answers are never added
    up. The figures of a day are combined first, and only then turned into a yes or a no.
+   A medication, words and spans of dates have no scale, so `measureReading` and `measureDays`
+   in `project` make them a yes or no for each day, or the amount taken.
 2. `series` puts those days in a row, with gaps where nothing was recorded.
 3. `chartlayer` does the same for each layer, and says whether it is drawn as a line,
    bars, yes or no, or words. The values come from a data set, from `daylight`, which

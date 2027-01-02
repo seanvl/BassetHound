@@ -195,6 +195,22 @@ void TidyModel::showDraft()
     m_columns.setColumns(columns);
 }
 
+// What the chart opened on before stays on it, in the place of what it opens on now.
+static void openOn(Project &project, const std::string &main)
+{
+    const DataSet *before = project.mainMeasure();
+    const ChartItem old = before ? before->id : std::string();
+    const bool isOther = before && before->id != main;
+    project.mainSet = main;
+    if (!isOther || !project.canShow(old) || project.shows(old))
+        return;
+    const auto place = std::find(project.layers.begin(), project.layers.end(), ChartItem(main));
+    if (place == project.layers.end())
+        project.layers.insert(project.layers.begin(), old);
+    else
+        *place = old;
+}
+
 std::optional<Project> TidyModel::finished()
 {
     if (!m_project())
@@ -306,7 +322,7 @@ std::optional<Project> TidyModel::finished()
                 project.view.reset();
             reading = columns[i].reading;
         }
-        project.mainSet = main.toStdString();
+        openOn(project, main.toStdString());
     }
     return project;
 }
@@ -519,12 +535,17 @@ void TidyModel::setRepeatsCount(int count)
 QVariantList TidyModel::mainChoices() const
 {
     QVariantList choices;
+    const Project *project = m_project();
+    const DataSet *main = project ? project->mainMeasure() : nullptr;
+    // Most people would never open the chart on a medication or a word, so those are only
+    // among them once they were chosen.
+    const auto isChosen = [&](const QString &key) { return key == m_mainKey || (main && key == toQt(main->id)); };
     const auto add = [&](const QString &key, const Reading &reading) {
-        if (reading.canBeMain())
+        if (reading.canBeMain() || (reading.canBeChosen() && isChosen(key)))
             choices.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
                                        {QStringLiteral("rank"), reading.mainRank()}});
     };
-    if (const Project *project = m_project(); project && m_draft) {
+    if (project && m_draft) {
         for (const DataSet &set : project->dataSets)
             add(toQt(set.id), set.reading);
     }

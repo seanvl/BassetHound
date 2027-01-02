@@ -68,6 +68,33 @@ QByteArray days(bool withOthers = false)
     }
     return text;
 }
+
+QString idOf(AppModel &app, const QString &name)
+{
+    for (const QVariant &item : app.myData()->items()) {
+        if (item.toMap()[QStringLiteral("name")] == name)
+            return item.toMap()[QStringLiteral("key")].toString();
+    }
+    return {};
+}
+
+void start(AppModel &app, const QByteArray &text)
+{
+    app.createProject(QStringLiteral("Mine"));
+    app.importFile(write(text));
+    QVERIFY(app.finishTidy());
+    app.finishChoosing();
+}
+
+// What the button in Manage data does.
+void openOn(AppModel &app, const QString &name)
+{
+    app.editData();
+    app.tidy()->setMainKey(idOf(app, name));
+    QVERIFY(app.saveData());
+    QVERIFY(app.closeData());
+    QCOMPARE(app.measureName(), name);
+}
 }
 
 class TestMedication : public QObject
@@ -430,6 +457,145 @@ private slots:
         QCOMPARE(row.days.at(Day(first.number() + 21)), true);
         QCOMPARE(row.days.at(Day(first.number() + 55)), true);
         QCOMPARE(row.days.at(Day(first.number() + 56)), false);
+    }
+
+    void theChartOpensOnAMedication()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        start(app, days());
+        QCOMPARE(app.measureName(), QStringLiteral("Mood")); // never a medication by itself
+        const size_t layers = app.shownLayers().size();
+        openOn(app, QStringLiteral("Pill"));
+        QVERIFY(!layerKey(app, QStringLiteral("Mood")).isEmpty()); // it is still on the chart
+        QCOMPARE(app.shownLayers().size(), layers);
+
+        const auto on = [&](int month, int day) -> std::optional<double> {
+            const DailyValues values = app.measureDays();
+            const auto it = values.find(*Day::from(2025, month, day));
+            return it == values.end() ? std::nullopt : std::optional(it->second);
+        };
+        QCOMPARE(on(1, 5), 0.0); // before the first dose
+        QCOMPARE(on(1, 31), 0.0); // skipped
+        QCOMPARE(on(2, 1), 1.0);
+        QVERIFY(!on(2, 12)); // no record, and so nobody knows
+        // Both views say the same about every day.
+        app.setAsYesNo(true);
+        const auto &row = app.yesNo()->rows()[0];
+        QCOMPARE(row.rule.yes, std::string("Pill taken"));
+        QCOMPARE(row.days.size(), app.measureDays().size());
+        for (const auto &[day, taken] : app.measureDays())
+            QCOMPARE(row.days.at(day), taken == 1);
+        app.setAsYesNo(false);
+
+        const QVariantMap answer = app.layerAnswer(layerKey(app, QStringLiteral("Mood")), 0);
+        QVERIFY(!answer[QStringLiteral("groups")].toList().isEmpty());
+        QVERIFY(answer[QStringLiteral("groups")].toList()[0].toMap()[QStringLiteral("value")].toString().endsWith(QStringLiteral("% Taken")));
+        QVERIFY(answer[QStringLiteral("how")].toString().contains(QStringLiteral("with a skipped dose")));
+
+        // The user says what the days without a record were.
+        app.editData();
+        app.tidy()->columns()->setUnmarked(rowNamed(app.tidy()->columns(), QStringLiteral("Pill")), int(Unmarked::Skipped));
+        QVERIFY(app.saveData() && app.closeData());
+        QCOMPARE(on(2, 12), 0.0);
+
+        openOn(app, QStringLiteral("Mood")); // and back
+        QVERIFY(!layerKey(app, QStringLiteral("Pill")).isEmpty());
+        QCOMPARE(app.shownLayers().size(), layers);
+    }
+
+    void theChartShowsHowMuchWasTaken()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        start(app, days());
+        app.setByDose(layerKey(app, QStringLiteral("Pill")), true);
+        openOn(app, QStringLiteral("Pill"));
+        QCOMPARE(app.measureReading().kind, Kind::Number);
+        QCOMPARE(app.measureReading().unit, std::string("mg"));
+        const DailyValues values = app.measureDays();
+        QCOMPARE(values.at(*Day::from(2025, 1, 5)), 0.0);
+        QCOMPARE(values.at(*Day::from(2025, 1, 31)), 0.0);
+        QCOMPARE(values.at(*Day::from(2025, 2, 1)), 10.0);
+        QCOMPARE(values.at(*Day::from(2025, 4, 2)), 20.0);
+        QVERIFY(!app.layerAnswer(layerKey(app, QStringLiteral("Mood")), 0).isEmpty());
+    }
+
+    void withoutTheAmountItIsTakenOrNot()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        QByteArray text = "Date,Mood,Pill\n";
+        for (int i = 1; i <= 28; ++i)
+            text += "2025-01-" + QByteArray::number(i).rightJustified(2, '0') + ",5," + (i < 9 ? "10 mg" : i < 19 ? "2 mL" : "taken") + '\n';
+        start(app, text);
+        app.setByDose(layerKey(app, QStringLiteral("Pill")), true);
+        openOn(app, QStringLiteral("Pill"));
+        QCOMPARE(app.measureReading().kind, Kind::YesNo);
+        QCOMPARE(app.measureDays().size(), size_t(28));
+    }
+
+    void theChartStaysOnItAfterAnotherImport()
+    {
+        QTemporaryDir folder;
+        {
+            AppModel app(folder.path());
+            start(app, days());
+            openOn(app, QStringLiteral("Pill"));
+            app.importFile(write("Date,Walk\n2025-01-01,3\n2025-01-02,4\n", QStringLiteral("walk.csv")));
+            QVERIFY(app.finishTidy());
+            app.finishChoosing();
+            QCOMPARE(app.measureName(), QStringLiteral("Pill"));
+        }
+        AppModel again(folder.path()); // and after the app was closed
+        again.openProject(again.list()->index(0).data(ProjectList::IdRole).toString());
+        QCOMPARE(again.measureName(), QStringLiteral("Pill"));
+        // Without it, the chart goes back to what it would open on by itself.
+        again.takeOut(idOf(again, QStringLiteral("Pill")));
+        QCOMPARE(again.measureName(), QStringLiteral("Mood"));
+    }
+
+    void nothingChangesIfItCantBeSaved()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        start(app, days());
+        const auto layers = app.shownLayers();
+        app.editData();
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        other->change([&] { // nobody else can write in the meantime
+            app.tidy()->setMainKey(idOf(app, QStringLiteral("Pill")));
+            app.saveData();
+            return true;
+        });
+        QVERIFY(!app.problem().isEmpty());
+        QCOMPARE(app.measureName(), QStringLiteral("Mood"));
+        QCOMPARE(app.shownLayers(), layers);
+    }
+
+    void theChartOpensOnWordsAndDates()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        QByteArray text = "Date,Mood,Place\n";
+        for (int i = 1; i <= 28; ++i)
+            text += "2025-01-" + QByteArray::number(i).rightJustified(2, '0') + ',' + QByteArray::number(1 + i % 5) + ',' + (i % 3 ? "home" : "work") + '\n';
+        start(app, text);
+        openOn(app, QStringLiteral("Place"));
+        QCOMPARE(app.measureReading().yes.yes, std::string("home"));
+        QCOMPARE(app.measureDays().at(*Day::from(2025, 1, 1)), 1.0);
+        QCOMPARE(app.measureDays().at(*Day::from(2025, 1, 3)), 0.0);
+        app.showLog();
+        QVERIFY(app.log()->logSpan({}, QStringLiteral("Trip"), QStringLiteral("2025-01-05"), QStringLiteral("2025-01-07")));
+        app.showChart();
+        openOn(app, QStringLiteral("Trip"));
+        QCOMPARE(app.measureDays().size(), size_t(28));
+        QCOMPARE(app.measureDays().at(*Day::from(2025, 1, 6)), 1.0);
+        QCOMPARE(app.measureDays().at(*Day::from(2025, 1, 8)), 0.0);
+        const QVariantMap answer = app.layerAnswer(layerKey(app, QStringLiteral("Mood")), 0);
+        QVERIFY(answer[QStringLiteral("how")].toString().contains(QStringLiteral("Every day of Trip counts as a yes")));
     }
 };
 

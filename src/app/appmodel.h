@@ -172,6 +172,7 @@ public:
     // How the chart reads it now. Over time that is its own scale, also when it is
     // shown as yes or no in the other view. As groups, it is moods.
     basset::Reading measureReading() const;
+    basset::DailyValues measureDays() const; // the figures that go with it
     // The last `days` days of it, or all of them if `days` is 0.
     basset::Series measureSeries(int days) const;
     // The layers on the chart, from top to bottom.
