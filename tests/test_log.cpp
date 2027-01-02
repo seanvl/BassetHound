@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "helpers.h"
+#include "store.h"
 
 #include <QTest>
 #include <QTimeZone>
@@ -665,6 +666,100 @@ private slots:
         QVERIFY(app.log()->log(keyOf(app, QStringLiteral("Sleep")), QStringLiteral("7.25")));
         QCOMPARE(app.mainMeasure()->records.back().text, std::string("7,25"));
         QCOMPARE(app.measureSeries(1).values[0].value(), 7.25);
+    }
+
+    void manyAnswersStartWithTheUsualOnes()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        QByteArray text("Date,Mood,Activity\n");
+        const QList<QByteArray> some{"Yoga", "Chess", "Judo", "Golf", "Polo", "Darts", "Rugby", "Walk"};
+        QDate day(2025, 1, 1);
+        const auto add = [&](const QByteArray &word) {
+            text += day.toString(Qt::ISODate).toLatin1() + ',' + QByteArray::number(day.day() % 9 + 1) + ',' + word + '\n';
+            day = day.addDays(1);
+        };
+        for (int round = 0; round < 4; ++round) {
+            for (const QByteArray &word : some)
+                add(word);
+        }
+        for (int i = 0; i < 3; ++i)
+            add("Walk");
+        add("Rugby");
+        add("Judo");
+        add("Judo");
+        app.importFile(write(text));
+        QVERIFY(app.finishTidy());
+        // Eight fit on buttons, in the order in which they came.
+        QCOMPARE(of(thing(app, QStringLiteral("Activity")), "usual").toInt(), 0);
+        QCOMPARE(of(thing(app, QStringLiteral("Activity")), "options").toStringList().first(), QStringLiteral("Yoga"));
+
+        app.showLog();
+        for (const char *word : {"Archery", "Zumba", "Bowling", "Karate", "Squash"}) // thirteen, and none is dropped
+            QVERIFY(app.log()->log(keyOf(app, QStringLiteral("Activity")), QLatin1String(word)) || !app.log()->conflict().isEmpty());
+        const int count = int(of(thing(app, QStringLiteral("Activity")), "options").toStringList().size());
+        QVERIFY(count > 8);
+        QCOMPARE(of(thing(app, QStringLiteral("Activity")), "usual").toInt(), 3);
+        const QStringList options = of(thing(app, QStringLiteral("Activity")), "options").toStringList();
+        QCOMPARE(options.mid(0, 3), (QStringList{QStringLiteral("Walk"), QStringLiteral("Judo"), QStringLiteral("Rugby")}));
+        QStringList others = options.mid(3);
+        others.sort();
+        QCOMPARE(options.mid(3), others);
+        QVERIFY(options.contains(QStringLiteral("Yoga"))); // not used for long
+    }
+
+    void timeStaysForOneVisit()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        LogModel &log = *app.log();
+        QCOMPARE(log.whenText(), QStringLiteral("Now, Dec 31 at 8:05\u202f""AM").replace(QChar(0x202f), QLocale().toString(QTime(8, 5), QLocale::ShortFormat).at(4)));
+        QVERIFY(log.create(QStringLiteral("Coffee"), QStringLiteral("yesno"), {}, QStringLiteral("yes")));
+        const QString key = keyOf(app, QStringLiteral("Coffee"));
+        log.setWhen(QStringLiteral("12/30/2024"), {});
+        QCOMPARE(log.whenText(), QStringLiteral("Dec 30, 2024, whole day"));
+        log.setShowing(key);
+        QVERIFY(log.log(key, QStringLiteral("no")));
+        log.setShowing({});
+        QVERIFY(!log.isNow()); // the next one may be for that day too
+        log.setWhen(QStringLiteral("soon"), {});
+        QCOMPARE(log.whenText(), QStringLiteral("Check the date"));
+        QVERIFY(!log.log(key, QStringLiteral("yes")));
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(2));
+        app.showLog();
+        QVERIFY(log.isNow());
+    }
+
+    void saysWhenAnEntryCantBeSaved()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.showLog();
+        QVERIFY(app.log()->create(QStringLiteral("Coffee"), QStringLiteral("yesno"), {}, QStringLiteral("yes")));
+        stopClock(app, 5);
+        const QString key = keyOf(app, QStringLiteral("Coffee"));
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        bool isLogged = true;
+        other->change([&] { // nobody else can write in the meantime
+            isLogged = app.log()->log(key, QStringLiteral("no"));
+            return true;
+        });
+        QVERIFY(!isLogged);
+        QVERIFY(!app.problem().isEmpty());
+        QVERIFY(!app.log()->saved()[QStringLiteral("text")].toString().contains(QStringLiteral("No")));
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(1));
+        app.closeProblem();
+        QVERIFY(app.log()->log(key, QStringLiteral("no"))); // and then it works
+        QCOMPARE(app.mainMeasure()->records.size(), size_t(2));
     }
 };
 

@@ -164,7 +164,7 @@ the user remembers and did not record (`memorymodel`). `App.healthSaver` is desc
 **Managing data**
 
 `datalist` (`App.dataList`) is the list on that screen (`ManagePage.qml`): what the project
-holds. It also knows which one is picked. Like `chartlist` and `mydatalist` it is a `longlist`, which has the
+holds. It also knows which one is picked. Like `chartlist`, `mydatalist` and `loglist` it is a `longlist`, which has the
 groups that open and close, the search, and the rest that keeps a long list short. `ManageDetails.qml` shows that one, from its column in `columnsmodel`. A
 change goes there first, and `AppModel::saveData()` saves it right away. A name that can't
 be used is marked and not saved. If a file can't be written, the app says so, and tries the
@@ -176,8 +176,8 @@ for one undo, until something else is saved.
 
 **Logging by hand**
 
-1. `logmodel` runs the screen (`LogPage.qml`, with `LogTaps.qml` for the one-tap items and
-   `LogThing.qml` for one thing) and the list of entries (`EntriesPage.qml`), which opens
+1. `logmodel` runs the screen (`LogPage.qml`, with `LogTile.qml` for the one-tap items,
+   `LogThing.qml` for one thing, and `EntryInput.qml` for its answers) and the list of entries (`EntriesPage.qml`), which opens
    from Manage data. Something new is a yes or a no, unless the user picks more. Its
    `sets()` is the one place that says which data sets there are.
 2. `entries` adds, corrects or deletes the record. What was there before moves to
@@ -400,6 +400,8 @@ keep all of these without using them.
 | The groups in the list on Manage data | `src/app/datalist.cpp` |
 | The groups in "Show on chart" | `src/app/chartlist.cpp` |
 | The groups and the order in My data | `src/app/mydatalist.cpp` |
+| The groups and the order in "Everything you track" on Log | `src/app/loglist.cpp` |
+| What is on Log for one tap, and how many answers are buttons | `src/app/logmodel.cpp` |
 | What can go on the chart, what comes ticked after an import | `src/app/layerlist.cpp` |
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |

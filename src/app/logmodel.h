@@ -42,7 +42,11 @@ class LogModel : public QObject
     // `openSince` is when a span began that is still going.
     // `source` is where it came from, and `warns` whether to say that a new entry stays in
     // this app. `savable` is whether it could be saved in Apple Health too, and `saves` whether
-    // it is. `oneTap` is whether it is among those, and `today` how often it was counted.
+    // it is. `usual` is how many of the options come first because they are used most; the others
+    // follow by name. It is 0 when there are few. `leads` is the mood, which has its own place.
+    // `archived` is a medication that is no longer in use. `day` is the last one in short, and
+    // `at` orders them by it.
+    // `oneTap` is whether it is among those, and `today` how often it was counted.
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
     // The entry that was just saved: text and canUndo.
     Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
@@ -79,6 +83,8 @@ public:
     bool fromEntries() const { return m_fromEntries; }
     void setFromEntries(bool from) { m_fromEntries = from; }
     QVariantList things() const;
+    // When the entry is for, in a few words. Call it again as time goes by.
+    Q_INVOKABLE QString whenText() const;
     QVariantMap saved() const;
     QVariantList sources() const;
     QVariantMap spanErrors() const { return m_spanErrors; }

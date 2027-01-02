@@ -13,10 +13,19 @@ Column {
     property bool choosing: false // how it is logged
     property bool elsewhere: false // whether the user wants to log it where the data comes from
     property bool agreed: !thing.warns // to adding it here
-    signal done()
+    property string pending: "" // what was tapped before the question came
+    signal given(string value)
     readonly property bool fromHealth: thing.source === "Apple Health"
 
     spacing: 14
+
+    // The answer is known already, so it is not asked for again.
+    onAgreedChanged: {
+        const value = pending
+        pending = ""
+        if (agreed && value !== "")
+            given(value)
+    }
 
     Rectangle {
         visible: !card.agreed && !card.elsewhere
@@ -120,12 +129,10 @@ Column {
                               : qsTr("Stays in this app. The file won't have it.")
     }
     ErrorText { text: input.visible && card.thing.saves ? App.healthSaver.problem : "" }
-    LogWhen {
-        visible: input.visible
-        width: parent.width
-    }
-    Card {
+    Column {
         id: input
+        width: parent.width
+        spacing: 14
         visible: card.agreed && !card.elsewhere
         EntryInput {
             width: parent.width
@@ -136,10 +143,8 @@ Column {
             options: card.thing.options
             unit: card.thing.unit
             error: card.thing.error
-            onGiven: value => {
-                if (App.log.log(card.thing.key, value))
-                    card.done()
-            }
+            usual: card.thing.usual
+            onGiven: value => card.given(value)
         }
         Words {
             visible: text !== ""

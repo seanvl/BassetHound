@@ -14,8 +14,7 @@
 using namespace basset;
 
 namespace {
-constexpr size_t LongGroup = 8; // a longer one is cut short
-constexpr size_t ShortGroup = 5; // to this
+constexpr size_t FewMore = 3; // so many are shown rather than counted
 constexpr size_t ManyNames = 20; // more than this are split by their first letter
 }
 
@@ -176,7 +175,7 @@ void LongList::addBelow(std::vector<Row> &rows, const Group &group, std::vector<
 {
     for (Row &row : things)
         row.level = group.level + 1;
-    if (isSearch() || things.size() <= LongGroup) {
+    if (isSearch() || things.size() <= group.most + FewMore) {
         rows.insert(rows.end(), things.begin(), things.end());
         return;
     }
@@ -205,8 +204,8 @@ void LongList::addBelow(std::vector<Row> &rows, const Group &group, std::vector<
     }
     const QString more = group.id + QStringLiteral("/more");
     const bool isWhole = isOpen(more, true);
-    rows.insert(rows.end(), things.begin(), isWhole ? things.end() : things.begin() + ShortGroup);
-    rows.push_back({{}, isWhole ? tr("Show fewer") : tr("Show %1 more").arg(things.size() - ShortGroup), {}, {},
+    rows.insert(rows.end(), things.begin(), isWhole ? things.end() : things.begin() + std::ptrdiff_t(group.most));
+    rows.push_back({{}, isWhole ? tr("Show fewer") : tr("Show %1 more").arg(things.size() - group.most), {}, {},
                     group.level + 1, more, isWhole ? QStringLiteral("open") : QStringLiteral("closed"), true});
 }
 

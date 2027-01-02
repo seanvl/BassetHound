@@ -81,6 +81,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                     m_store.erase(id, &left);
                 m_myData.refresh();
             })
+    , m_logList([this] { return m_log.things(); })
     , m_memory({[this] { return current(); }, [this](const Project &project) { return keep(project); },
                 [this](int days) { return measureSeries(days); }, [this] { return measureReading(); },
                 [this](int days) { return shownDays(days); },
@@ -104,6 +105,10 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
     connect(this, &AppModel::projectsChanged, &m_myData, &MyDataModel::refresh);
     connect(this, &AppModel::projectChanged, &m_myData, &MyDataModel::refresh);
+    connect(&m_log, &LogModel::changed, &m_logList, [this] { // on other screens, nobody looks
+        if (m_page == QStringLiteral("log"))
+            m_logList.refresh();
+    });
     connect(&m_myData, &MyDataModel::changed, &m_myDataList, [this] { // on other screens, nobody looks
         if (m_page == QStringLiteral("mydata"))
             m_myDataList.refresh();
@@ -171,8 +176,11 @@ void AppModel::setPage(const QString &page)
     m_page = page;
     // Counting something from memory is for the answer that the user is looking at.
     m_memory.clear();
+    // These changed while nobody looked.
     if (page == QStringLiteral("mydata"))
-        m_myDataList.refresh(); // it changed while nobody looked
+        m_myDataList.refresh();
+    else if (page == QStringLiteral("log"))
+        m_logList.refresh();
     emit pageChanged();
 }
 
@@ -795,6 +803,7 @@ void AppModel::showLog()
     if (!current())
         return;
     m_log.clear();
+    m_logList.startOver();
     setPage(QStringLiteral("log"));
 }
 

@@ -14,6 +14,7 @@
 #include "healthreader.h"
 #include "healthsaver.h"
 #include "layerlist.h"
+#include "loglist.h"
 #include "logmodel.h"
 #include "memorymodel.h"
 #include "mydatalist.h"
@@ -69,6 +70,7 @@ class AppModel : public QObject
     // The questions about what is being imported.
     Q_PROPERTY(WizardModel *wizard READ wizard CONSTANT)
     Q_PROPERTY(LogModel *log READ log CONSTANT)
+    Q_PROPERTY(LogList *logList READ logList CONSTANT)
     // What the user remembers and did not record. It is background, and never data.
     Q_PROPERTY(MemoryModel *memory READ memory CONSTANT)
     Q_PROPERTY(CheckModel *check READ check CONSTANT)
@@ -128,6 +130,7 @@ public:
     TidyModel *tidy() { return &m_tidy; }
     WizardModel *wizard() { return &m_wizard; }
     LogModel *log() { return &m_log; }
+    LogList *logList() { return &m_logList; }
     MemoryModel *memory() { return &m_memory; }
     CheckModel *check() { return &m_check; }
     RecipesModel *recipes() { return &m_recipes; }
@@ -364,6 +367,7 @@ private:
     LayerList m_layerList;
     ChartList m_chartList; // needs m_layerList
     LogModel m_log;
+    LogList m_logList; // needs m_log
     MemoryModel m_memory; // needs m_store
     std::optional<basset::Project> m_beforeSeveral;
     QString m_severalDone;

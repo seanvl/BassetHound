@@ -10,6 +10,7 @@ Card {
     id: card
 
     property string way: "yesno"
+    property var ready: () => true // whether the time of the entry is right
     property var addUp: null // what the user chose, or null for the app's guess
     readonly property bool addsUp: addUp ?? App.log.addsUp(name.text, unit.text)
     readonly property var answers: App.log.answersFor(name.text)
@@ -77,6 +78,7 @@ Card {
     }
     EntryInput {
         id: input
+        fill: Theme.back
         width: parent.width
         name: name.text
         way: card.way
@@ -85,6 +87,8 @@ Card {
         options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(String)
         error: App.log.newValueError
         onGiven: value => {
+            if (!card.ready())
+                return
             if (App.log.create(name.text, card.way, unit.text, value, card.addsUp))
                 App.log.showing = ""
         }

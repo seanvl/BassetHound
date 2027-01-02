@@ -91,6 +91,7 @@ protected:
         int level = 0;
         bool startsClosed = false;
         bool byLetter = false; // and otherwise cut short, when there are many
+        size_t most = 5; // to this
     };
 
     virtual std::vector<Row> makeRows() = 0;

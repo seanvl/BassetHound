@@ -12,6 +12,7 @@
 #include "yesno.h"
 #include "yesnotext.h"
 
+#include <QHash>
 #include <QLocale>
 #include <QStringList>
 
@@ -23,7 +24,10 @@ using namespace basset;
 
 namespace {
 constexpr int EntriesAtOnce = 50;
-constexpr size_t FewTaps = 4; // that fit at the top of a phone's screen
+constexpr size_t FewTaps = 4; // of what was started here
+constexpr size_t MostTaps = 8; // with the medications that are used most
+constexpr size_t FewWords = 8; // that fit on buttons
+constexpr int UsualWords = 3; // of more than that
 constexpr int MinutesInDay = 24 * 60;
 
 // The user's own way to write a date, but always with all four digits of the year.
@@ -85,11 +89,10 @@ QStringList optionsOf(const DataSet &set)
         for (double step = set.reading.low; step <= set.reading.high; ++step)
             options.append(QString::number(step));
     } else if (way == QStringLiteral("words")) {
-        constexpr size_t MostWords = 12;
         std::vector<std::string> words;
         dailyWords(set.records, words);
-        for (size_t i = words.size() > MostWords ? words.size() - MostWords : 0; i < words.size(); ++i)
-            options.append(toQt(words[i]));
+        for (const std::string &word : words)
+            options.append(toQt(word));
         // Skipping a dose is as easy to log as taking one.
         if (set.reading.kind == Kind::Medication) {
             options.removeIf([&](const QString &word) {
@@ -102,6 +105,23 @@ QStringList optionsOf(const DataSet &set)
         }
     }
     return options;
+}
+
+// Puts what is used most first and the others by name, if there are too many for buttons.
+// Returns how many come first.
+int sortByUse(QStringList &options, const DataSet &set)
+{
+    if (size_t(options.size()) <= FewWords || wayOf(set) != QStringLiteral("words"))
+        return 0;
+    QHash<QString, int> used;
+    for (const Record &record : set.records)
+        ++used[toQt(record.text).simplified().toLower()];
+    const auto count = [&](const QString &option) { return used.value(option.simplified().toLower()); };
+    std::stable_sort(options.begin(), options.end(),
+                     [&](const QString &a, const QString &b) { return count(a) > count(b); });
+    std::sort(options.begin() + UsualWords, options.end(),
+              [](const QString &a, const QString &b) { return QString::localeAwareCompare(a, b) < 0; });
+    return UsualWords;
 }
 
 // Whether a new entry can be added to what the day has.
@@ -331,7 +351,31 @@ bool LogModel::isOneTap(const DataSet &set) const
             return before < FewTaps;
         ++before;
     }
-    return false;
+    const auto isInUse = [](const DataSet &one) {
+        return one.reading.kind == Kind::Medication && !one.reading.medication.plan.archived && !one.records.empty();
+    };
+    if (!isInUse(set))
+        return false;
+    size_t moreUsed = 0;
+    bool isBefore = true;
+    for (const DataSet *other : sets()) {
+        if (other == &set)
+            isBefore = false;
+        else if (isInUse(*other))
+            moreUsed += other->records.size() > set.records.size() || (isBefore && other->records.size() == set.records.size());
+    }
+    return std::min(before, FewTaps) + moreUsed < MostTaps;
+}
+
+QString LogModel::whenText() const
+{
+    if (!m_dateError.isEmpty() || !m_timeError.isEmpty())
+        return tr("Check the date");
+    const When when = m_when.value_or(now());
+    const QString day = QLocale().toString(toQt(when.day), when.day.year() == now().day.year() ? QStringLiteral("MMM d")
+                                                                                            : QStringLiteral("MMM d, yyyy"));
+    const QString text = when.isWholeDay() ? tr("%1, whole day").arg(day) : tr("%1 at %2").arg(day, timeText(when));
+    return isNow() ? tr("Now, %1").arg(text) : text;
 }
 
 void LogModel::setOneTap(const QString &key, bool oneTap)
@@ -410,7 +454,6 @@ void LogModel::setShowing(const QString &showing)
     m_newNameError.clear();
     m_newValueError.clear();
     m_spanErrors.clear();
-    useNow();
     emit showingChanged();
     emit changed();
 }
@@ -429,7 +472,11 @@ QVariantList LogModel::things() const
     QVariantList list;
     const auto &quiet = m_library().quietSources;
     const Day today = now().day;
-    for (const DataSet *set : sets()) {
+    const auto all = sets();
+    const auto lead = std::find_if(all.begin(), all.end(), [](const DataSet *set) {
+        return set->reading.isAboutMood() && !holdsSpans(*set);
+    });
+    for (const DataSet *set : all) {
         const QString key = toQt(set->id);
         const Reading &reading = set->reading;
         QString last;
@@ -445,13 +492,29 @@ QVariantList LogModel::things() const
         }
         const auto open = std::find_if(set->records.begin(), set->records.end(),
                                        [](const Record &record) { return record.text == StillGoing; });
+        QStringList options = optionsOf(*set);
+        const int usual = sortByUse(options, *set);
+        QString lastDay;
+        qlonglong at = -1;
+        if (!set->records.empty()) {
+            const When &when = set->records.back().when;
+            const int ago = today.number() - when.day.number();
+            lastDay = ago == 0 ? tr("today") : ago == 1 ? tr("yesterday")
+                : QLocale().toString(toQt(when.day), ago > 1 && ago < 7 ? QStringLiteral("dddd")
+                                     : ago >= 0 && ago < 300 ? QStringLiteral("MMM d") : QStringLiteral("MMM yyyy"));
+            at = when.day.number() * 86400000ll + (when.isWholeDay() ? 0 : when.milliseconds);
+        }
         const bool isSaved = m_saved && m_saved->key == key;
         const bool savable = m_healthSaver && m_healthSaver->available() && HealthSaver::isForHealth(*set);
         const bool saves = savable && m_healthSaver->on();
         list.append(QVariantMap{
             {QStringLiteral("key"), key}, {QStringLiteral("name"), toQt(reading.name)},
             {QStringLiteral("way"), wayOf(*set)}, {QStringLiteral("yes"), YesNoText::yesAnswer(reading)},
-            {QStringLiteral("no"), YesNoText::noAnswer(reading)}, {QStringLiteral("options"), optionsOf(*set)},
+            {QStringLiteral("no"), YesNoText::noAnswer(reading)}, {QStringLiteral("options"), options},
+            {QStringLiteral("usual"), usual}, {QStringLiteral("leads"), lead != all.end() && *lead == set},
+            {QStringLiteral("isMedication"), reading.kind == Kind::Medication},
+            {QStringLiteral("archived"), reading.kind == Kind::Medication && reading.medication.plan.archived},
+            {QStringLiteral("day"), lastDay}, {QStringLiteral("at"), at},
             {QStringLiteral("unit"), toQt(reading.unit)}, {QStringLiteral("last"), last},
             {QStringLiteral("error"), m_errorKey == key ? m_error : QString()},
             {QStringLiteral("saved"), isSaved ? m_saved->text : QString()},
@@ -1047,6 +1110,7 @@ void LogModel::clear()
     m_newNameError.clear();
     m_newValueError.clear();
     m_listed.clear();
+    useNow();
     setShowing({});
     emit changed();
 }

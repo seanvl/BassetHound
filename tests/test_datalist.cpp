@@ -556,6 +556,64 @@ private slots:
         app.closeProblem();
         QCOMPARE(rows(app.myDataList()), before);
     }
+
+    void logListIsNewestFirst()
+    {
+        QTemporaryDir folder;
+        QList<std::pair<QString, int>> medications{{QStringLiteral("zold"), 90}, {QStringLiteral("None"), 0}};
+        for (int i = 1; i <= 14; ++i)
+            medications.append({QStringLiteral("Drug %1").arg(i, 2, 10, QLatin1Char('0')), 20 + i});
+        make(folder, medications);
+        AppModel app(folder.path());
+        app.log()->setClock([] { return QDateTime(QDate(2024, 11, 7), QTime(8, 5)); }); // one day after the last dose
+        app.openProject(QStringLiteral("one"));
+        app.showLog();
+        LogList *list = app.logList();
+        QCOMPARE(list->total(), 17);
+        QCOMPARE(rows(list).mid(0, 3), (QStringList{QStringLiteral("Drug 14: yesterday"), QStringLiteral("Drug 13: Tuesday"),
+                                                    QStringLiteral("Drug 12: Monday")}));
+        QCOMPARE(rows(list).size(), 12); // ten, the one for more, and the archived ones
+        QCOMPARE(rows(list).last(), QStringLiteral("+ Archived in Apple Health: 1"));
+
+        // All of it folds where there is little room, and a search still finds everything.
+        list->setFolds(true);
+        QCOMPARE(rows(list), QStringList{QStringLiteral("+ Everything you track: 16")});
+        list->setSearch(QStringLiteral("old"));
+        QCOMPARE(rows(list), (QStringList{QStringLiteral("Archived in Apple Health: 1"), QStringLiteral("  zold: Jan 2025")}));
+        list->setSearch(QStringLiteral("nothing like it"));
+        QCOMPARE(list->found(), 0);
+        list->setSearch({});
+        list->toggle(QStringLiteral("all"));
+        QCOMPARE(rows(list)[1], QStringLiteral("  Drug 14: yesterday"));
+
+        // What was just logged comes first, and something never logged comes last.
+        for (const QVariant &thing : app.log()->things()) {
+            if (thing.toMap()[QStringLiteral("name")] == QStringLiteral("Mood"))
+                QVERIFY(app.log()->log(thing.toMap()[QStringLiteral("key")].toString(), QStringLiteral("Neutral")));
+        }
+        QCOMPARE(rows(list)[1], QStringLiteral("  Mood: today"));
+        app.showLog(); // another visit starts like the first
+        QCOMPARE(rows(list), QStringList{QStringLiteral("+ Everything you track: 16")});
+    }
+
+    void mostUsedMedicationsTakeOneTap()
+    {
+        QTemporaryDir folder;
+        QList<std::pair<QString, int>> medications{{QStringLiteral("zold"), 90}, {QStringLiteral("None"), 0}};
+        for (int i = 1; i <= 12; ++i)
+            medications.append({QStringLiteral("Drug %1").arg(i, 2, 10, QLatin1Char('0')), 2 * (i / 2)});
+        make(folder, medications);
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        app.showLog();
+        QStringList taps;
+        for (const QVariant &thing : app.log()->things()) {
+            if (thing.toMap()[QStringLiteral("oneTap")].toBool())
+                taps.append(thing.toMap()[QStringLiteral("name")].toString().right(2));
+        }
+        taps.sort();
+        QCOMPARE(taps.join(u' '), QStringLiteral("04 06 07 08 09 10 11 12")); // of two alike, the first
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDataList)
