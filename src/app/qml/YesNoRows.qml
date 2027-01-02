@@ -19,7 +19,34 @@ Column {
     // What the colors mean, where it isn't written on them.
     readonly property bool namesSides: !App.yesNo.grouped || chart.isCrowded
 
+    // As wide as the names and rules need, so that neither is cut, and never too much of the chart.
+    // Whether both sides of a row are named here is worked out from the narrower of the two widths,
+    // and not from the chart, whose width depends on this one.
+    readonly property real most: Math.max(256, width * 0.45)
+    readonly property real namesWidth: widthFor(false)
+    readonly property bool isFull: !App.yesNo.grouped || chart.isCrowdedAt(width - namesWidth)
+    readonly property real leftWidth: narrow ? 132 : isFull ? Math.max(namesWidth, widthFor(true)) : namesWidth
+
+    function nameWidth(row, both) {
+        if (both)
+            return 20 + Math.max(sideMetrics.advanceWidth(row.yes), sideMetrics.advanceWidth(row.no))
+        // A name of several words can take two lines, but no word is broken.
+        const word = Math.max(...row.name.split(" ").map(word => nameMetrics.advanceWidth(word)))
+        return 2 + Math.max(word, Math.min(120, nameMetrics.advanceWidth(row.name)))
+    }
+    function ruleWidth(row) {
+        return 24 + ruleMetrics.advanceWidth(row.shortRule + " \u25be")
+    }
+    function widthFor(both) {
+        const wanted = App.yesNo.rows.reduce((most, row) => Math.max(most, nameWidth(row, both) + ruleWidth(row)), 0) + 20
+        return Math.ceil(Math.max(220, Math.min(most, wanted)))
+    }
+
     spacing: 10
+
+    FontMetrics { id: nameMetrics; font { pixelSize: 16; weight: Font.Bold } }
+    FontMetrics { id: sideMetrics; font { pixelSize: 14; weight: Font.Bold } }
+    FontMetrics { id: ruleMetrics; font { pixelSize: 15; weight: Font.DemiBold } }
 
     Item {
         width: parent.width
@@ -27,7 +54,7 @@ Column {
         Column {
             id: names
             y: chart.firstRow
-            width: view.narrow ? 132 : App.yesNo.grouped ? 256 : 296
+            width: view.leftWidth
             spacing: chart.rowGap
             Repeater {
                 model: App.yesNo.rows
@@ -52,6 +79,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData.name
                             font { pixelSize: 16; weight: Font.Bold }
+                            wrapMode: Text.WordWrap
                             lineHeight: 1
                             maximumLineCount: 2
                             elide: Text.ElideRight
@@ -89,7 +117,7 @@ Column {
                             visible: !view.narrow
                             readonly property bool isOpen: App.yesNo.editing === row.modelData.key
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            width: Math.min(146, ruleText.implicitWidth + 22)
+                            width: Math.min(view.ruleWidth(row.modelData), row.width - 8 - Math.min(view.nameWidth(row.modelData, view.isFull), row.width * 0.5))
                             height: 42
                             radius: 13
                             color: isOpen ? Theme.ink : row.hovered ? Theme.soft : "transparent"

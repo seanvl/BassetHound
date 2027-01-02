@@ -6,9 +6,27 @@ import QtQuick
 import QtQuick.Controls.Basic
 import BassetHound
 
-// The groups of alike days below each other, for a narrow screen or for many of them.
+// The groups of alike days below each other, for a narrow screen or for many of them. Each
+// starts with the main measure, and what the days have in common is below that, as on the chart.
 Column {
     id: groups
+
+    // The names stand beside each other where the longest fits, in the same place in every group.
+    readonly property int sideCount: App.yesNo.mixes.length > 0 ? App.yesNo.mixes[0].sides.length : 0
+    readonly property real longest: App.yesNo.mixes.reduce((most, mix) =>
+        mix.sides.reduce((most, side) => Math.max(most, metrics.advanceWidth(side.name)), most), 0) + 24
+    readonly property int sideColumns: {
+        for (let count = Math.min(4, sideCount); count > 1; --count) {
+            if (sideCount % count === 0 && (width - (count - 1) * 10) / count >= longest)
+                return count
+        }
+        return 1
+    }
+
+    FontMetrics {
+        id: metrics
+        font { pixelSize: 15; weight: Font.Bold }
+    }
 
     Repeater {
         model: App.yesNo.mixes
@@ -40,64 +58,65 @@ Column {
                         spacing: 6
                         Item {
                             width: parent.width
-                            height: Math.max(names.height, figures.height)
-                            Column {
-                                id: names
-                                width: parent.width - figures.width - 8
+                            height: Math.max(share.height, count.height)
+                            Words {
+                                id: share
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 6
-                                Words {
-                                    visible: group.modelData.sides.length === 0
-                                    text: group.modelData.name
-                                    font.weight: Font.Bold
-                                }
-                                Repeater {
-                                    model: group.modelData.sides
-                                    Row {
-                                        id: side
-                                        required property var modelData
-                                        spacing: 7
-                                        Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: 4
-                                            y: 3
-                                            color: side.modelData.yes ? Theme.layer : Theme.layerNo
-                                        }
-                                        Words {
-                                            width: names.width - 21
-                                            text: side.modelData.name
-                                            font.weight: Font.Bold
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                            lineHeight: 1
-                                        }
-                                    }
-                                }
+                                width: parent.width - count.width - 10
+                                text: group.modelData.percent
+                                font { pixelSize: 18; weight: Font.ExtraBold }
                             }
-                            Column {
-                                id: figures
-                                width: Math.min(groups.width * 0.5, Math.max(share.implicitWidth, count.implicitWidth))
+                            Words {
+                                id: count
                                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                Words {
-                                    id: share
-                                    text: group.modelData.percent
-                                    horizontalAlignment: Text.AlignRight
-                                    font { pixelSize: 18; weight: Font.ExtraBold }
-                                }
-                                Words {
-                                    id: count
-                                    quiet: true
-                                    text: group.modelData.days
-                                    horizontalAlignment: Text.AlignRight
-                                    font.pixelSize: 14
-                                }
+                                width: implicitWidth
+                                quiet: true
+                                text: group.modelData.days
+                                wrapMode: Text.NoWrap
+                                font.pixelSize: 14
                             }
                         }
                         ShareBar {
                             width: parent.width
                             height: 24
                             share: group.modelData.share
+                        }
+                        Words {
+                            visible: group.modelData.sides.length === 0
+                            text: group.modelData.name
+                            font { pixelSize: 15; weight: Font.Bold }
+                        }
+                        Grid {
+                            id: names
+                            visible: group.modelData.sides.length > 0
+                            width: parent.width
+                            columns: groups.sideColumns
+                            columnSpacing: 10
+                            rowSpacing: 4
+                            Repeater {
+                                model: group.modelData.sides
+                                Row {
+                                    id: side
+                                    required property var modelData
+                                    width: (names.width - (names.columns - 1) * names.columnSpacing) / names.columns
+                                    spacing: 7
+                                    Rectangle {
+                                        width: 14
+                                        height: 14
+                                        radius: 4
+                                        y: 3
+                                        color: side.modelData.yes ? Theme.layer : Theme.layerNo
+                                    }
+                                    Words {
+                                        width: side.width - 21
+                                        text: side.modelData.name
+                                        font { pixelSize: 15; weight: Font.Bold }
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                        lineHeight: 1
+                                    }
+                                }
+                            }
                         }
                     }
                 }
