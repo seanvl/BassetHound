@@ -59,7 +59,7 @@ bool DataList::Row::operator==(const Row &other) const
 {
     return key == other.key && name == other.name && about == other.about && count == other.count
         && level == other.level && group == other.group && fold == other.fold && isMore == other.isMore
-        && isMemory == other.isMemory;
+        && isMemory == other.isMemory && isTicked == other.isTicked;
 }
 
 DataList::DataList(std::function<const Project *()> project, const ColumnsModel &columns,
@@ -71,6 +71,8 @@ DataList::DataList(std::function<const Project *()> project, const ColumnsModel 
 {
     connect(&m_columns, &ColumnsModel::edited, this, &DataList::detailsChanged);
     connect(this, &DataList::pickedChanged, this, &DataList::detailsChanged);
+    connect(this, &DataList::detailsChanged, this, &DataList::tickedChanged);
+    connect(this, &DataList::changed, this, &DataList::tickedChanged);
 }
 
 int DataList::rowCount(const QModelIndex &parent) const
@@ -81,7 +83,7 @@ int DataList::rowCount(const QModelIndex &parent) const
 QHash<int, QByteArray> DataList::roleNames() const
 {
     return {{KeyRole, "key"}, {NameRole, "name"}, {AboutRole, "about"}, {CountRole, "count"}, {LevelRole, "level"},
-            {GroupRole, "group"}, {FoldRole, "fold"}, {MoreRole, "isMore"}, {MemoryRole, "isMemory"}};
+            {GroupRole, "group"}, {FoldRole, "fold"}, {MoreRole, "isMore"}, {MemoryRole, "isMemory"}, {TickedRole, "isTicked"}};
 }
 
 QVariant DataList::data(const QModelIndex &index, int role) const
@@ -108,6 +110,8 @@ QVariant DataList::data(const QModelIndex &index, int role) const
         return row.isMore;
     case MemoryRole:
         return row.isMemory;
+    case TickedRole:
+        return row.isTicked;
     }
     return {};
 }
@@ -141,6 +145,15 @@ QList<DataList::Range> DataList::byLetter(QStringList names)
     return ranges;
 }
 
+QString DataList::counted(const QStringList &keys) const
+{
+    const QLocale locale;
+    if (!m_isSelecting)
+        return locale.toString(keys.size());
+    const auto ticked = std::count_if(keys.begin(), keys.end(), [this](const QString &key) { return m_ticked.contains(key); });
+    return tr("%1 of %2").arg(locale.toString(qlonglong(ticked)), locale.toString(keys.size()));
+}
+
 bool DataList::isOpen(const QString &group, bool startsClosed) const
 {
     return m_turned.contains(group) == startsClosed;
@@ -157,9 +170,14 @@ void DataList::add(std::vector<Row> &rows, const Group &group, std::vector<Row> 
     m_found += int(things.size());
     if (things.empty())
         return;
+    QStringList &members = m_members[group.id];
+    for (Row &row : things) {
+        row.isTicked = m_ticked.contains(row.key);
+        members.append(row.key);
+    }
     const bool opened = isSearch || isOpen(group.id, group.startsClosed);
-    const QString count = QLocale().toString(qulonglong(things.size()));
-    Row heading{{}, group.name, {}, group.count.isEmpty() ? count : tr("%1, %2").arg(count, group.count), group.level,
+    const QString count = counted(members);
+    Row heading{{}, group.name, {}, group.count.isEmpty() || m_isSelecting ? count : tr("%1, %2").arg(count, group.count), group.level,
                 group.id, {}};
     if (!isSearch)
         heading.fold = opened ? QStringLiteral("open") : QStringLiteral("closed");
@@ -179,7 +197,12 @@ void DataList::add(std::vector<Row> &rows, const Group &group, std::vector<Row> 
         for (const Range &range : byLetter(names)) {
             const QString id = group.id + u'/' + range.title;
             const bool isShown = isOpen(id, true);
-            rows.push_back({{}, range.title, {}, QLocale().toString(range.names.size()), group.level + 1, id,
+            QStringList keys;
+            for (const Row &row : things) {
+                if (range.names.contains(row.name))
+                    keys.append(row.key);
+            }
+            rows.push_back({{}, range.title, {}, counted(keys), group.level + 1, id,
                             isShown ? QStringLiteral("open") : QStringLiteral("closed")});
             for (const Row &row : things) {
                 if (isShown && range.names.contains(row.name)) {
@@ -200,6 +223,7 @@ void DataList::add(std::vector<Row> &rows, const Group &group, std::vector<Row> 
 std::vector<DataList::Row> DataList::makeRows()
 {
     m_found = 0;
+    m_members.clear();
     std::vector<Row> rows;
     const Project *project = m_project();
     if (!project)
@@ -258,13 +282,23 @@ std::vector<DataList::Row> DataList::makeRows()
         add(rows, {QStringLiteral("archived"), tr("Archived in Apple Health")}, archived);
     } else {
         const bool opened = isOpen(QStringLiteral("medications"), false);
-        rows.push_back({{}, tr("Medications"), {}, QLocale().toString(qulonglong(taken.size())), 0,
+        QStringList keys;
+        for (const DataSet *set : taken)
+            keys.append(toQt(set->id));
+        rows.push_back({{}, tr("Medications"), {}, counted(keys), 0,
                         QStringLiteral("medications"), opened ? QStringLiteral("open") : QStringLiteral("closed")});
         if (opened) {
             add(rows, {QStringLiteral("current"), tr("Current"), byUse, 1}, current);
             add(rows, {QStringLiteral("archived"), tr("Archived in Apple Health"), {}, 1, true, true}, archived);
+        } else { // they can still be ticked as a whole
+            for (const Row &row : current)
+                m_members[QStringLiteral("current")].append(row.key);
+            for (const Row &row : archived)
+                m_members[QStringLiteral("archived")].append(row.key);
         }
     }
+    if (m_isSelecting)
+        return rows; // the others have nothing to change together
     add(rows, {QStringLiteral("memories"), tr("From memory")}, memories);
     add(rows, {QStringLiteral("left"), tr("Left out"), {}, 0, true, true}, leftOut);
     return rows;
@@ -309,6 +343,8 @@ void DataList::startOver()
     m_search.clear();
     m_picked.clear();
     m_turned.clear();
+    m_isSelecting = false;
+    m_ticked.clear();
     refresh();
 }
 
@@ -328,6 +364,104 @@ void DataList::toggle(const QString &group)
         m_turned.insert(group);
     setRows(makeRows());
     emit changed();
+}
+
+void DataList::setSelecting(bool selecting)
+{
+    if (selecting == m_isSelecting)
+        return;
+    m_isSelecting = selecting;
+    m_ticked.clear();
+    setRows(makeRows());
+    emit changed();
+}
+
+void DataList::tick(const QString &key)
+{
+    if (!m_isSelecting)
+        return;
+    if (!m_ticked.remove(key))
+        m_ticked.insert(key);
+    setRows(makeRows());
+    emit tickedChanged();
+}
+
+void DataList::tickAll(const QString &group)
+{
+    const QStringList keys = m_members.value(group);
+    if (!m_isSelecting || keys.isEmpty())
+        return;
+    const bool all = std::all_of(keys.begin(), keys.end(), [this](const QString &key) { return m_ticked.contains(key); });
+    for (const QString &key : keys) {
+        if (all)
+            m_ticked.remove(key);
+        else
+            m_ticked.insert(key);
+    }
+    setRows(makeRows());
+    emit tickedChanged();
+}
+
+QStringList DataList::ticked() const
+{
+    QStringList keys;
+    if (const Project *project = m_project()) {
+        for (const DataSet &set : project->dataSets) {
+            if (m_ticked.contains(toQt(set.id)))
+                keys.append(toQt(set.id));
+        }
+    }
+    return keys;
+}
+
+QVariantMap DataList::tickedFacts() const
+{
+    constexpr qsizetype MostNames = 6;
+    const QStringList keys = ticked();
+    QStringList names;
+    QVariantList combines;
+    int doses = 0;
+    int measures = 0;
+    for (const QString &key : keys) {
+        const int row = m_columns.rowOf(key);
+        if (row < 0)
+            continue;
+        const auto value = [&](int role) { return m_columns.data(m_columns.index(row), role); };
+        names.append(name(*m_project()->find(key.toStdString())));
+        const Kind kind = Kind(value(ColumnsModel::KindRole).toInt());
+        doses += kind == Kind::Medication && value(ColumnsModel::DosesRole).toMap()[QStringLiteral("count")].toInt() > 1;
+        if ((kind != Kind::Mood && kind != Kind::Number) || value(ColumnsModel::WasMedicationRole).toBool())
+            continue;
+        const QVariantList ways = value(ColumnsModel::CombinesRole).toList();
+        if (measures++ == 0)
+            combines = ways;
+        combines.erase(std::remove_if(combines.begin(), combines.end(),
+                                      [&ways](const QVariant &way) { return !ways.contains(way); }), combines.end());
+    }
+    const auto more = names.size() - MostNames;
+    if (more > 1)
+        names = names.mid(0, MostNames) + QStringList(tr("and %1 more").arg(more));
+    return {{QStringLiteral("count"), int(keys.size())},
+            {QStringLiteral("names"), names.join(QStringLiteral(" \u00b7 "))},
+            {QStringLiteral("doses"), doses},
+            {QStringLiteral("measures"), measures},
+            {QStringLiteral("combines"), combines}};
+}
+
+QVariantList DataList::wholes() const
+{
+    QVariantList list;
+    const auto offer = [&](const QString &group, const QString &name) {
+        const QStringList keys = m_members.value(group);
+        if (keys.size() > 1)
+            list.append(QVariantMap{{QStringLiteral("group"), group}, {QStringLiteral("name"), name},
+                                    {QStringLiteral("all"), std::all_of(keys.begin(), keys.end(), [this](const QString &key) {
+                                         return m_ticked.contains(key); })}});
+    };
+    offer(QStringLiteral("measures"), tr("All measures"));
+    offer(QStringLiteral("current"), m_members.contains(QStringLiteral("archived")) ? tr("All current") : tr("All medications"));
+    offer(QStringLiteral("archived"), tr("All archived"));
+    return list;
 }
 
 bool DataList::hasPicked() const

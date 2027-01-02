@@ -17,6 +17,8 @@ AbstractButton {
     property string fold // "open", "closed", or empty if it does neither
     property bool isMore: false
     property bool isPicked: false
+    property bool ticks: false // with a box to tick instead of an arrow
+    property bool isTicked: false
     readonly property bool isHeading: group !== ""
     readonly property real indent: level * 14
 
@@ -25,6 +27,8 @@ AbstractButton {
     Accessible.role: isHeading && fold === "" ? Accessible.Heading : Accessible.Button
     Accessible.name: [text, about, count, fold === "open" ? qsTr("open") : fold === "closed" ? qsTr("closed") : ""]
         .filter(part => part !== "").join(", ")
+    Accessible.checkable: ticks && !isHeading
+    Accessible.checked: isTicked
     Accessible.onPressAction: clicked()
     Keys.onReturnPressed: clicked()
     Keys.onEnterPressed: clicked()
@@ -54,9 +58,16 @@ AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             turned: row.fold === "open"
         }
+        TickBox {
+            id: box
+            visible: row.ticks && !row.isHeading
+            x: row.indent
+            anchors.verticalCenter: parent.verticalCenter
+            on: row.isTicked
+        }
         Column {
             anchors {
-                left: parent.left; leftMargin: row.indent + (arrow.visible ? 22 : 0)
+                left: parent.left; leftMargin: row.indent + (arrow.visible ? 22 : box.visible ? 38 : 0)
                 right: number.left; rightMargin: 10; verticalCenter: parent.verticalCenter
             }
             Words {
@@ -85,7 +96,7 @@ AbstractButton {
         }
         Chevron {
             id: next
-            visible: !row.isHeading
+            visible: !row.isHeading && !row.ticks
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
         }
     }

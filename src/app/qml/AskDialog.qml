@@ -12,6 +12,7 @@ Sheet {
     property alias heading: title.text
     property alias body: words.text
     property alias action: agree.text
+    property alias refusal: keep.text
     signal agreed()
 
     Words {
@@ -20,6 +21,7 @@ Sheet {
     }
     Words { id: words }
     PushButton {
+        id: keep
         text: qsTr("Keep it")
         width: parent.width
         chosen: true

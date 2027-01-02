@@ -57,7 +57,7 @@ class TestDataList : public QObject
             set.reading.kind = kind;
             set.reading.medication.plan.archived = kind == Kind::Medication && name.front().isLower();
             for (int i = 0; i < records; ++i)
-                set.records.push_back({When{Day(20000 + i)}, kind == Kind::Mood ? "0.5" : "10 mg"});
+                set.records.push_back({When{Day(20000 + i)}, kind == Kind::Mood ? "0.5" : i % 2 ? "20 mg" : "10 mg"});
             project.dataSets.push_back(set);
         };
         add(QStringLiteral("Mood"), Kind::Mood, 3);
@@ -65,6 +65,18 @@ class TestDataList : public QObject
             add(name, Kind::Medication, records);
         if (!ProjectStore(folder.path()).save(project).isEmpty())
             qFatal("This project can't be saved");
+    }
+    static QStringList names(AppModel &app)
+    {
+        QStringList list;
+        for (const auto &column : app.tidy()->columns()->columns())
+            list.append(toQt(column.reading.name));
+        return list;
+    }
+    static QVariant value(AppModel &app, const QString &name, int role)
+    {
+        const ColumnsModel *columns = app.tidy()->columns();
+        return columns->index(columns->rowOf(idOf(app, name))).data(role);
     }
 
 private slots:
@@ -255,6 +267,162 @@ private slots:
         QCOMPARE(app.page(), QStringLiteral("chart"));
         app.editData();
         QVERIFY(rows(app).contains(QStringLiteral("  Other: 4")));
+    }
+
+    void severalAreChangedTogether()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Often"), 6}, {QStringLiteral("Twice"), 4}, {QStringLiteral("Once"), 1}, {QStringLiteral("old"), 2}});
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        app.editData();
+        DataList *list = app.dataList();
+        list->tickAll(QStringLiteral("current")); // not yet
+        QCOMPARE(list->ticked().size(), 0);
+        QVERIFY(!app.changeSeveral({{QStringLiteral("byDose"), true}}));
+
+        list->setSelecting(true);
+        list->tickAll(QStringLiteral("current"));
+        QCOMPARE(list->tickedFacts()[QStringLiteral("count")].toInt(), 3);
+        QCOMPARE(list->tickedFacts()[QStringLiteral("doses")].toInt(), 2);
+        QCOMPARE(list->tickedFacts()[QStringLiteral("measures")].toInt(), 0);
+        QVERIFY(rows(app).contains(QStringLiteral("- Medications: 3 of 4")));
+        QVERIFY(rows(app).contains(QStringLiteral("  - Current: 3 of 3")));
+        list->tickAll(QStringLiteral("current"));
+        QCOMPARE(list->ticked().size(), 0);
+
+        list->tickAll(QStringLiteral("current"));
+        list->tick(idOf(app, QStringLiteral("Mood")));
+        QVERIFY(list->tickedFacts()[QStringLiteral("combines")].toList().contains(int(Combine::Lowest)));
+        QVERIFY(!app.changeSeveral({})); // nothing chosen
+        QVERIFY(app.severalDone().isEmpty());
+        QSignalSpy saved(&app, &AppModel::projectChanged);
+        QVERIFY(app.changeSeveral({{QStringLiteral("byDose"), true}, {QStringLiteral("combine"), int(Combine::Lowest)}}));
+        QCOMPARE(saved.size(), 1); // all at once
+        QCOMPARE(app.severalDone(), QStringLiteral("3 changed."));
+        QCOMPARE(list->ticked().size(), 4); // for the next change
+        QVERIFY(value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
+        QVERIFY(value(app, QStringLiteral("Twice"), ColumnsModel::ByDoseRole).toBool());
+        QVERIFY(!value(app, QStringLiteral("old"), ColumnsModel::ByDoseRole).toBool());
+        QCOMPARE(value(app, QStringLiteral("Mood"), ColumnsModel::CombineRole).toInt(), int(Combine::Lowest));
+        // A mood has no total, so that changes nothing.
+        QVERIFY(!app.changeSeveral({{QStringLiteral("combine"), int(Combine::Total)}}));
+
+        app.undoSeveral();
+        QVERIFY(app.severalDone().isEmpty());
+        QVERIFY(!value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
+        QCOMPARE(value(app, QStringLiteral("Mood"), ColumnsModel::CombineRole).toInt(), int(Combine::Average));
+
+        // Another change ends the time for undoing.
+        QVERIFY(app.changeSeveral({{QStringLiteral("byDose"), true}}));
+        app.setOnlyHere(idOf(app, QStringLiteral("old")), true);
+        QVERIFY(app.severalDone().isEmpty());
+        app.undoSeveral();
+        QVERIFY(value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
+    }
+
+    void ticksStayWhenTheirGroupIsClosed()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Often"), 6}, {QStringLiteral("Twice"), 4}, {QStringLiteral("old"), 2}});
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        app.editData();
+        DataList *list = app.dataList();
+        list->setSelecting(true);
+        QSignalSpy told(list, &DataList::tickedChanged);
+        list->toggle(QStringLiteral("medications"));
+        QCOMPARE(list->wholes().size(), 1);
+        list->tickAll(QStringLiteral("current"));
+        QCOMPARE(list->ticked().size(), 2);
+        QVERIFY(rows(app).contains(QStringLiteral("+ Medications: 2 of 3")));
+        list->setSearch(QStringLiteral("old")); // a search hides them, and keeps them
+        QCOMPARE(list->ticked().size(), 2);
+        // Each screen that shows them hears that they are gone.
+        told.clear();
+        list->setSelecting(false);
+        QVERIFY(told.size() > 0);
+        QCOMPARE(list->ticked().size(), 0);
+    }
+
+    void severalAreTakenOut()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Often"), 6}, {QStringLiteral("Twice"), 4}, {QStringLiteral("old"), 2}});
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        app.addLayer(QStringLiteral("data:id-Often"));
+        const int layers = int(app.layers().size());
+        app.editData();
+        const QStringList before = names(app);
+        app.dataList()->setSelecting(true);
+        QVERIFY(!app.takeOutSeveral()); // nothing is ticked
+        app.dataList()->tickAll(QStringLiteral("current"));
+        QVERIFY(app.takeOutSeveral());
+        QCOMPARE(names(app), QStringList({QStringLiteral("Mood"), QStringLiteral("old")}));
+        QCOMPARE(app.layers().size(), 0);
+        QCOMPARE(app.dataList()->ticked().size(), 0);
+        QCOMPARE(app.myData()->items().size(), 4); // nothing is deleted
+        app.undoSeveral();
+        QCOMPARE(names(app), before);
+        QCOMPARE(app.layers().size(), layers);
+        {
+            AppModel again(folder.path());
+            again.openProject(QStringLiteral("one"));
+            again.editData();
+            QCOMPARE(names(again), before);
+            for (const auto &column : again.tidy()->columns()->columns())
+                QVERIFY(column.facts.filled > 0); // with their entries
+        }
+        // Everything can go.
+        app.dataList()->tickAll(QStringLiteral("measures"));
+        for (const QString &name : before) {
+            if (!app.dataList()->ticked().contains(idOf(app, name)))
+                app.dataList()->tick(idOf(app, name));
+        }
+        QVERIFY(app.takeOutSeveral());
+        QVERIFY(!app.hasData());
+        QCOMPARE(app.page(), QStringLiteral("import"));
+    }
+
+    void severalOrNoneAreSaved()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Often"), 6}, {QStringLiteral("Twice"), 4}});
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        app.editData();
+        app.dataList()->setSelecting(true);
+        app.dataList()->tickAll(QStringLiteral("current"));
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        bool changed = true;
+        bool taken = true;
+        other->change([&] { // nobody else can write in the meantime
+            changed = app.changeSeveral({{QStringLiteral("byDose"), true}});
+            taken = app.takeOutSeveral();
+            return true;
+        });
+        QVERIFY(!changed && !taken);
+        QVERIFY(!app.problem().isEmpty());
+        app.closeProblem();
+        QVERIFY(app.severalDone().isEmpty());
+        QCOMPARE(names(app).size(), 3);
+        QVERIFY(!value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
+        QCOMPARE(app.dataList()->ticked().size(), 2); // ready to try again
+        QVERIFY(app.changeSeveral({{QStringLiteral("byDose"), true}}));
+
+        // Undoing can fail too, and then there is another try.
+        other->change([&] {
+            app.undoSeveral();
+            return true;
+        });
+        QVERIFY(!app.problem().isEmpty());
+        QCOMPARE(app.severalDone(), QStringLiteral("2 changed."));
+        QVERIFY(value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
+        app.undoSeveral();
+        QVERIFY(!value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
     }
 };
 

@@ -8,6 +8,7 @@
 #include "project.h"
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QSet>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
@@ -35,6 +36,13 @@ class DataList : public QAbstractListModel
     Q_PROPERTY(QVariantMap details READ details NOTIFY detailsChanged)
     // The same as the roles of its column.
     Q_PROPERTY(QVariantMap column READ column NOTIFY detailsChanged)
+    // Whether the user ticks several, to change them together.
+    Q_PROPERTY(bool selecting READ isSelecting WRITE setSelecting NOTIFY changed)
+    // What is ticked: count, names, medications with more than one dose, measures, and combines,
+    // the ways to combine a day that all of those measures have.
+    Q_PROPERTY(QVariantMap ticked READ tickedFacts NOTIFY tickedChanged)
+    // Groups to tick as a whole: group, name and all, whether they are all ticked.
+    Q_PROPERTY(QVariantList wholes READ wholes NOTIFY tickedChanged)
 
 public:
     enum Role {
@@ -47,6 +55,7 @@ public:
         FoldRole, // on a heading that opens and closes: "open" or "closed"
         MoreRole, // the row that shows the rest of a group
         MemoryRole, // from memory, which has a screen of its own
+        TickedRole,
     };
 
     // `project` gives the open project, or null. The columns have to outlive this.
@@ -70,6 +79,15 @@ public:
     // Opens a group that is closed, and the other way round.
     Q_INVOKABLE void toggle(const QString &group);
 
+    bool isSelecting() const { return m_isSelecting; }
+    void setSelecting(bool selecting); // either way, nothing is ticked afterwards
+    QStringList ticked() const; // those that are still there, in the project's order
+    QVariantMap tickedFacts() const;
+    QVariantList wholes() const;
+    Q_INVOKABLE void tick(const QString &key); // or takes the tick away
+    // Ticks all in a group that fit the search, or none if they all were.
+    Q_INVOKABLE void tickAll(const QString &group);
+
     // Names in order, in ranges by their first letters with about as many in each.
     struct Range
     {
@@ -86,6 +104,7 @@ signals:
     void foundChanged();
     void pickedChanged();
     void detailsChanged();
+    void tickedChanged();
 
 private:
     struct Row
@@ -99,6 +118,7 @@ private:
         QString fold = {};
         bool isMore = false;
         bool isMemory = false;
+        bool isTicked = false;
         bool operator==(const Row &other) const;
     };
     struct Group
@@ -114,6 +134,7 @@ private:
     std::vector<Row> makeRows();
     // Adds a heading with those below it that are to be seen.
     void add(std::vector<Row> &rows, const Group &group, std::vector<Row> things);
+    QString counted(const QStringList &keys) const; // in words, for a heading
     bool isOpen(const QString &group, bool startsClosed) const;
     void setRows(std::vector<Row> rows);
 
@@ -124,5 +145,8 @@ private:
     int m_found = 0;
     QString m_search;
     QString m_picked;
+    bool m_isSelecting = false;
+    QSet<QString> m_ticked;
+    QHash<QString, QStringList> m_members; // of each group, those that fit the search
     QSet<QString> m_turned; // groups that are not the way they start
 };

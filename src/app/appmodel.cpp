@@ -559,6 +559,11 @@ bool AppModel::keep(const Project &project, const QString &imported)
 
 void AppModel::allChanged()
 {
+    if (m_beforeSeveral) { // it would undo this too
+        m_beforeSeveral.reset();
+        m_severalDone.clear();
+        emit severalChanged();
+    }
     emit projectsChanged();
     emit projectChanged();
     emit measureChanged();
@@ -1080,24 +1085,92 @@ void AppModel::deleteData(const QString &typed)
     }
 }
 
-void AppModel::takeOut(const QString &id)
+void AppModel::takeOutOf(Project &project, const QStringList &ids)
 {
-    if (!current() || m_tidy.isImporting())
-        return;
-    Project project = *current();
-    const auto gone = std::remove_if(project.dataSets.begin(), project.dataSets.end(),
-                                     [&](const DataSet &set) { return toQt(set.id) == id; });
-    if (gone == project.dataSets.end())
-        return;
-    project.dataSets.erase(gone, project.dataSets.end());
-    project.layers.erase(std::remove(project.layers.begin(), project.layers.end(), ChartItem(id.toStdString())),
-                         project.layers.end());
-    if (toQt(project.mainSet) == id) {
+    const auto isGone = [&ids](const std::string &id) { return ids.contains(toQt(id)); };
+    project.dataSets.erase(std::remove_if(project.dataSets.begin(), project.dataSets.end(),
+                                          [&](const DataSet &set) { return isGone(set.id); }), project.dataSets.end());
+    project.layers.erase(std::remove_if(project.layers.begin(), project.layers.end(), [&](const ChartItem &item) {
+        const auto *id = std::get_if<std::string>(&item);
+        return id && isGone(*id);
+    }), project.layers.end());
+    if (isGone(project.mainSet)) {
         const DataSet *next = project.mainMeasure();
         project.mainSet = next ? next->id : std::string();
     }
+}
+
+void AppModel::takeOut(const QString &id)
+{
+    if (!current() || m_tidy.isImporting() || !current()->find(id.toStdString()))
+        return;
+    Project project = *current();
+    takeOutOf(project, {id});
     if (keep(project))
         leaveData(id);
+}
+
+bool AppModel::keepSeveral(const Project &project, const QString &done)
+{
+    Project before = *current();
+    if (!keep(project))
+        return false;
+    m_beforeSeveral = std::move(before);
+    m_severalDone = done;
+    emit severalChanged();
+    m_tidy.showSaved();
+    return true;
+}
+
+bool AppModel::changeSeveral(const QVariantMap &change)
+{
+    if (!current() || m_tidy.isImporting() || !saveData())
+        return false;
+    const QStringList ids = m_dataList.ticked();
+    const QVariant byDose = change.value(QStringLiteral("byDose"));
+    const QVariant combine = change.value(QStringLiteral("combine"));
+    Project project = *current();
+    int changed = 0;
+    for (DataSet &set : project.dataSets) {
+        if (!ids.contains(toQt(set.id)))
+            continue;
+        Reading &reading = set.reading;
+        if (byDose.isValid() && reading.kind == Kind::Medication && courseOf(set.shown(), reading).doses.size() > 1) {
+            reading.medication.byDose = byDose.toBool();
+            ++changed;
+        } else if (combine.isValid() && reading.canBeCharted() && !cameAsMedication(set)) {
+            const auto ways = combineChoices(reading);
+            const auto way = std::find(ways.begin(), ways.end(), Combine(combine.toInt()));
+            if (way == ways.end())
+                continue;
+            reading.combine = *way;
+            ++changed;
+        }
+    }
+    return changed > 0 && keepSeveral(project, changed == 1 ? tr("1 changed.") : tr("%1 changed.").arg(changed));
+}
+
+bool AppModel::takeOutSeveral()
+{
+    if (!current() || m_tidy.isImporting() || !saveData())
+        return false;
+    const QStringList ids = m_dataList.ticked();
+    Project project = *current();
+    takeOutOf(project, ids);
+    if (ids.isEmpty() || !keepSeveral(project, ids.size() == 1 ? tr("1 taken out.") : tr("%1 taken out.").arg(ids.size())))
+        return false;
+    if (!hasData())
+        setPage(QStringLiteral("import"));
+    return true;
+}
+
+void AppModel::undoSeveral()
+{
+    if (!m_beforeSeveral || !current() || m_beforeSeveral->id != current()->id || !saveData() || !m_beforeSeveral)
+        return;
+    const Project before = *m_beforeSeveral;
+    if (keep(before))
+        m_tidy.showSaved();
 }
 
 static const DataSet *loggedAs(const Project *project, const QString &id, const QString &name)
