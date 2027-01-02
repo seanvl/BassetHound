@@ -18,6 +18,7 @@ add_library(app_models STATIC
     ${app}/datalist.cpp ${app}/datalist.h
     ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
+    ${app}/loglist.cpp ${app}/loglist.h
     ${app}/logmodel.cpp ${app}/logmodel.h
     ${app}/longlist.cpp ${app}/longlist.h
     ${app}/medicationtext.cpp ${app}/medicationtext.h
@@ -147,6 +148,17 @@ add_screen_test(groups_edit --sample --groups edit --size 900x1100)
 add_screen_test(groups_edit_phone --sample --groups edit --size 390x844 --theme dark)
 add_screen_test(log_first --new --log= --size 390x844)
 add_screen_test(log --new --log Mood=yes,Coffee=no --size 900x1100)
+set(many --health ${CMAKE_CURRENT_SOURCE_DIR}/health/many.json --bring-in --ask usual,usual,usual,usual,usual,usual --until chart)
+add_screen_test(log_ipad ${many} --log= --size 1210x834 --theme dark)
+add_screen_test(log_ipad_upright ${many} --log= --size 834x1210)
+add_screen_test(log_phone ${many} --log= --press Everything --size 390x1300)
+add_screen_test(log_small ${many} --log= --size 320x568)
+add_screen_test(log_agreed ${many} --log= --press "Neutral|Add it here" --size 390x844)
+add_screen_test(log_when ${many} --log= --press Now --size 390x844)
+set(activities --import ${samples}/activities.csv --accept)
+add_screen_test(log_choices ${activities} --log-into Activity --press "Add it here|All" --size 390x844)
+add_screen_test(log_chosen ${activities} --log-into Activity --press "Add it here|All|Yoga" --size 390x844)
+add_screen_test(log_usual ${activities} --log= --press "Choose|Activity|Done|Running|Add it here" --size 1210x834 --theme dark)
 add_screen_test(log_many --sample --log Mood=5 --size 390x1500)
 add_screen_test(log_new --new --log= --log-into new --size 390x1100)
 add_screen_test(log_level --import ${samples}/mood-and-sleep.csv --accept --log-into Mood --size 390x844)
@@ -164,6 +176,8 @@ add_screen_test(doses_each ${doses} --goal 2 --accept --doses each --size 1200x1
 add_screen_test(doses_together_phone ${doses} --goal 5 --accept --doses together --size 390x2200 --theme dark)
 add_screen_test(doses_open ${doses} --accept --unfold all --size 1210x1700)
 add_screen_test(doses_open_phone ${doses} --accept --unfold all --compact --size 390x2400)
+add_screen_test(doses_yes_no_each ${doses} --accept --doses each --yes-no alike --size 1210x900 --theme dark)
+add_screen_test(doses_yes_no_each_phone ${doses} --accept --doses each --yes-no alike --size 390x1400)
 add_screen_test(doses_yes_no ${doses} --accept --yes-no alike --size 1200x1100)
 set(after --import ${samples}/mood-after-dose.csv --accept)
 add_screen_test(doses_after ${after} --size 1200x2000)
@@ -255,6 +269,7 @@ add_data_test(health_yes_no health --open health --size 390x1100)
 add_data_test(health_log health --open health --log= --size 390x1000)
 add_data_test(health_warning health --open health --log-into Mood --size 390x844)
 add_data_test(health_entries health --open health --entries --size 390x844)
+add_data_test(health_correct health --open health --entries --press Pleasant --size 390x844)
 set(records --health ${CMAKE_CURRENT_SOURCE_DIR}/health/records.json)
 add_data_test(health_check health --open health ${records} --check --size 390x1200)
 add_data_test(health_import health --open health ${records} --import-page --size 390x1000)

@@ -22,6 +22,7 @@ qt_add_qml_module(bassethound
         qml/ChartPanel.qml
         qml/Chevron.qml
         qml/Choice.qml
+        qml/ChoiceSheet.qml
         qml/ChoosePage.qml
         qml/DataButtons.qml
         qml/DateCard.qml
@@ -50,7 +51,7 @@ qt_add_qml_module(bassethound
         qml/LayerRow.qml
         qml/LayerRows.qml
         qml/LogPage.qml
-        qml/LogTaps.qml
+        qml/LogTile.qml
         qml/LogThing.qml
         qml/LogWhen.qml
         qml/LongField.qml
@@ -118,6 +119,7 @@ qt_add_qml_module(bassethound
         importtext.cpp importtext.h
         layerlist.cpp layerlist.h
         layertext.cpp layertext.h
+        loglist.cpp loglist.h
         logmodel.cpp logmodel.h
         longlist.cpp longlist.h
         measurechart.cpp measurechart.h

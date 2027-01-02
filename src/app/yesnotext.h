@@ -40,6 +40,8 @@ public:
     static QString figure(const ChartLayer &layer, double value);
     // For the middle of a sentence. Names such as CO2 stay as they are.
     static QString inSentence(const QString &text);
+    // The same for a name of this row. A medication keeps its capital letter.
+    QString midSentence(const QString &text) const;
 
 private:
     enum class Way { Mood, YesNo, Number, Words };

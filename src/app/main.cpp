@@ -11,9 +11,25 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QQmlApplicationEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
+
+// The last one, because a dialog comes after the page that it is over.
+static QQuickItem *findButton(QQuickItem *parent, const QString &text)
+{
+    const QList<QQuickItem *> children = parent->childItems();
+    for (auto child = children.rbegin(); child != children.rend(); ++child) {
+        if (!(*child)->isVisible())
+            continue;
+        if (QQuickItem *found = findButton(*child, text))
+            return found;
+        if ((*child)->property("text").toString().startsWith(text) && (*child)->metaObject()->indexOfSignal("clicked()") >= 0)
+            return *child;
+    }
+    return nullptr;
+}
 
 int main(int argc, char *argv[])
 {
@@ -91,6 +107,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption logInto(QStringLiteral("log-into"),
         QStringLiteral("Show the screen for logging <thing>, or new, span, or tap for the one-tap items. "
                        "Trip,2025-12-01,2025-12-08 logs a span."), QStringLiteral("thing"));
+    const QCommandLineOption press(QStringLiteral("press"),
+        QStringLiteral("Press the button whose text starts like this, and then the next one with | between them."), QStringLiteral("buttons"));
     const QCommandLineOption entries(QStringLiteral("entries"),
         QStringLiteral("Show the entries of the main measure."));
     const QCommandLineOption health(QStringLiteral("health"),
@@ -128,7 +146,7 @@ int main(int argc, char *argv[])
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({compact, unfold, pick, days, ask, bringIn, memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, thing, turn, several, yesNo, overTime, groups, newProject, logs, logInto,
-                       entries});
+                       press, entries});
     parser.process(app);
 
     QString recipesPath = parser.value(recipesFolder);
@@ -396,8 +414,21 @@ int main(int argc, char *argv[])
     if (parser.isSet(pick))
         QTimer::singleShot(300, window, [&] { model.yesNo()->pickMix(parser.value(pick).toInt() - 1); }); // once all is read
 
+    const QStringList pressed = parser.value(press).split(u'|', Qt::SkipEmptyParts);
+    for (qsizetype i = 0; i < pressed.size(); ++i) {
+        QTimer::singleShot(200 * int(i + 1), window, [window, text = pressed[i]] {
+            QQuickItem *button = findButton(window->contentItem(), text);
+            if (button && button->property("checkable").toBool()) {
+                QMetaObject::invokeMethod(button, "toggle");
+                QMetaObject::invokeMethod(button, "toggled");
+            }
+            if (!button || !QMetaObject::invokeMethod(button, "clicked"))
+                qCritical("There is no button %s", qPrintable(text));
+        });
+    }
+
     if (parser.isSet(screenshot)) {
-        QTimer::singleShot(500, window, [&] {
+        QTimer::singleShot(500 + 200 * int(pressed.size()), window, [&] {
             const bool saved = window->grabWindow().save(parser.value(screenshot));
             if (!saved)
                 qCritical("Could not save the screenshot");

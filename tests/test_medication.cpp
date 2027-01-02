@@ -6,8 +6,10 @@
 
 #include "convert.h"
 #include "helpers.h"
+#include "store.h"
 #include "medication.h"
 
+#include <QSignalSpy>
 #include <QTest>
 
 using namespace basset;
@@ -219,6 +221,72 @@ private slots:
         QCOMPARE(row.days.at(*Day::from(2025, 2, 1)), true);
         QCOMPARE(row.days.at(*Day::from(2025, 1, 5)), false); // before the first dose
         QCOMPARE(row.days.count(*Day::from(2025, 2, 12)), size_t(0)); // no record
+    }
+
+    void dosesShowBelowTaken()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write(days()));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        app.setAsYesNo(true);
+        const auto sides = [&] { return app.yesNo()->comparisons()[0].toMap()[QStringLiteral("sides")].toList(); };
+        const auto text = [&] {
+            QStringList all;
+            for (const QVariant &side : sides())
+                all.append(side.toMap()[QStringLiteral("name")].toString());
+            return all.join(u',');
+        };
+        const auto number = [&](int side) { return sides()[side].toMap()[QStringLiteral("days")].toString().section(u' ', 0, 0).toInt(); };
+        const QString key = layerKey(app, QStringLiteral("Pill"));
+        app.setByDose(key, false);
+        QCOMPARE(text(), QStringLiteral("Taken,Not taken"));
+        QSignalSpy changes(app.yesNo(), &YesNoModel::changed);
+        app.setByDose(key, true);
+        QVERIFY(changes.size() > 0); // at once
+        QCOMPARE(text(), QStringLiteral("Taken,10 mg,20 mg,Not taken"));
+        QCOMPARE(number(1) + number(2), number(0));
+        QVERIFY(number(1) > 0);
+
+        // When it can't be saved, the chart stays as it was.
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        other->change([&] { // nobody else can write in the meantime
+            app.setByDose(key, false);
+            return true;
+        });
+        QVERIFY(!app.problem().isEmpty());
+        app.closeProblem();
+        QCOMPARE(text(), QStringLiteral("Taken,10 mg,20 mg,Not taken"));
+        app.setByDose(key, false);
+        QCOMPARE(text(), QStringLiteral("Taken,Not taken"));
+    }
+
+    void namesOfTheSidesStay()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Mine"));
+        app.importFile(write(days()));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        app.setAsYesNo(true);
+        YesNoModel &yesNo = *app.yesNo();
+        const QString key = layerKey(app, QStringLiteral("Pill"));
+        const auto no = [&] { return toQt(yesNo.rows()[1].rule.no); };
+        yesNo.setEditing(key);
+        QCOMPARE(yesNo.editor()[QStringLiteral("yesName")].toString(), QString());
+        QCOMPARE(yesNo.editor()[QStringLiteral("suggestedNo")].toString(), QStringLiteral("Pill not taken"));
+        yesNo.setYesName(QStringLiteral("Pill taken")); // as builds before this one saved it
+        QCOMPARE(no(), QStringLiteral("Pill not taken"));
+        QVERIFY(yesNo.rows()[1].isTaken);
+        QVERIFY(!yesNo.answer()[QStringLiteral("sentence")].toString().contains(QStringLiteral("pill"))); // a name
+        yesNo.setNoName(QStringLiteral("Off it"));
+        QCOMPARE(no(), QStringLiteral("Off it"));
+        QCOMPARE(toQt(yesNo.rows()[1].rule.yes), QStringLiteral("Pill taken"));
     }
 
     // 40 mornings with 10 or 20 mg, a mood 2 hours later and another one in the evening.
