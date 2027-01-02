@@ -269,7 +269,7 @@ Page {
             width: parent.width
             height: 64 + page.bottomEdge
             color: Theme.back
-            Rectangle { width: parent.width; height: 1; color: Theme.line }
+            Rectangle { x: page.margin; width: parent.width - 2 * x; height: 1; color: Theme.line }
             PushButton {
                 id: yours
                 x: page.margin
