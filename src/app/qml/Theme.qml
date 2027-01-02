@@ -24,4 +24,11 @@ QtObject {
     // The panel that says when things happened.
     readonly property color dateFill: dark ? "#2a2440" : "#efebfd"
     readonly property color dateLine: dark ? "#9887ef" : "#6a4ce2"
+
+    // Of a mood from 0, the lowest, to 6: from blue over gray to orange, as on the chart.
+    function levelColor(level) {
+        const from = level < 3 ? down : up
+        const part = Math.abs(level - 3) / 3
+        return Qt.rgba(off.r + (from.r - off.r) * part, off.g + (from.g - off.g) * part, off.b + (from.b - off.b) * part, 1)
+    }
 }
