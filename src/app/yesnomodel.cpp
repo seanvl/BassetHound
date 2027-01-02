@@ -267,8 +267,7 @@ QVariantList YesNoModel::comparisons() const
             return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("share"), group.average},
                                {QStringLiteral("percent"), group.days ? percent(group.average) : QString()},
                                {QStringLiteral("hasDays"), group.days > 0}, {QStringLiteral("isPart"), isPart},
-                               {QStringLiteral("days"), group.days == 0 ? tr("No days")
-                                    : group.days == 1 ? tr("1 day") : tr("%1 days").arg(group.days)}};
+                               {QStringLiteral("days"), group.days == 0 ? tr("No days") : daysText(int(group.days))}};
         };
         const auto side = [&](bool yes) {
             // The name of the row is above both, so they don't repeat it where the app named them.
@@ -379,6 +378,16 @@ QString YesNoModel::shareOf(const Mix &mix, bool withName) const
     return withName ? tr("%1 %2").arg(share, textOf(m_rows[0]).brief(true)) : share;
 }
 
+QString YesNoModel::shareOfDays(const Mix &mix) const
+{
+    return textOf(m_rows[0]).shareOfDays(percent(mix.share()), mix.days());
+}
+
+QString YesNoModel::daysText(int days)
+{
+    return days == 1 ? tr("only 1 day") : isFew(days) ? tr("only %1 days").arg(days) : tr("%1 days").arg(days);
+}
+
 QVariantList YesNoModel::mixList() const
 {
     QVariantList list;
@@ -388,7 +397,8 @@ QVariantList YesNoModel::mixList() const
             sides.append(QVariantMap{{QStringLiteral("name"), sideName(i + 1, mix.answers[i])}, {QStringLiteral("yes"), bool(mix.answers[i])}});
         list.append(QVariantMap{{QStringLiteral("name"), mixName(mix)}, {QStringLiteral("sides"), sides}, {QStringLiteral("percent"), shareOf(mix, true)},
                                 {QStringLiteral("share"), mix.share()},
-                                {QStringLiteral("days"), mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days())}});
+                                {QStringLiteral("text"), shareOfDays(mix) + (isFew(mix.days()) ? tr(", few days") : QString())},
+                                {QStringLiteral("days"), isFew(mix.days()) ? daysText(mix.days()) : tr("of %1 days").arg(mix.days())}});
     }
     return list;
 }

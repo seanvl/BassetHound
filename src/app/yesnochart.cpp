@@ -168,6 +168,27 @@ void YesNoChart::paintGroup(QPainter *painter, const Block &block, int index) co
     paintNames(painter, block, mix);
 }
 
+int YesNoChart::lineSize(const QFont &font, const std::vector<Block> &blocks) const
+{
+    for (const int size : {18, 16}) {
+        QFont bold = font;
+        bold.setWeight(QFont::Bold);
+        bold.setPixelSize(size);
+        const QFontMetricsF metrics(bold);
+        bool fits = false;
+        for (size_t i = 0; i < blocks.size(); ++i) {
+            if (blocks[i].width < EnoughForNames + 1)
+                continue;
+            fits = metrics.horizontalAdvance(m_source->shareOfDays(m_source->mixes().mixes[i])) <= blocks[i].width;
+            if (!fits)
+                break;
+        }
+        if (fits)
+            return size;
+    }
+    return 0;
+}
+
 void YesNoChart::paintHeading(QPainter *painter, const Block &block, const Mix &mix) const
 {
     const auto draw = [&](const QStringList &texts, QFont::Weight weight, int size, const QColor &color, double y) {
@@ -184,11 +205,21 @@ void YesNoChart::paintHeading(QPainter *painter, const Block &block, const Mix &
         }
         return false;
     };
-    const QString days = mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days());
+    const bool isFew = YesNoModel::isFew(mix.days());
     painter->save();
+    const int size = block.width < EnoughForNames + 1 ? 0 : lineSize(painter->font(), blocks());
+    // Closer to the bar when there is nothing below it.
+    if (size > 0 && draw({m_source->shareOfDays(mix)}, QFont::Bold, size, m_ink, isFew ? 1 : 14)) {
+        if (isFew)
+            draw({tr("few days")}, QFont::Normal, 14, m_muted, 22);
+        painter->restore();
+        return;
+    }
     if (draw({m_source->shareOf(mix, true)}, QFont::Bold, 18, m_ink, 1)
         || draw({m_source->shareOf(mix, true), m_source->shareOf(mix, false)}, QFont::Bold, 15, m_ink, 1))
-        draw({days, QString::number(mix.days())}, QFont::Normal, 14, m_muted, 22);
+        draw({isFew ? YesNoModel::daysText(mix.days()) : tr("of %1 days").arg(mix.days()),
+              mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days()), QString::number(mix.days())},
+             QFont::Normal, 14, m_muted, 22);
     painter->restore();
 }
 

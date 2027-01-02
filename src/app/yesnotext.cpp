@@ -160,6 +160,14 @@ QString YesNoText::brief(bool yes) const
     return midSentence(name(yes));
 }
 
+QString YesNoText::shareOfDays(const QString &percent, int days) const
+{
+    const QString share = (days == 1 ? tr("%1 of %2 day") : tr("%1 of %2 days")).arg(percent).arg(days);
+    if (m_way != Way::Mood || !m_rule.yes.empty() || !m_rule.no.empty())
+        return tr("%1: %2").arg(share, brief(true));
+    return (days == 1 ? tr("%1 was %2") : tr("%1 were %2")).arg(share, brief(true));
+}
+
 bool YesNoText::namesDays() const
 {
     return m_way == Way::Mood && m_rule.yes.empty() && m_rule.no.empty()
