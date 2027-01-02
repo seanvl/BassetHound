@@ -34,6 +34,7 @@ public:
         MoreRole, // the row that shows the rest of a group
         MemoryRole, // from memory, which has a screen of its own
         TickedRole, // or switched on
+        CellsRole, // what a table shows after the name
     };
 
     explicit LongList(QObject *parent = nullptr);
@@ -79,6 +80,7 @@ protected:
         bool isMore = false;
         bool isMemory = false;
         bool isTicked = false;
+        QStringList cells = {};
         bool operator==(const Row &other) const;
     };
     struct Group
@@ -106,8 +108,12 @@ protected:
     void addBelow(std::vector<Row> &rows, const Group &group, std::vector<Row> things); // no heading
     // Those that are in use, most used first, and those that are archived.
     void addMedications(std::vector<Row> &rows, std::vector<const basset::DataSet *> sets, int level = 0);
+    // The same, in the order that they come. `order` says which that is, for those in use.
+    void addMedications(std::vector<Row> &rows, const std::vector<Row> &current, const std::vector<Row> &archived,
+                        const QString &order, int level);
     void update(); // the rows, after something else than the data changed
 
+    static bool comesBefore(const QString &a, const QString &b); // as names in a list
     static QString name(const basset::DataSet &set);
     static QString entries(const basset::DataSet &set);
     // The first and last day as `format` says, or one of them if they look the same.

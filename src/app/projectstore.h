@@ -82,6 +82,7 @@ public:
         QStringList deletedProjects; // that use it, and can still come back
         QString onlyIn; // the id of the one project that may use it, or empty
         std::optional<basset::Memory> memory = {}; // if it is from memory, and no data set
+        basset::Reading reading = {}; // the way that a project shows it at first
     };
     // Everything, or what a project may choose from and does not use yet.
     QList<Held> held() const;

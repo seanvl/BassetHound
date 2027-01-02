@@ -55,6 +55,9 @@ QVariantMap MyDataModel::described(const ProjectStore::Held &held) const
         onlyIn = one ? toQt(one->name) : tr("a deleted project");
     }
     const QString used = usedIn(held);
+    const auto month = [&locale](Day day) { return locale.toString(toQt(day), QStringLiteral("MMM yyyy")); };
+    const QString when = !days ? QString() : month(days->first) == month(days->last) ? month(days->first)
+        : tr("%1 to %2").arg(month(days->first), month(days->last));
     return {{QStringLiteral("key"), held.id},
             {QStringLiteral("name"), held.name},
             {QStringLiteral("about"), about.join(QStringLiteral(" \u00b7 "))},
@@ -62,7 +65,16 @@ QVariantMap MyDataModel::described(const ProjectStore::Held &held) const
                                          : used.isEmpty() ? tr("No project uses it now.") : tr("Used in %1.").arg(used)},
             {QStringLiteral("others"), usedIn(held, project ? toQt(project->name) : QString())},
             {QStringLiteral("deleted"), isDeleted},
-            {QStringLiteral("onlyIn"), onlyIn}};
+            {QStringLiteral("onlyIn"), onlyIn},
+            {QStringLiteral("isMemory"), held.memory.has_value()},
+            {QStringLiteral("kind"), int(held.reading.kind)},
+            {QStringLiteral("charted"), held.reading.canBeCharted()},
+            {QStringLiteral("archived"), held.reading.medication.plan.archived},
+            {QStringLiteral("records"), qlonglong(held.summary.records)},
+            {QStringLiteral("from"), held.source.isEmpty() ? tr("Logged here") : held.source},
+            {QStringLiteral("when"), when},
+            {QStringLiteral("last"), days ? days->last.number() : 0},
+            {QStringLiteral("usedIn"), used}};
 }
 
 QVariantList MyDataModel::items() const

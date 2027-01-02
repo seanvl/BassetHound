@@ -17,8 +17,9 @@ namespace {
 constexpr size_t LongGroup = 8; // a longer one is cut short
 constexpr size_t ShortGroup = 5; // to this
 constexpr size_t ManyNames = 20; // more than this are split by their first letter
+}
 
-bool comesBefore(const QString &a, const QString &b)
+bool LongList::comesBefore(const QString &a, const QString &b)
 {
     static const QCollator collator = [] {
         QCollator one;
@@ -27,7 +28,6 @@ bool comesBefore(const QString &a, const QString &b)
         return one;
     }();
     return collator.compare(a, b) < 0;
-}
 }
 
 QString LongList::name(const DataSet &set)
@@ -56,7 +56,7 @@ bool LongList::Row::operator==(const Row &other) const
 {
     return key == other.key && name == other.name && about == other.about && count == other.count
         && level == other.level && group == other.group && fold == other.fold && isMore == other.isMore
-        && isMemory == other.isMemory && isTicked == other.isTicked;
+        && isMemory == other.isMemory && isTicked == other.isTicked && cells == other.cells;
 }
 
 LongList::LongList(QObject *parent)
@@ -72,7 +72,7 @@ int LongList::rowCount(const QModelIndex &parent) const
 QHash<int, QByteArray> LongList::roleNames() const
 {
     return {{KeyRole, "key"}, {NameRole, "name"}, {AboutRole, "about"}, {CountRole, "count"}, {LevelRole, "level"},
-            {GroupRole, "group"}, {FoldRole, "fold"}, {MoreRole, "isMore"}, {MemoryRole, "isMemory"}, {TickedRole, "isTicked"}};
+            {GroupRole, "group"}, {FoldRole, "fold"}, {MoreRole, "isMore"}, {MemoryRole, "isMemory"}, {TickedRole, "isTicked"}, {CellsRole, "cells"}};
 }
 
 QVariant LongList::data(const QModelIndex &index, int role) const
@@ -101,6 +101,8 @@ QVariant LongList::data(const QModelIndex &index, int role) const
         return row.isMemory;
     case TickedRole:
         return row.isTicked;
+    case CellsRole:
+        return row.cells;
     }
     return {};
 }
@@ -227,7 +229,13 @@ void LongList::addMedications(std::vector<Row> &rows, std::vector<const DataSet 
         archived.push_back(row);
     }
     std::stable_sort(archived.begin(), archived.end(), [](const Row &a, const Row &b) { return comesBefore(a.name, b.name); });
-    const QString byUse = current.size() > 1 ? tr("most used first") : QString();
+    addMedications(rows, current, archived, tr("most used first"), level);
+}
+
+void LongList::addMedications(std::vector<Row> &rows, const std::vector<Row> &current, const std::vector<Row> &archived,
+                              const QString &order, int level)
+{
+    const QString byUse = current.size() > 1 ? order : QString();
     if (archived.empty() || current.empty()) {
         // One group needs no other around it.
         add(rows, {QStringLiteral("current"), tr("Medications"), byUse, level}, current);
@@ -238,8 +246,10 @@ void LongList::addMedications(std::vector<Row> &rows, std::vector<const DataSet 
     } else {
         const bool opened = isOpen(QStringLiteral("medications"), false);
         QStringList keys;
-        for (const DataSet *set : sets)
-            keys.append(keyOf(*set));
+        for (const std::vector<Row> *some : {&current, &archived}) {
+            for (const Row &row : *some)
+                keys.append(row.key);
+        }
         rows.push_back({{}, tr("Medications"), {}, counted(keys), level,
                         QStringLiteral("medications"), opened ? QStringLiteral("open") : QStringLiteral("closed")});
         if (opened) {

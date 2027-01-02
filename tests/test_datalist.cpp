@@ -498,6 +498,64 @@ private slots:
         app.addLayer(QStringLiteral("data:id-Rare")); // and then it works
         QCOMPARE(app.layers().size(), 2);
     }
+
+    void myDataIsOneList()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Rare"), 2}, {QStringLiteral("Often"), 6}, {QStringLiteral("old"), 1}});
+        AppModel app(folder.path());
+        app.showMyData();
+        MyDataList *list = app.myDataList();
+        QCOMPARE(list->total(), 4);
+        const QString health = QStringLiteral(" entries \u00b7 Apple Health");
+        const QStringList most{
+            QStringLiteral("- Measures: 1"), QStringLiteral("  Mood: 3") + health,
+            QStringLiteral("- Medications: 3"),
+            QStringLiteral("  - Current: 2, most entries first"), QStringLiteral("    Often: 6") + health, QStringLiteral("    Rare: 2") + health,
+            QStringLiteral("  + Archived in Apple Health: 1")};
+        QCOMPARE(rows(list), most);
+        QCOMPARE(list->index(4).data(MyDataList::CellsRole).toStringList(),
+                 QStringList({QStringLiteral("Apple Health"), QStringLiteral("6"), QStringLiteral("Oct 2024"), QStringLiteral("Mine")}));
+        list->setOrder(QStringLiteral("name"));
+        QCOMPARE(rows(list)[3], QStringLiteral("  - Current: 2"));
+        QCOMPARE(rows(list)[4], QStringLiteral("    Often: 6") + health);
+        list->setOrder(QStringLiteral("latest"));
+        QCOMPARE(rows(list)[3], QStringLiteral("  - Current: 2, latest first"));
+        list->setOrder(QStringLiteral("entries"));
+        list->setSearch(QStringLiteral("OLD"));
+        QCOMPARE(list->found(), 1);
+        list->setSearch({});
+
+        // What is deleted for good leaves the list, and its details close.
+        list->pick(QStringLiteral("id-Rare"));
+        QCOMPARE(list->details()[QStringLiteral("name")].toString(), QStringLiteral("Rare"));
+        app.askToDelete(QStringLiteral("id-Rare"));
+        app.deleteData(QStringLiteral("delete this data"));
+        QVERIFY(app.problem().isEmpty());
+        QCOMPARE(list->total(), 3);
+        QVERIFY(list->details().isEmpty());
+        QVERIFY(!rows(list).join(u' ').contains(QStringLiteral("Rare")));
+    }
+
+    void myDataStaysWhenItCantBeDeleted()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Often"), 6}});
+        AppModel app(folder.path());
+        app.showMyData();
+        const QStringList before = rows(app.myDataList());
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        other->change([&] { // nobody else can write in the meantime
+            app.askToDelete(QStringLiteral("id-Often"));
+            app.deleteData(QStringLiteral("delete this data"));
+            return true;
+        });
+        QVERIFY(!app.problem().isEmpty());
+        app.closeProblem();
+        QCOMPARE(rows(app.myDataList()), before);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDataList)

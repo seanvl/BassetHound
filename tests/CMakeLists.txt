@@ -23,6 +23,7 @@ add_library(app_models STATIC
     ${app}/medicationtext.cpp ${app}/medicationtext.h
     ${app}/memorymodel.cpp ${app}/memorymodel.h
     ${app}/memorytext.cpp ${app}/memorytext.h
+    ${app}/mydatalist.cpp ${app}/mydatalist.h
     ${app}/mydatamodel.cpp ${app}/mydatamodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
@@ -210,6 +211,13 @@ add_screen_test(panel_phone ${list} --size 390x844 --theme dark)
 add_screen_test(panel_small ${list} --size 320x568)
 add_screen_test(panel_wide_phone ${list} --size 844x390)
 add_screen_test(panel_search ${list} --search nor --size 390x844)
+set(mine --health ${CMAKE_CURRENT_SOURCE_DIR}/health/many.json --bring-in --ask usual,usual,usual,usual,usual,usual --until chart --my-data)
+add_screen_test(mine_ipad ${mine} --turn "archived,archived/A to C" --size 1210x834 --theme dark)
+add_screen_test(mine_upright ${mine} --size 834x1210)
+add_screen_test(mine_phone ${mine} --size 390x844 --theme dark)
+add_screen_test(mine_small ${mine} --size 320x568)
+add_screen_test(mine_one ${mine} --thing Norvadine --size 390x844)
+add_screen_test(mine_search ${mine} --search nor --size 1000x700)
 add_screen_test(several_ipad ${many} --several current,measures --size 1210x834 --theme dark)
 add_screen_test(several_upright ${many} --several current --size 834x1210)
 add_screen_test(several_phone ${many} --several current,measures --size 390x844)

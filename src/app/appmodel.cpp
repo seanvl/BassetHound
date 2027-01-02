@@ -55,6 +55,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                         return error.isEmpty();
                     })
     , m_myData(m_store, [this] { return current(); })
+    , m_myDataList([this] { return m_myData.items(); })
     , m_tidy(m_store, [this] { return current(); })
     , m_chartSettings(folder)
     , m_layerList([this] { return current(); })
@@ -103,6 +104,10 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(this, &AppModel::projectsChanged, &m_list, &ProjectList::refresh);
     connect(this, &AppModel::projectsChanged, &m_myData, &MyDataModel::refresh);
     connect(this, &AppModel::projectChanged, &m_myData, &MyDataModel::refresh);
+    connect(&m_myData, &MyDataModel::changed, &m_myDataList, [this] { // on other screens, nobody looks
+        if (m_page == QStringLiteral("mydata"))
+            m_myDataList.refresh();
+    });
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
     connect(&m_layerList, &LayerList::changed, &m_chartList, &ChartList::refresh);
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
@@ -166,6 +171,8 @@ void AppModel::setPage(const QString &page)
     m_page = page;
     // Counting something from memory is for the answer that the user is looking at.
     m_memory.clear();
+    if (page == QStringLiteral("mydata"))
+        m_myDataList.refresh(); // it changed while nobody looked
     emit pageChanged();
 }
 
@@ -682,6 +689,7 @@ void AppModel::useCopy()
 void AppModel::showMyData()
 {
     setNotice({});
+    m_myDataList.startOver();
     setPage(QStringLiteral("mydata"));
 }
 
