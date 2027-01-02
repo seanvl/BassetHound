@@ -224,8 +224,10 @@ int main(int argc, char *argv[])
         model.chartSettings()->setCompact(true);
     if (parser.isSet(days))
         model.memory()->setDays(parser.value(days).toInt());
-    if (parser.isSet(search))
+    if (parser.isSet(search)) {
         model.list()->setSearch(parser.value(search));
+        model.chartList()->setSearch(parser.value(search));
+    }
     if (parser.isSet(check))
         model.checkHealth();
     if (parser.isSet(importPage))

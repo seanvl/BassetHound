@@ -149,12 +149,12 @@ writing to a health app are never up to a recipe.
 **What the screens talk to**
 
 The screens reach everything through `App`, which is `appmodel`. It holds the
-projects, says which screen shows, and is the only one that saves a project. Ten
+projects, says which screen shows, and is the only one that saves a project. Many
 parts are models of their own: `App.list` is the project list (`projectlist`),
 `App.tidy` is the tidy-up screen (`tidymodel`), `App.wizard` asks the questions of an import
 (`wizardmodel`), and `App.layerList` is everything that
-can go on the chart (`layerlist`). The question after an import and the panel at the
-top right of the chart both show that last one. `App.log` is logging by hand
+can go on the chart, for the question after an import (`layerlist`). `App.chartList` is the same
+for the panel beside the chart (`chartlist`, `ChartPanel.qml`): what is on, and what is not. `App.log` is logging by hand
 (`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
 where the user groups their moods (`groupsmodel`). `App.myData` is everything in My data
 (`mydatamodel`), and what of it a project can still add. `App.memory` is what
@@ -163,8 +163,8 @@ the user remembers and did not record (`memorymodel`). `App.healthSaver` is desc
 **Managing data**
 
 `datalist` (`App.dataList`) is the list on that screen (`ManagePage.qml`): what the project
-holds, in groups that open and close, so that a long list stays short. It also knows which
-one is picked. `ManageDetails.qml` shows that one, from its column in `columnsmodel`. A
+holds. It also knows which one is picked. Like `chartlist` it is a `longlist`, which has the
+groups that open and close, the search, and the rest that keeps a long list short. `ManageDetails.qml` shows that one, from its column in `columnsmodel`. A
 change goes there first, and `AppModel::saveData()` saves it right away. A name that can't
 be used is marked and not saved. If a file can't be written, the app says so, and tries the
 change again with the next one.
@@ -395,8 +395,10 @@ keep all of these without using them.
 | Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
 | Data from memory | `src/app/memorymodel.cpp`, and `src/engine/memory.cpp` for what is compared |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
-| The groups in the list on Manage data, and when a long one is cut short | `src/app/datalist.cpp` |
-| What can go on the chart, what comes ticked, and the search in that list | `src/app/layerlist.cpp` |
+| The groups of medications, and when a long list is cut short or split by letter | `src/app/longlist.cpp` |
+| The groups in the list on Manage data | `src/app/datalist.cpp` |
+| The groups in "Show on chart" | `src/app/chartlist.cpp` |
+| What can go on the chart, what comes ticked after an import | `src/app/layerlist.cpp` |
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |
 | Which screen shows, opening projects, and what is on the chart | `src/app/appmodel.cpp` |

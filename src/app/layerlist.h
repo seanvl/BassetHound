@@ -13,8 +13,8 @@
 #include <functional>
 
 // Everything that can go on the chart with the main measure, grouped by the file it
-// came from. It serves two places: the screen that asks what to show after an import,
-// where rows are ticked, and the list on the chart, where they are switched on and off.
+// came from, for the screen that asks what to show after an import. ChartList is the list
+// on the chart itself.
 // It never changes a project itself. QML calls it App.layerList.
 class LayerList : public QAbstractListModel
 {
@@ -84,6 +84,7 @@ public:
     bool ask(const QString &file, const std::vector<std::string> &dataSets, const QString &wanted = {});
     // Whether everything that is new is ticked, so that there is nothing to choose.
     bool allTicked() const;
+    bool isNew(const basset::ChartItem &item) const; // came with the last import
     bool isAsking() const { return m_asking; }
     // The project's layers with what was ticked, and without what was unticked.
     std::vector<basset::ChartItem> chosen() const;
@@ -110,7 +111,6 @@ private:
     };
 
     bool isOn(const basset::ChartItem &item) const;
-    bool isNew(const basset::ChartItem &item) const;
     std::vector<basset::ChartItem> all() const; // that can be shown
     std::vector<Row> makeRows() const;
     // A heading for each group of names that start alike, and below it those that are on, or all

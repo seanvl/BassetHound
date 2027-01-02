@@ -39,7 +39,6 @@ Item {
         }
         LayerRows {
             width: parent.width
-            ticks: true
             onWanted: row => {
                 if (row.on || !row.lookedUp)
                     App.layerList.tick(row.key)

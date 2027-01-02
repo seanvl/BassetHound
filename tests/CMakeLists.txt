@@ -14,10 +14,12 @@ add_library(app_models STATIC
     ${app}/healthsaver.cpp ${app}/healthsaver.h ${app}/healthwriter.h
     ${app}/importfile.cpp ${app}/importfile.h
     ${app}/importtext.cpp ${app}/importtext.h
+    ${app}/chartlist.cpp ${app}/chartlist.h
     ${app}/datalist.cpp ${app}/datalist.h
     ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
     ${app}/logmodel.cpp ${app}/logmodel.h
+    ${app}/longlist.cpp ${app}/longlist.h
     ${app}/medicationtext.cpp ${app}/medicationtext.h
     ${app}/memorymodel.cpp ${app}/memorymodel.h
     ${app}/memorytext.cpp ${app}/memorytext.h
@@ -201,6 +203,13 @@ add_screen_test(manage_phone_one ${many} --thing Norvadine --size 390x1000)
 add_screen_test(manage_phone_find ${many} --search ol --size 390x844)
 add_screen_test(manage_small ${many} --thing Mood --size 320x568)
 add_screen_test(manage_nothing_found ${many} --search zzz --size 320x568 --theme dark)
+set(list --health ${CMAKE_CURRENT_SOURCE_DIR}/health/many.json --bring-in --ask usual,usual,usual,usual,usual,usual --until chart --list)
+add_screen_test(panel_ipad ${list} --size 1210x834 --theme dark)
+add_screen_test(panel_upright ${list} --size 834x1210)
+add_screen_test(panel_phone ${list} --size 390x844 --theme dark)
+add_screen_test(panel_small ${list} --size 320x568)
+add_screen_test(panel_wide_phone ${list} --size 844x390)
+add_screen_test(panel_search ${list} --search nor --size 390x844)
 add_screen_test(several_ipad ${many} --several current,measures --size 1210x834 --theme dark)
 add_screen_test(several_upright ${many} --several current --size 834x1210)
 add_screen_test(several_phone ${many} --several current,measures --size 390x844)

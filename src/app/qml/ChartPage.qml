@@ -11,12 +11,13 @@ Page {
 
     readonly property bool empty: App.measureName === ""
     readonly property bool isNarrow: width < 700 // a phone, or half of an iPad
-    readonly property int answerColumns: width >= 1000 ? 3 : isNarrow ? 1 : 2
+    readonly property int answerColumns: width - aside >= 1000 ? 3 : isNarrow ? 1 : 2
     readonly property bool showsCards: App.asYesNo && App.yesNo.grouped && isNarrow
     property bool unfolded: false // for pictures of the app
 
     widest: 1340
     covered: bars.height
+    aside: list.opened && list.isBeside ? list.width : 0
 
     function openList() {
         contentY = 0
@@ -250,7 +251,7 @@ Page {
     Column {
         id: bars
         parent: page
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; rightMargin: page.aside; bottom: parent.bottom }
         Item {
             visible: notice.visible
             width: parent.width
@@ -297,12 +298,16 @@ Page {
         }
     }
 
-    LayerPopup {
+    ChartPanel {
         id: list
-        parent: page.isNarrow ? yours : header.listButton
-        isAbove: page.isNarrow
-        highest: page.isNarrow ? Math.max(240, page.height - 150) : Math.max(240, Math.min(560, page.height - 130))
-        width: Math.min(370, page.width - 2 * page.margin)
+        parent: page
+        isBeside: page.width >= 1090
+        isBelow: page.isNarrow || !isBeside && page.height > page.width
+        bottomEdge: page.bottomEdge
+        x: page.width - width
+        y: page.isNarrow ? Math.min(130, page.height * 0.2) : isBelow ? page.height * 0.45 : 0
+        width: isBelow ? page.width : 390
+        height: page.height - y
         onWanted: row => {
             if (row.on)
                 App.removeLayer(row.key)
