@@ -33,6 +33,8 @@ qt_add_qml_module(bassethound
         qml/CountDialog.qml
         qml/EditDialog.qml
         qml/EntriesPage.qml
+        qml/EntryRow.qml
+        qml/GoToSheet.qml
         qml/EntryDialog.qml
         qml/EntryInput.qml
         qml/ErrorText.qml
@@ -119,6 +121,7 @@ qt_add_qml_module(bassethound
         importtext.cpp importtext.h
         layerlist.cpp layerlist.h
         layertext.cpp layertext.h
+        entrylist.cpp entrylist.h
         loglist.cpp loglist.h
         logmodel.cpp logmodel.h
         longlist.cpp longlist.h

@@ -82,6 +82,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                 m_myData.refresh();
             })
     , m_logList([this] { return m_log.things(); })
+    , m_entryList(m_log)
     , m_memory({[this] { return current(); }, [this](const Project &project) { return keep(project); },
                 [this](int days) { return measureSeries(days); }, [this] { return measureReading(); },
                 [this](int days) { return shownDays(days); },
@@ -108,6 +109,8 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(&m_log, &LogModel::changed, &m_logList, [this] { // on other screens, nobody looks
         if (m_page == QStringLiteral("log"))
             m_logList.refresh();
+        else if (m_page == QStringLiteral("entries"))
+            m_entryList.refresh();
     });
     connect(&m_myData, &MyDataModel::changed, &m_myDataList, [this] { // on other screens, nobody looks
         if (m_page == QStringLiteral("mydata"))
@@ -809,8 +812,10 @@ void AppModel::showLog()
 
 void AppModel::showEntries(const QString &id)
 {
-    if (m_log.list(id))
-        setPage(QStringLiteral("entries"));
+    if (!m_log.list(id))
+        return;
+    m_entryList.startOver();
+    setPage(QStringLiteral("entries"));
 }
 
 void AppModel::logInto(const QString &id)

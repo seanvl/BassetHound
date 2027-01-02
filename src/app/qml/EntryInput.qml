@@ -32,14 +32,6 @@ Column {
         : isWide ? Math.min(10, Math.max(5, options.length)) : options.length > 10 && options.length < 13 ? 6 : 5
     readonly property var onButtons: way !== "words" ? options : usual > 0 ? options.slice(0, usual) : options
 
-    // From blue over gray to orange, as on the chart.
-    function levelColor(index) {
-        const from = index < 3 ? Theme.down : Theme.up
-        const part = Math.abs(index - 3) / 3
-        return Qt.rgba(Theme.off.r + (from.r - Theme.off.r) * part, Theme.off.g + (from.g - Theme.off.g) * part,
-                       Theme.off.b + (from.b - Theme.off.b) * part, 1)
-    }
-
     readonly property string typed: way === "note" ? note.text : field.text
 
     function put(text) {
@@ -118,7 +110,7 @@ Column {
                             width: 18
                             height: 18
                             radius: 9
-                            color: entry.levelColor(answer.index)
+                            color: Theme.levelColor(answer.index)
                         }
                         Text {
                             width: parent.width

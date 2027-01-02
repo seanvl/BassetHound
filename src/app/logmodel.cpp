@@ -23,7 +23,6 @@
 using namespace basset;
 
 namespace {
-constexpr int EntriesAtOnce = 50;
 constexpr size_t FewTaps = 4; // of what was started here
 constexpr size_t MostTaps = 8; // with the medications that are used most
 constexpr size_t FewWords = 8; // that fit on buttons
@@ -187,7 +186,6 @@ LogModel::LogModel(std::function<const Project *()> project, std::function<bool(
     , m_isInMyData(std::move(isInMyData))
     , m_eraseUnused(std::move(eraseUnused))
     , m_clock([] { return QDateTime::currentDateTime(); })
-    , m_most(EntriesAtOnce)
 {
 }
 
@@ -945,7 +943,6 @@ bool LogModel::list(const QString &key)
     if (!find(key))
         return false;
     m_listed = key;
-    m_most = EntriesAtOnce;
     emit changed();
     return true;
 }
@@ -956,42 +953,32 @@ QString LogModel::listed() const
     return set ? toQt(set->reading.name) : QString();
 }
 
-QVariantList LogModel::entries() const
+QVariantMap LogModel::listedEntry(int place) const
 {
-    QVariantList list;
     const DataSet *set = find(m_listed);
-    if (!set)
-        return list;
-    for (size_t place = set->records.size(); place-- > 0 && list.size() < m_most;) {
-        const Record &record = set->records[place];
-        if (holdsSpans(*set)) {
-            const int days = spanEnd(record, now().day).value_or(record.when.day).number() - record.when.day.number() + 1;
-            list.append(QVariantMap{{QStringLiteral("place"), int(place)}, {QStringLiteral("when"), shownSpan(record)},
-                                    {QStringLiteral("value"), days == 1 ? tr("1 day") : tr("%1 days").arg(days)},
-                                    {QStringLiteral("from"), QString()}});
-            continue;
-        }
-        list.append(QVariantMap{{QStringLiteral("place"), int(place)}, {QStringLiteral("when"), shown(record.when)},
-                                {QStringLiteral("value"), shown(set->reading, shortened(simplified(record.text), 80))},
-                                {QStringLiteral("from"), set->source.empty() ? QString()
-                                     : !record.here ? toQt(set->source)
-                                     : record.health ? record.health->saved ? tr("Also in Apple Health") : tr("Not in Apple Health yet")
-                                     : readYesNoWord(record.text) && set->reading.canBeCharted() ? tr("Logged here as yes or no")
-                                                                                                : tr("Only in this app")}});
+    if (!set || place < 0 || size_t(place) >= set->records.size())
+        return {};
+    const Record &record = set->records[size_t(place)];
+    QVariantMap entry{{QStringLiteral("place"), place}, {QStringLiteral("time"), QString()}, {QStringLiteral("level"), -1}};
+    if (holdsSpans(*set)) {
+        const int days = spanEnd(record, now().day).value_or(record.when.day).number() - record.when.day.number() + 1;
+        entry[QStringLiteral("when")] = shownSpan(record);
+        entry[QStringLiteral("value")] = days == 1 ? tr("1 day") : tr("%1 days").arg(days);
+        entry[QStringLiteral("from")] = QString();
+        return entry;
     }
-    return list;
-}
-
-int LogModel::moreEntries() const
-{
-    const DataSet *set = find(m_listed);
-    return set ? std::max(0, int(set->records.size()) - m_most) : 0;
-}
-
-void LogModel::showMore()
-{
-    m_most += EntriesAtOnce * 4;
-    emit changed();
+    entry[QStringLiteral("when")] = shown(record.when);
+    entry[QStringLiteral("time")] = timeText(record.when);
+    entry[QStringLiteral("value")] = shown(set->reading, shortened(simplified(record.text), 80));
+    entry[QStringLiteral("from")] = set->source.empty() ? QString()
+        : !record.here ? toQt(set->source)
+        : record.health ? record.health->saved ? tr("Also in Apple Health") : tr("Not in Apple Health yet")
+        : readYesNoWord(record.text) && set->reading.canBeCharted() ? tr("Logged here as yes or no") : tr("Only in this app");
+    if (set->reading.kind == Kind::Mood) {
+        if (const auto level = moodLevelFromName(entry[QStringLiteral("value")].toString().toStdString()))
+            entry[QStringLiteral("level")] = *level + 3;
+    }
+    return entry;
 }
 
 QVariantMap LogModel::entry(int place) const

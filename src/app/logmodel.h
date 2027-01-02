@@ -61,11 +61,9 @@ class LogModel : public QObject
     Q_PROPERTY(QString newNameError READ newNameError NOTIFY changed)
     Q_PROPERTY(QString newValueError READ newValueError NOTIFY changed)
 
-    // The entries of one data set, newest first: place, when, value and from.
+    // The data set whose entries show, in EntryList.
     Q_PROPERTY(QString listed READ listed NOTIFY changed) // the name of the data set
     Q_PROPERTY(QString listedKey READ listedKey NOTIFY changed)
-    Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
-    Q_PROPERTY(int moreEntries READ moreEntries NOTIFY changed) // that are not in the list yet
 
 public:
     LogModel(std::function<const basset::Project *()> project, std::function<bool(const basset::Project &)> save,
@@ -93,8 +91,10 @@ public:
     QString newValueError() const { return m_newValueError; }
     QString listed() const;
     QString listedKey() const { return m_listed; }
-    QVariantList entries() const;
-    int moreEntries() const;
+    const basset::DataSet *listedSet() const { return find(m_listed); }
+    // One of its entries for a list: place, when, time, value, from, and level from 0 to 6 for a
+    // mood on Apple's scale, or -1. `place` is that in the records.
+    QVariantMap listedEntry(int place) const;
 
     // Changes when the entry is for. What can't be read stays as it was typed, with the
     // reason in dateError or timeError, and nothing is saved until it is corrected.
@@ -130,7 +130,6 @@ public:
 
     // Lists the entries of a data set. Returns whether there is one.
     bool list(const QString &key);
-    Q_INVOKABLE void showMore();
     // An entry in the list, for correcting: way, options, yes, no, date, time and
     // value. `lacksLevel` says that it was logged as yes or no in data with levels.
     Q_INVOKABLE QVariantMap entry(int place) const;
@@ -215,5 +214,4 @@ private:
     QString m_newNameError;
     QString m_newValueError;
     QString m_listed; // the key of a data set
-    int m_most = 0;
 };

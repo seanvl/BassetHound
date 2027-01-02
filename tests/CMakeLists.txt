@@ -18,6 +18,7 @@ add_library(app_models STATIC
     ${app}/datalist.cpp ${app}/datalist.h
     ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
+    ${app}/entrylist.cpp ${app}/entrylist.h
     ${app}/loglist.cpp ${app}/loglist.h
     ${app}/logmodel.cpp ${app}/logmodel.h
     ${app}/longlist.cpp ${app}/longlist.h
@@ -166,6 +167,14 @@ add_screen_test(log_taps --new --log Mood=yes,Coffee=no --log-into tap --size 39
 add_screen_test(chart_phone --sample --size 390x1100)
 add_screen_test(logged_chart --new --log Mood=yes,Coffee=no --yes-no alike --size 390x1100)
 add_screen_test(log_amount --new --log Coffee=1,Coffee=2 --size 390x844)
+set(weight --import ${samples}/weight.csv --accept --entries)
+add_screen_test(entries_decades ${weight} --size 390x844 --theme dark)
+add_screen_test(entries_decades_ipad ${weight} --size 1210x834 --theme dark)
+add_screen_test(entries_go_to ${weight} --press "Go to|2010s|2017" --size 390x844 --theme dark)
+add_screen_test(entries_gone_to ${weight} --press "Go to|2010s|2017|May" --size 390x844 --theme dark)
+add_screen_test(entries_many ${many} --entries --size 1210x834 --theme dark)
+add_screen_test(entries_small ${many} --entries --size 320x568)
+add_screen_test(entries_upright ${activities} --entries --press "Go to" --size 834x1210)
 add_screen_test(entries --sample --log Mood=5 --entries --size 390x844)
 # Medications: the goal first, then taken or not and each dose.
 set(doses --import ${samples}/medication.csv)

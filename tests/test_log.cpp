@@ -18,6 +18,16 @@ static QVariant of(const QVariantMap &map, const char *name)
     return map[QLatin1String(name)];
 }
 
+// Those of the data set that is listed, newest first.
+static QVariantList entriesOf(const AppModel &app)
+{
+    const LogModel &log = *const_cast<AppModel &>(app).log();
+    QVariantList list;
+    for (size_t place = log.listedSet() ? log.listedSet()->records.size() : 0; place-- > 0;)
+        list.append(log.listedEntry(int(place)));
+    return list;
+}
+
 class TestLog : public QObject
 {
     Q_OBJECT
@@ -121,7 +131,7 @@ private slots:
             app.openProject(QStringLiteral("p"));
             const auto from = [&](int row) {
                 app.showEntries(mood);
-                return of(app.log()->entries()[row].toMap(), "from").toString();
+                return of(entriesOf(app)[row].toMap(), "from").toString();
             };
 
             // Off at first, and it stays off when the user says no.
@@ -249,7 +259,7 @@ private slots:
         QVERIFY(app.log()->log(mood, QStringLiteral("Pleasant")));
         QCOMPARE(writer->changes, changes + 2);
         app.showEntries(mood);
-        QCOMPARE(of(app.log()->entries()[0].toMap(), "from").toString(), QStringLiteral("Only in this app"));
+        QCOMPARE(of(entriesOf(app)[0].toMap(), "from").toString(), QStringLiteral("Only in this app"));
     }
 
     void healthMoodKeepsItsScale()
@@ -288,7 +298,7 @@ private slots:
         QVERIFY(app.log()->log(QStringLiteral("d"), QStringLiteral("Pleasant")));
 
         app.showEntries(QStringLiteral("d"));
-        const auto entry = [&](int row, const char *name) { return of(app.log()->entries()[row].toMap(), name).toString(); };
+        const auto entry = [&](int row, const char *name) { return of(entriesOf(app)[row].toMap(), name).toString(); };
         QCOMPARE(entry(0, "from"), QStringLiteral("Only in this app"));
         QCOMPARE(entry(1, "from"), QStringLiteral("Logged here as yes or no"));
         QCOMPARE(entry(1, "value"), QStringLiteral("Happy"));
@@ -312,8 +322,8 @@ private slots:
         again.openProject(QStringLiteral("p"));
         QVERIFY(!of(thing(again, QStringLiteral("Mood")), "warns").toBool());
         again.showEntries(QStringLiteral("d"));
-        QCOMPARE(of(again.log()->entries()[0].toMap(), "from").toString(), QStringLiteral("Only in this app"));
-        QCOMPARE(of(again.log()->entries()[3].toMap(), "from").toString(), QStringLiteral("Apple Health"));
+        QCOMPARE(of(entriesOf(again)[0].toMap(), "from").toString(), QStringLiteral("Only in this app"));
+        QCOMPARE(of(entriesOf(again)[3].toMap(), "from").toString(), QStringLiteral("Apple Health"));
     }
 
     void countsAndOneTapItems()
@@ -389,14 +399,14 @@ private slots:
 
         // Correcting and deleting work as for any entry.
         app.showEntries(QString::fromUtf8(key));
-        QCOMPARE(of(app.log()->entries()[0].toMap(), "value").toString(), QStringLiteral("3 days"));
+        QCOMPARE(of(entriesOf(app)[0].toMap(), "value").toString(), QStringLiteral("3 days"));
         const QVariantMap entry = app.log()->entry(0);
         QCOMPARE(of(entry, "way").toString(), QStringLiteral("span"));
         QVERIFY(app.log()->correct(0, QStringLiteral("2026-03-09"), QStringLiteral("2026-03-02"), {}).contains(QStringLiteral("time")));
         QVERIFY(app.log()->correct(0, of(entry, "date").toString(), QStringLiteral("2026-03-02"), {}).isEmpty());
-        QCOMPARE(of(app.log()->entries()[1].toMap(), "when").toString(), QStringLiteral("Mar 1, 2026 to Mar 2, 2026"));
+        QCOMPARE(of(entriesOf(app)[1].toMap(), "when").toString(), QStringLiteral("Mar 1, 2026 to Mar 2, 2026"));
         app.log()->remove(1);
-        QCOMPARE(app.log()->entries().size(), 1);
+        QCOMPARE(entriesOf(app).size(), 1);
     }
 
     void notMedication()
@@ -607,7 +617,7 @@ private slots:
         QCOMPARE(app.yesNo()->rows()[0].days.size(), size_t(2)); // both kinds count
         log.setWay(key, QStringLiteral("levels"));
         QVERIFY(log.list(key));
-        QCOMPARE(of(log.entries()[0].toMap(), "value").toString(), QStringLiteral("Not happy"));
+        QCOMPARE(of(entriesOf(app)[0].toMap(), "value").toString(), QStringLiteral("Not happy"));
         log.setWay(key, QStringLiteral("yesno"));
         QCOMPARE(app.mainMeasure()->records[0].text, std::string("9"));
         QVERIFY(app.yesNo()->rows()[0].days.begin()->second);
@@ -627,7 +637,7 @@ private slots:
         QVERIFY(app.finishTidy());
         LogModel &log = *app.log();
         QVERIFY(log.list(keyOf(app, QStringLiteral("Weight"))));
-        QCOMPARE(log.entries().size(), 2);
+        QCOMPARE(entriesOf(app).size(), 2);
         const auto first = [&] { return app.mainMeasure()->records[0]; };
 
         // Saving without a change leaves the seconds and the way it was written.
@@ -647,7 +657,7 @@ private slots:
         QCOMPARE(app.mainMeasure()->records.size(), size_t(1));
         QCOMPARE(app.mainMeasure()->replaced.size(), size_t(2));
         log.remove(0); // the last one
-        QCOMPARE(log.entries().size(), 0);
+        QCOMPARE(entriesOf(app).size(), 0);
         QVERIFY(app.hasData());
         QVERIFY(app.measureSeries(0).values.empty());
         app.editData(); // an empty data set can still be shown and saved
@@ -760,6 +770,134 @@ private slots:
         app.closeProblem();
         QVERIFY(app.log()->log(key, QStringLiteral("no"))); // and then it works
         QCOMPARE(app.mainMeasure()->records.size(), size_t(2));
+    }
+
+    // The rows as the screen shows them: a heading with what it counts, or the days next to each other.
+    static QStringList rowsOf(AppModel &app)
+    {
+        QStringList rows;
+        const EntryList &list = *app.entryList();
+        for (int i = 0; i < list.rowCount(); ++i) {
+            const auto text = [&](int role) { return list.index(i).data(role).toString(); };
+            const QStringList cells = list.index(i).data(EntryList::CellsRole).toStringList();
+            QStringList days;
+            for (int cell = EntryList::DayText; cell < cells.size(); cell += EntryList::CellCount)
+                days.append(cells[cell]);
+            const QString fold = text(EntryList::FoldRole) == QStringLiteral("open") ? QStringLiteral("- ") : QStringLiteral("+ ");
+            rows.append(QString(list.index(i).data(EntryList::LevelRole).toInt(), u' ')
+                        + (cells.isEmpty() ? fold + text(EntryList::NameRole) + u' ' + text(EntryList::CountRole) : days.join(u'|')));
+        }
+        return rows;
+    }
+    static void openEntries(AppModel &app, const QByteArray &rows)
+    {
+        stopClock(app);
+        app.createProject(QStringLiteral("Me"));
+        app.importFile(write("Date,Weight (kg)\n" + rows));
+        QVERIFY(app.finishTidy());
+        app.showEntries(keyOf(app, QStringLiteral("Weight")));
+        QCOMPARE(app.page(), QStringLiteral("entries"));
+    }
+    // One for every so many days, up to the end of 2025.
+    static QByteArray weights(int count, int days)
+    {
+        QByteArray text;
+        for (int i = count - 1; i >= 0; --i)
+            text += QDate(2025, 12, 31).addDays(-i * days).toString(Qt::ISODate).toLatin1() + ",7" + QByteArray::number(i % 10) + '\n';
+        return text;
+    }
+
+    void entriesAreBelowTheirMonths()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        openEntries(app, weights(5, 20));
+        QCOMPARE(rowsOf(app), (QStringList{QStringLiteral("- December 2 entries"), QStringLiteral("Wed 31"), QStringLiteral("Thu 11"),
+                                          QStringLiteral("- November 2 entries"), QStringLiteral("Fri 21"), QStringLiteral("Sat 1"),
+                                          QStringLiteral("- October 1 entry"), QStringLiteral("Sun 12")}));
+        QCOMPARE(app.entryList()->about(), QStringLiteral("5 entries from test.csv, newest first"));
+        QCOMPARE(app.entryList()->years().size(), 1);
+        // Down first, and then to the right.
+        app.entryList()->setColumns(2);
+        QCOMPARE(rowsOf(app)[1], QStringLiteral("Wed 31|Thu 11"));
+        app.entryList()->setColumns(0); // makes no sense
+        QCOMPARE(app.entryList()->columns(), 2);
+        // Deleting the only one of a month takes its heading away.
+        app.log()->remove(0);
+        QVERIFY(!rowsOf(app).join(u' ').contains(QStringLiteral("October")));
+        QCOMPARE(app.entryList()->total(), 4);
+    }
+
+    void twoYearsWithinTwelveMonths()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        openEntries(app, "2024-12-30,70\n2025-01-02,71\n");
+        QCOMPARE(rowsOf(app), (QStringList{QStringLiteral("- January 2025 1 entry"), QStringLiteral("Thu 2"),
+                                          QStringLiteral("- December 2024 1 entry"), QStringLiteral("Mon 30")}));
+    }
+
+    void yearsAndDecades()
+    {
+        {
+            QTemporaryDir folder;
+            AppModel app(folder.path());
+            openEntries(app, weights(60, 10)); // about 20 months
+            const QStringList rows = rowsOf(app);
+            QCOMPARE(rows[0], QStringLiteral("- 2025 37 entries"));
+            QCOMPARE(rows[1], QStringLiteral(" - December 4"));
+            QCOMPARE(rows.last(), QStringLiteral("+ 2024 23 entries"));
+            QVERIFY(rows.contains(QStringLiteral(" + January 3"))); // enough are open before it
+            QVERIFY(!app.entryList()->hasDecades());
+        }
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        openEntries(app, weights(160, 30)); // about 13 years
+        QVERIFY(app.entryList()->hasDecades());
+        QCOMPARE(rowsOf(app)[0].left(7), QStringLiteral("- 2020s"));
+        QCOMPARE(rowsOf(app)[1].left(7), QStringLiteral(" - 2025"));
+        QCOMPARE(rowsOf(app).last().left(7), QStringLiteral("+ 2010s"));
+
+        // Going to a month opens all that it is in, and only once.
+        const int row = app.entryList()->goTo(2015, 5);
+        QVERIFY(row > 0);
+        QCOMPARE(rowsOf(app)[row].left(7), QStringLiteral("  - May"));
+        QVERIFY(rowsOf(app).filter(QStringLiteral(" - 2015")).size() == 1);
+        QCOMPARE(app.entryList()->goTo(2015, 5), row);
+        QCOMPARE(app.entryList()->goTo(2030, 1), -1);
+        QCOMPARE(app.entryList()->goTo(2015, 13), -1);
+        int sum = 0;
+        for (const QVariant &year : app.entryList()->years())
+            sum += of(year.toMap(), "count").toInt();
+        QCOMPARE(sum, 160);
+        // Another visit starts like the first.
+        app.showEntries(keyOf(app, QStringLiteral("Weight")));
+        QCOMPARE(rowsOf(app).last().left(7), QStringLiteral("+ 2010s"));
+    }
+
+    void entriesStayWhenTheyCantBeSaved()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        openEntries(app, weights(5, 20));
+        const QStringList before = rowsOf(app);
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        other->change([&] { // nobody else can write in the meantime
+            app.log()->remove(4);
+            return true;
+        });
+        QVERIFY(!app.problem().isEmpty());
+        QCOMPARE(rowsOf(app), before);
+        app.closeProblem();
+        app.log()->remove(4);
+        QCOMPARE(app.entryList()->total(), 4);
+        for (int place = 3; place >= 0; --place)
+            app.log()->remove(place);
+        QVERIFY(rowsOf(app).isEmpty());
+        QVERIFY(app.entryList()->years().isEmpty());
+        QCOMPARE(app.entryList()->goTo(2025, 12), -1);
     }
 };
 
