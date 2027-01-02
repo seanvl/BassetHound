@@ -37,7 +37,7 @@ Popup {
     x: parent ? (parent.width - width) / 2 : 0
     y: parent ? Math.max(edges.top + 8, (parent.height - covered - height) / 2) : 0
     width: Math.min(560, parent ? parent.width - 24 : 560)
-    height: Math.min(topHeight + column.height + footHeight + 2 * padding, 
+    height: Math.min(topHeight + column.height + footHeight + 2 * padding,
         parent ? Math.min(parent.height - (parent.height > 700 ? 130 : 48), free - 16) : 600)
     padding: isTight ? 10 : width < 450 ? 18 : 22
     modal: true
