@@ -29,10 +29,18 @@ Page {
         }
     }
 
-    PushButton {
-        look: "link"
-        text: "\u2039 " + (page.isList ? qsTr("Manage data") : qsTr("Recipes"))
-        onClicked: {
+    readonly property bool isNarrow: width < 700
+    readonly property bool isWide: width >= 1000 // room for cards side by side
+    widest: 1340
+    covered: bar.visible ? 74 : 0
+
+    PageTop {
+        isNarrow: page.isNarrow
+        title: page.isReading ? App.recipes.guide[0].title
+            : page.isEditing ? App.recipes.editing.name
+            : page.isLooking ? page.chosen.name : qsTr("Recipes for Apple Health")
+        back: page.isList ? qsTr("Manage data") : qsTr("Recipes")
+        onBackClicked: {
             if (page.isReading)
                 page.isReading = false
             else if (page.isEditing)
@@ -42,23 +50,27 @@ Page {
             else
                 App.leaveRecipes()
         }
-    }
-    Title {
-        text: page.isReading ? App.recipes.guide[0].title
-            : page.isEditing ? App.recipes.editing.name
-            : page.isLooking ? page.chosen.name : qsTr("Recipes for Apple Health")
+        PushButton {
+            visible: !page.isReading
+            width: 44
+            height: 44
+            leftPadding: 0
+            text: "?"
+            Accessible.name: qsTr("How to make your own recipe")
+            onClicked: page.isReading = true
+        }
     }
     Loader {
         active: page.isReading
         visible: active
         width: parent.width
-        sourceComponent: RecipeGuide {}
+        sourceComponent: RecipeGuide { columns: page.isWide ? 2 : 1 }
     }
     Loader {
         active: page.isEditing && !page.isReading
         visible: active
         width: parent.width
-        sourceComponent: RecipeEditor {}
+        sourceComponent: RecipeEditor { columns: page.width >= 1000 ? 3 : page.isNarrow ? 1 : 2 }
     }
 
     Column {
@@ -70,46 +82,65 @@ Page {
             text: qsTr("A recipe says how this project reads your data, such as when a night starts. Other projects "
                      + "and your records stay the same.")
         }
-        PushButton {
-            look: "link"
-            text: qsTr("How to make your own recipe")
-            onClicked: page.isReading = true
-        }
         ErrorText { text: App.recipes.problem }
-        Words {
-            visible: text !== ""
-            text: App.recipes.message
-            font.weight: Font.Bold
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
-        }
-        PushButton {
-            visible: App.recipes.canUndo
-            text: qsTr("Undo")
-            onClicked: App.recipes.undo()
-        }
-        Card {
-            visible: !App.recipes.current.hasFile
+        Item {
+            visible: App.recipes.message !== "" || App.recipes.canUndo
+            width: parent.width
+            height: Math.max(44, said.height)
             Words {
-                text: App.recipes.current.name
-                font { pixelSize: 21; weight: Font.ExtraBold }
+                id: said
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, parent.width - undo.width - 16)
+                text: App.recipes.message
+                font.weight: Font.Bold
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
-            Words {
-                quiet: true
-                text: App.recipes.current.about
-            }
-            Words { text: qsTr("This project uses it, and has a copy of its own. There is no file just like it in "
-                           + "the folder.") }
             PushButton {
-                text: qsTr("Save it as a file")
-                onClicked: copy.openFor("", App.recipes.current.name)
+                id: undo
+                visible: App.recipes.canUndo
+                x: said.width + 16
+                anchors.verticalCenter: parent.verticalCenter
+                height: 44
+                text: qsTr("Undo")
+                onClicked: App.recipes.undo()
+            }
+        }
+        Column {
+            width: parent.width
+            RecipeRow {
+                visible: !App.recipes.current.hasFile
+                name: App.recipes.current.name
+                about: App.recipes.current.about
+                state: qsTr("This project uses it, and has a copy of its own. There is no file just like it in the folder.")
+                isUsed: true
+                action: qsTr("Save it as a file")
+                onActed: copy.openFor("", App.recipes.current.name)
+            }
+            Repeater {
+                model: App.recipes.files
+                RecipeRow {
+                    id: row
+                    required property var modelData
+                    readonly property bool isRight: modelData.mistakes.length === 0
+                    name: modelData.name
+                    about: (modelData.about === "" ? "" : modelData.about + " \u00b7 ") + modelData.file
+                    state: modelData.state
+                    isUsed: modelData.isUsed
+                    mistakes: modelData.mistakes
+                    action: isRight && !modelData.isUsed ? qsTr("See what changes") : ""
+                    others: !isRight ? [] : [modelData.isBuiltIn ? null : {key: "edit", text: qsTr("Change it")},
+                        {key: "copy", text: qsTr("Make my own copy")}].filter(one => one !== null)
+                    onActed: App.recipes.choose(modelData.key)
+                    onChosen: key => key === "edit" ? App.recipes.edit(modelData.key) : copy.openFor(modelData.key, "")
+                }
             }
         }
         Card {
             visible: App.recipes.choices.length > 0
             Words {
                 text: qsTr("What you chose in this project")
-                font { pixelSize: 21; weight: Font.ExtraBold }
+                font { pixelSize: 18; weight: Font.Bold }
             }
             Repeater {
                 model: App.recipes.choices
@@ -120,6 +151,7 @@ Page {
             }
             Words {
                 quiet: true
+                font.pixelSize: 15
                 text: qsTr("Save these as a recipe to use them in other projects. Names you typed are saved in "
                          + "the file.")
             }
@@ -128,57 +160,9 @@ Page {
                 onClicked: copy.openForChoices()
             }
         }
-        Repeater {
-            model: App.recipes.files
-            Card {
-                id: card
-                required property var modelData
-                Words {
-                    text: card.modelData.name
-                    font { pixelSize: 21; weight: Font.ExtraBold }
-                }
-                Words {
-                    quiet: true
-                    text: (card.modelData.about === "" ? "" : card.modelData.about + "\n") + card.modelData.file
-                }
-                Repeater {
-                    model: card.modelData.mistakes
-                    ErrorText {
-                        required property string modelData
-                        text: modelData
-                    }
-                }
-                Words {
-                    visible: text !== ""
-                    text: card.modelData.state
-                    font.weight: card.modelData.isUsed ? Font.Bold : Font.Normal
-                }
-                Flow {
-                    visible: card.modelData.mistakes.length === 0
-                    width: parent.width
-                    spacing: 10
-                    PushButton {
-                        visible: !card.modelData.isUsed
-                        text: qsTr("See what changes")
-                        Accessible.name: qsTr("See what changes with %1").arg(card.modelData.name)
-                        onClicked: App.recipes.choose(card.modelData.key)
-                    }
-                    PushButton {
-                        visible: !card.modelData.isBuiltIn
-                        text: qsTr("Change it")
-                        Accessible.name: qsTr("Change %1").arg(card.modelData.name)
-                        onClicked: App.recipes.edit(card.modelData.key)
-                    }
-                    PushButton {
-                        text: qsTr("Make my own copy")
-                        Accessible.name: qsTr("Make my own copy of %1").arg(card.modelData.name)
-                        onClicked: copy.openFor(card.modelData.key, "")
-                    }
-                }
-            }
-        }
         Words {
             quiet: true
+            font.pixelSize: 15
             text: qsTr("The files are in %1. You can also change those in My recipes with any text editor. A project keeps "
                      + "a copy of the recipe it uses, so a changed file counts only after you choose it again.")
                 .arg(App.recipes.folder)
@@ -198,6 +182,30 @@ Page {
         }
     }
 
+    component Lines: Card {
+        id: lines
+        property string title
+        property string about: ""
+        property var texts: []
+        visible: texts.length > 0
+        Words {
+            text: lines.title
+            font { pixelSize: 18; weight: Font.Bold }
+        }
+        Words {
+            visible: text !== ""
+            quiet: true
+            font.pixelSize: 15
+            text: lines.about
+        }
+        Repeater {
+            model: lines.texts
+            Words {
+                required property string modelData
+                text: modelData
+            }
+        }
+    }
     Column {
         visible: page.isLooking && !page.isReading && !page.isEditing
         width: parent.width
@@ -206,75 +214,46 @@ Page {
             visible: page.chosen.changes.length === 0
             text: qsTr("It has the same rules as the recipe that this project uses now.")
         }
-        Card {
-            visible: page.chosen.changes.length > 0
-            Words {
-                text: qsTr("Rules that change")
-                font { pixelSize: 21; weight: Font.ExtraBold }
+        Flow {
+            id: cards
+            readonly property int shown: [rules, effect, later].filter(card => card.visible).length
+            readonly property real each: page.isWide && shown > 0 ? (width - (shown - 1) * spacing) / shown : width
+            width: parent.width
+            spacing: 14
+            Lines {
+                id: rules
+                width: cards.each
+                title: qsTr("Rules that change")
+                texts: page.chosen.changes
             }
-            Repeater {
-                model: page.chosen.changes
-                Words {
-                    required property string modelData
-                    text: modelData
-                }
+            Lines {
+                id: effect
+                width: cards.each
+                title: qsTr("What that does in this project")
+                texts: page.chosen.days.concat(page.chosen.hint === "" ? [] : [page.chosen.hint])
             }
-        }
-        Card {
-            visible: page.chosen.days.length > 0 || page.chosen.hint !== ""
-            Words {
-                text: qsTr("What that does in this project")
-                font { pixelSize: 21; weight: Font.ExtraBold }
-            }
-            Repeater {
-                model: page.chosen.days
-                Words {
-                    required property string modelData
-                    text: modelData
-                }
-            }
-            Words {
-                visible: text !== ""
-                text: page.chosen.hint
-            }
-        }
-        Card {
-            visible: page.chosen.later.length > 0
-            Words {
-                text: qsTr("Rules that do nothing yet")
-                font { pixelSize: 21; weight: Font.ExtraBold }
-            }
-            Words {
-                quiet: true
-                text: qsTr("These are about data that comes in, which all projects share. For now, the app follows the "
-                         + "built-in recipe there.")
-            }
-            Repeater {
-                model: page.chosen.later
-                Words {
-                    required property string modelData
-                    text: modelData
-                }
+            Lines {
+                id: later
+                width: cards.each
+                title: qsTr("Rules that do nothing yet")
+                about: qsTr("These are about data that comes in, which all projects share. For now, the app follows the "
+                          + "built-in recipe there.")
+                texts: page.chosen.later
             }
         }
         Words {
             quiet: true
             text: qsTr("Your records stay as they are, and you can go back at any time.")
         }
-        Flow {
-            width: parent.width
-            spacing: 12
-            PushButton {
-                look: "main"
-                text: qsTr("Use it in this project")
-                onClicked: App.recipes.use()
-            }
-            PushButton {
-                height: 54
-                text: qsTr("Cancel")
-                onClicked: App.recipes.choose("")
-            }
-        }
+    }
+    BottomBar {
+        id: bar
+        page: page
+        visible: (page.isLooking || page.isEditing) && !page.isReading
+        action: page.isEditing ? qsTr("Save") : page.isNarrow ? qsTr("Use it here") : qsTr("Use it in this project")
+        canAct: !page.isEditing || App.recipes.editing.error === ""
+        onAgreed: page.isEditing ? App.recipes.saveEdited() : App.recipes.use()
+        onCancelled: page.isEditing ? App.recipes.edit("") : App.recipes.choose("")
     }
 
     Sheet {

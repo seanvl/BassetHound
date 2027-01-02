@@ -4,10 +4,11 @@
 import QtQuick
 import BassetHound
 
-// The top of a screen in one row: the way back, the title, and a few quiet words at the end.
+// The top of a screen in one row: the way back, the title, and a few quiet words or buttons at the end.
 Item {
     id: top
 
+    default property alias buttons: row.data
     property string title
     property string back // where it leads
     property string backName: back // for a screen reader
@@ -32,7 +33,7 @@ Item {
     }
     Title {
         id: title
-        anchors { left: backButton.right; leftMargin: top.isNarrow ? 0 : 14; right: note.visible ? note.left : parent.right; rightMargin: note.visible ? 12 : 0 }
+        anchors { left: backButton.right; leftMargin: top.isNarrow ? 0 : 14; right: note.visible ? note.left : row.left; rightMargin: note.visible || row.width > 0 ? 12 : 0 }
         y: lineCount > 1 ? 0 : (44 - height) / 2
         text: top.title
         font.pixelSize: top.isNarrow ? 24 : 26
@@ -47,5 +48,10 @@ Item {
         wrapMode: Text.NoWrap
         text: top.note
         font { pixelSize: 15; weight: Font.DemiBold }
+    }
+    Row {
+        id: row
+        anchors.right: parent.right
+        spacing: 8
     }
 }

@@ -73,6 +73,8 @@ qt_add_qml_module(bassethound
         qml/NewThingCard.qml
         qml/OfferedCard.qml
         qml/PickFrom.qml
+        qml/BottomBar.qml
+        qml/RecipeRow.qml
         qml/PageTop.qml
         qml/ImportChoice.qml
         qml/HealthCard.qml
