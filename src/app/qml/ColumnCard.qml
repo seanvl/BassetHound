@@ -31,12 +31,6 @@ Card {
     required property int byDose
     required property int unmarked
     required property bool asYesNo // how it is shown, which changes nothing about its records
-    required property bool wasMedication // counted, because the user said it is none
-    required property bool isSpan
-
-    signal takeOutAsked()
-    signal entriesAsked()
-    signal countAsked()
 
     // These are in the order that the app keeps them in.
     readonly property var kindNames: [qsTr("Mood"), qsTr("Number"), qsTr("Yes or no"),
@@ -46,13 +40,10 @@ Card {
         : [qsTr("Their average"), qsTr("Their total"), qsTr("The first"), qsTr("The last"), qsTr("The highest"), qsTr("The lowest")]
     readonly property bool isMood: kind === 0
     readonly property bool isNumber: kind === 1
-    // A health app keeps moods as numbers from -1 to 1, which say little to a person.
-    readonly property bool isPlain: !App.tidy.importing && low === "-1" && high === "1"
     readonly property bool isLeftOut: kind === 5
     readonly property bool isMedication: kind === 6
     // It goes into that data set, which already has a name and a kind.
     readonly property bool isJoined: join !== 1 && !isLeftOut
-    readonly property bool isSettled: wasMedication || isSpan // how it is read
     readonly property real half: width < 560 ? width - 40 : (width - 52) / 2
 
     Item {
@@ -69,7 +60,7 @@ Card {
         PushButton {
             id: leave
             // An import keeps all of a file. What isn't on the chart waits in the list of what can be.
-            visible: !App.tidy.importing || card.isLeftOut
+            visible: card.isLeftOut
             anchors.right: parent.right
             text: card.isLeftOut ? qsTr("Bring it back") : qsTr("Leave it out")
             Accessible.name: (card.isLeftOut ? qsTr("Bring back %1") : qsTr("Leave out %1")).arg(card.name)
@@ -124,8 +115,6 @@ Card {
         visible: !card.isJoined && card.about === ""
         quiet: true
         text: card.isLeftOut ? qsTr("Left out.") + " " + card.why
-            : card.isSpan ? qsTr("Spans of dates. Every day in one counts as a yes.")
-            : card.wasMedication ? qsTr("Counted by the day. It came in as a medication.")
             : card.why + (card.isMood ? " " + qsTr("Shown as seven named levels.") : "")
     }
     Flow {
@@ -133,7 +122,6 @@ Card {
         width: parent.width
         spacing: 12
         Choice {
-            visible: !card.isSettled
             width: card.half
             label: qsTr("Treat it as")
             options: card.kinds.map(kind => card.kindNames[kind])
@@ -148,7 +136,7 @@ Card {
             onEdited: text => App.tidy.columns.setName(card.index, text)
         }
         Field {
-            visible: card.isNumber && !card.isSettled
+            visible: card.isNumber
             width: card.half
             label: qsTr("Unit (optional)")
             placeholder: qsTr("Such as hours or kg")
@@ -157,7 +145,7 @@ Card {
         }
         Field {
             id: lowest
-            visible: card.isMood && !card.isPlain
+            visible: card.isMood
             width: card.half
             label: qsTr("Number that means Very Unpleasant")
             hints: Qt.ImhFormattedNumbersOnly
@@ -166,7 +154,7 @@ Card {
         }
         Field {
             id: highest
-            visible: card.isMood && !card.isPlain
+            visible: card.isMood
             width: card.half
             label: qsTr("Number that means Very Pleasant")
             hints: Qt.ImhFormattedNumbersOnly
@@ -174,38 +162,12 @@ Card {
             Component.onCompleted: text = card.high
         }
         Choice {
-            visible: !card.isSettled && (card.isMood || card.isNumber || card.kind === 2)
+            visible: (card.isMood || card.isNumber || card.kind === 2)
             width: card.half
             label: qsTr("Several on one day become")
             options: card.combines.map(way => card.combineNames[way])
             current: card.combines.indexOf(card.combine)
             onChosen: index => App.tidy.columns.setCombine(card.index, card.combines[index])
-        }
-    }
-    Column {
-        visible: !App.tidy.importing && (card.isMood || card.isNumber)
-        width: parent.width
-        spacing: 8
-        Words { text: qsTr("Show it as") }
-        Flow {
-            width: parent.width
-            spacing: 8
-            PushButton {
-                text: card.isMood ? qsTr("Its own scale") : qsTr("Its numbers")
-                chosen: !card.asYesNo
-                onClicked: App.tidy.columns.setAsYesNo(card.index, false)
-            }
-            PushButton {
-                text: card.isMood ? qsTr("Good or rough days") : qsTr("Yes or no")
-                chosen: card.asYesNo
-                onClicked: App.tidy.columns.setAsYesNo(card.index, true)
-            }
-        }
-        Words {
-            quiet: true
-            font.pixelSize: 14
-            text: qsTr("This only changes what you see first. Your entries stay as they are, and the chart can "
-                     + "always switch between the two.")
         }
     }
     Words {
@@ -237,50 +199,5 @@ Card {
     }
     ErrorText {
         text: card.isMood && !card.isJoined ? card.scaleError : ""
-    }
-    // What My data says about it, once it is saved.
-    readonly property var held: App.tidy.importing ? undefined : App.myData.items.find(item => item.key === key)
-    Words {
-        visible: Boolean(card.held) && card.held.others !== ""
-        quiet: true
-        text: !card.held ? "" : qsTr("%1 uses it too. Its name, unit, kind and entries are the same there.").arg(card.held.others)
-    }
-    Tick {
-        visible: Boolean(card.held) && card.held.others === ""
-        text: qsTr("Only this project may use it")
-        checked: Boolean(card.held) && card.held.onlyIn !== ""
-        onToggled: App.setOnlyHere(card.key, checked)
-    }
-    Flow {
-        visible: !App.tidy.importing // until then, leaving it out is enough
-        width: parent.width
-        spacing: 10
-        PushButton {
-            text: qsTr("See entries")
-            Accessible.name: qsTr("See the entries of %1").arg(card.name)
-            onClicked: card.entriesAsked()
-        }
-        PushButton {
-            visible: card.isMedication
-            width: Math.min(implicitWidth, parent.width)
-            text: qsTr("This isn't a medication")
-            onClicked: card.countAsked()
-        }
-        PushButton {
-            visible: card.wasMedication && !card.isLeftOut
-            width: Math.min(implicitWidth, parent.width)
-            text: qsTr("Make it a medication again")
-            onClicked: App.makeMedication(card.key)
-        }
-        PushButton {
-            text: qsTr("Take it out")
-            Accessible.name: qsTr("Take %1 out of this project").arg(card.name)
-            onClicked: card.takeOutAsked()
-        }
-        PushButton {
-            text: qsTr("Delete for good")
-            Accessible.name: qsTr("Delete %1 for good").arg(card.name)
-            onClicked: App.askToDelete(card.key)
-        }
     }
 }

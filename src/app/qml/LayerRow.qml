@@ -94,22 +94,12 @@ AbstractButton {
             ink: Theme.muted
             anchors { right: knob.left; verticalCenter: parent.verticalCenter }
         }
-        Rectangle {
+        Knob {
             id: knob
             visible: !row.ticks
             width: visible ? 44 : 0
-            height: 26
-            radius: 13
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            color: row.on ? Theme.layer : Theme.off
-            Rectangle {
-                x: row.on ? parent.width - width - 3 : 3
-                y: 3
-                width: 20
-                height: 20
-                radius: 10
-                color: "#ffffff"
-            }
+            on: row.on
         }
     }
 }

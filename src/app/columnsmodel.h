@@ -80,6 +80,10 @@ public:
 
     const QList<Column> &columns() const { return m_columns; }
     void setColumns(const QList<Column> &columns);
+    int rowOf(const QString &key) const; // or -1
+    // Whether the user changed something since then, and that it is saved now.
+    bool isTouched() const { return m_isTouched; }
+    void setTouched(bool touched) { m_isTouched = touched; }
     // Takes one away. What was typed for the others stays.
     void remove(const QString &key);
     // Puts another one in the place of the one with the same key.
@@ -97,5 +101,6 @@ private:
     void changed(int row);
 
     QList<Column> m_columns;
+    bool m_isTouched = false;
     QList<int> m_shown; // the position in m_columns of each row
 };

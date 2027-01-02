@@ -380,7 +380,7 @@ QVariantList LogModel::sources() const
                 newest = last->when;
         }
         list.append(QVariantMap{{QStringLiteral("name"), toQt(source)},
-                                {QStringLiteral("holds"), QLocale().createSeparatedList(names)},
+                                {QStringLiteral("count"), names.size() == 1 ? names.front() : tr("%1 things").arg(names.size())},
                                 {QStringLiteral("newest"), newest ? shown(When{newest->day}) : QString()},
                                 {QStringLiteral("isHealth"), source == "Apple Health"},
                                 {QStringLiteral("savable"), m_healthSaver && m_healthSaver->available()

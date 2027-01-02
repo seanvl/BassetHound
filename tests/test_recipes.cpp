@@ -179,7 +179,7 @@ private slots:
         QCOMPARE(days(app), QStringLiteral("1=8 2=7 "));
         QVERIFY(app.recipes()->hasChanged());
         app.leaveRecipes();
-        QCOMPARE(app.page(), QStringLiteral("tidy"));
+        QCOMPARE(app.page(), QStringLiteral("data"));
     }
 
     void makeACopy()

@@ -103,6 +103,9 @@ public:
     bool read(const basset::HealthRecords &records, const QString &error);
     // Shows how the project's own data is read.
     void showSaved();
+    // Whether the user changed how the project's own data is read, and that it is saved now.
+    bool hasChanges() const { return !m_draft && m_columns.isTouched(); }
+    void saved();
     // Shows one of them anew, after it was changed. What was typed for the others stays.
     void showAgain(const basset::DataSet &set);
     // Shows the app's guesses for the file, without anything that the user changed.

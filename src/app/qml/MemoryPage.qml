@@ -18,7 +18,7 @@ Page {
         look: "link"
         text: "\u2039 " + (page.step === "question" || (page.step === "form" && page.one.key !== undefined && App.memory.from !== "log")
             ? qsTr("Back") : App.memory.from === "log" ? qsTr("Log a new entry")
-            : App.memory.from === "tidy" ? qsTr("Manage data") : qsTr("Chart"))
+            : App.memory.from === "data" ? qsTr("Manage data") : qsTr("Chart"))
         onClicked: App.memory.back()
     }
     Title {

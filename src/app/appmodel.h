@@ -6,6 +6,7 @@
 
 #include "chartlayer.h"
 #include "cities.h"
+#include "datalist.h"
 #include "groupsmodel.h"
 #include "chartsettings.h"
 #include "checkmodel.h"
@@ -78,6 +79,7 @@ class AppModel : public QObject
     Q_PROPERTY(bool asGroups READ asGroups WRITE setAsGroups NOTIFY measureChanged)
     // What can go on the chart, for the user to choose from.
     Q_PROPERTY(LayerList *layerList READ layerList CONSTANT)
+    Q_PROPERTY(DataList *dataList READ dataList CONSTANT)
     // What the app calls that list. It is said in several places.
     Q_PROPERTY(QString layerListName READ layerListName CONSTANT)
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
@@ -129,6 +131,7 @@ public:
     bool asGroups() const;
     void setAsGroups(bool groups); // saved with the project; needs groups first
     LayerList *layerList() { return &m_layerList; }
+    DataList *dataList() { return &m_dataList; }
     static QString layerListName() { return tr("Show on chart"); }
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
@@ -229,6 +232,12 @@ public:
     Q_INVOKABLE void checkHealth();
     Q_INVOKABLE void finishCheck(); // saves what is on that screen
     Q_INVOKABLE void editData();
+    // Saves what was changed on the screen for managing data, and stays there. Returns false if
+    // something has to be corrected first. A file that can't be written is reported, and then
+    // the change is tried again with the next one.
+    Q_INVOKABLE bool saveData();
+    // The same, and goes back to the chart.
+    Q_INVOKABLE bool closeData();
     // Adds data sets from My data to the project. Returns what is wrong, or nothing.
     Q_INVOKABLE QString useData(const QStringList &ids);
     // Takes a data set out of this project at once, without saving what else was changed on
@@ -336,6 +345,7 @@ private:
     LayerList m_layerList;
     LogModel m_log;
     MemoryModel m_memory; // needs m_store
+    DataList m_dataList; // needs m_tidy and m_memory
     CheckModel m_check;
     YesNoModel m_yesNo;
     GroupsModel m_groups;

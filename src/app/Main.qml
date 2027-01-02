@@ -69,6 +69,7 @@ Window {
             : App.page === "choose" ? "qml/ChoosePage.qml"
             : App.page === "ask" ? "qml/WizardPage.qml"
             : App.page === "tidy" ? "qml/TidyPage.qml"
+            : App.page === "data" ? "qml/ManagePage.qml"
             : App.page === "check" ? "qml/CheckPage.qml"
             : App.page === "import" ? "qml/ImportPage.qml"
             : App.page === "mydata" ? "qml/MyDataPage.qml"

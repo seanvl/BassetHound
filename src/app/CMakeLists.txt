@@ -19,6 +19,7 @@ qt_add_qml_module(bassethound
         qml/ChartHeader.qml
         qml/ChartHelp.qml
         qml/ChartPage.qml
+        qml/Chevron.qml
         qml/Choice.qml
         qml/ChoosePage.qml
         qml/DataButtons.qml
@@ -43,6 +44,7 @@ qt_add_qml_module(bassethound
         qml/HealthSaving.qml
         qml/ImportNotice.qml
         qml/ImportPage.qml
+        qml/Knob.qml
         qml/LayerDialog.qml
         qml/LayerPopup.qml
         qml/LayerRow.qml
@@ -52,9 +54,12 @@ qt_add_qml_module(bassethound
         qml/LogThing.qml
         qml/LogWhen.qml
         qml/LongField.qml
+        qml/ManageDetails.qml
+        qml/ManagePage.qml
+        qml/ManageRow.qml
+        qml/ManageSource.qml
         qml/MedicationAnswer.qml
         qml/MemoryAnswer.qml
-        qml/MemoryCard.qml
         qml/MemoryForm.qml
         qml/MemoryPage.qml
         qml/MemoryRows.qml
@@ -71,10 +76,12 @@ qt_add_qml_module(bassethound
         qml/RecipeEditor.qml
         qml/RecipeGuide.qml
         qml/RecipesPage.qml
+        qml/Search.qml
         qml/Segments.qml
         qml/ShareBar.qml
         qml/Sheet.qml
         qml/SpanInput.qml
+        qml/SwitchRow.qml
         qml/Theme.qml
         qml/Tick.qml
         qml/TidyPage.qml
@@ -98,6 +105,7 @@ qt_add_qml_module(bassethound
         checkmodel.cpp checkmodel.h
         columnsmodel.cpp columnsmodel.h
         convert.h
+        datalist.cpp datalist.h
         groupsmodel.cpp groupsmodel.h
         healthfile.cpp healthfile.h
         healthreader.h

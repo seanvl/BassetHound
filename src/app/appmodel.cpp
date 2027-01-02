@@ -82,6 +82,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                 [this](int days) { return measureSeries(days); }, [this] { return measureReading(); },
                 [this](int days) { return shownDays(days); },
                 [this](const std::string &id) { return m_store.read(id); }})
+    , m_dataList([this] { return current(); }, *m_tidy.columns(), [this] { return m_memory.items(); })
     , m_check([this] { return current(); }, [this] { return m_store.projects(); })
     , m_yesNo([this] { return current(); }, [this](const Project &project) { return keep(project); })
     , m_groups([this] { return current(); }, [this](const Project &project) { return keep(project); })
@@ -105,11 +106,12 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
     connect(this, &AppModel::measureChanged, &m_wizard, &WizardModel::changed); // the answers
     connect(this, &AppModel::projectChanged, &m_log, &LogModel::refresh);
+    connect(this, &AppModel::projectChanged, &m_dataList, &DataList::refresh);
     connect(this, &AppModel::projectChanged, &m_recipes, &RecipesModel::changed);
     connect(this, &AppModel::measureChanged, &m_memory, &MemoryModel::refresh);
     connect(&m_yesNo, &YesNoModel::changed, &m_memory, &MemoryModel::changed); // its dates
     connect(&m_memory, &MemoryModel::pageWanted, this, [this](const QString &page) {
-        if (page == QStringLiteral("tidy"))
+        if (page == QStringLiteral("data"))
             backToData();
         else if (page == QStringLiteral("log") || (page == QStringLiteral("chart") && !hasData()))
             showLog();
@@ -794,11 +796,12 @@ void AppModel::logInto(const QString &id)
 
 void AppModel::backToData()
 {
-    // What was changed on that screen and not saved yet is still there.
-    if (current() && !m_tidy.isImporting() && m_tidy.columns()->columns().size() == qsizetype(current()->dataSets.size()))
-        setPage(QStringLiteral("tidy"));
-    else
-        editData();
+    if (!current())
+        return;
+    // The same one stays picked.
+    m_tidy.showSaved();
+    m_dataList.refresh();
+    setPage(QStringLiteral("data"));
 }
 
 void AppModel::importFile(const QUrl &file)
@@ -937,7 +940,28 @@ void AppModel::editData()
     if (!current())
         return;
     m_tidy.showSaved();
-    setPage(QStringLiteral("tidy"));
+    m_dataList.startOver();
+    setPage(QStringLiteral("data"));
+}
+
+bool AppModel::saveData()
+{
+    if (!current() || !m_tidy.hasChanges())
+        return true;
+    const auto project = m_tidy.finished();
+    if (!project)
+        return false;
+    if (keep(*project))
+        m_tidy.saved();
+    return true;
+}
+
+bool AppModel::closeData()
+{
+    if (m_tidy.isImporting() || !saveData())
+        return false;
+    cancelTidy();
+    return true;
 }
 
 QString AppModel::useData(const QStringList &ids)
@@ -977,7 +1001,7 @@ void AppModel::leaveData(const QString &id)
 {
     if (!m_tidy.isImporting())
         m_tidy.columns()->remove(id);
-    if (m_page == QStringLiteral("tidy") && !hasData())
+    if (m_page == QStringLiteral("data") && !hasData())
         setPage(QStringLiteral("import"));
 }
 

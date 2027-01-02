@@ -114,7 +114,7 @@ private slots:
             app.editData();
             app.tidy()->columns()->setName(rowNamed(app.tidy()->columns(), QStringLiteral("Sleep")), QStringLiteral("Rest"));
             takeOutNamed(app, QStringLiteral("Mood"));
-            QCOMPARE(app.page(), QStringLiteral("tidy"));
+            QCOMPARE(app.page(), QStringLiteral("data"));
             QCOMPARE(app.measureName(), QStringLiteral("Steps"));
             QCOMPARE(app.tidy()->columns()->rowCount(), 2);
             QCOMPARE(app.tidy()->mainChoices().size(), 2);
