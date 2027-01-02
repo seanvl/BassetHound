@@ -26,6 +26,7 @@ add_library(app_models STATIC
     ${app}/memorymodel.cpp ${app}/memorymodel.h
     ${app}/memorytext.cpp ${app}/memorytext.h
     ${app}/mydatalist.cpp ${app}/mydatalist.h
+    ${app}/picklist.cpp ${app}/picklist.h
     ${app}/mydatamodel.cpp ${app}/mydatamodel.h
     ${app}/projectlist.cpp ${app}/projectlist.h
     ${app}/projectstore.cpp ${app}/projectstore.h
@@ -217,6 +218,18 @@ add_screen_test(ask_kinds_phone ${everything} --ask usual,usual --size 390x844)
 add_screen_test(ask_done ${everything} --ask usual,usual,usual --until chart --size 1210x834)
 add_screen_test(ask_done_answers ${everything} --ask usual,usual,usual --until chart --unfold answers --size 390x844)
 add_screen_test(ask_done_phone ${everything} --ask usual,groups,daily --until chart --size 390x1400)
+# Many medications to choose from, before and after an import, and the ways to bring data in.
+set(medications --health ${CMAKE_CURRENT_SOURCE_DIR}/health/many.json)
+add_screen_test(ask_medication ${medications} --bring-in --ask= --press "Whether a med" --size 1210x834 --theme dark)
+add_screen_test(ask_medication_phone ${medications} --bring-in --ask= --press "Whether a med" --size 390x844)
+add_screen_test(ask_groups ${everything} --ask usual,=groups --size 1210x1000)
+add_screen_test(ask_many --import ${samples}/home-sensors.csv --ask= --press "What goes with some" --size 1210x834)
+add_screen_test(import_start ${medications} --new --size 1210x834)
+add_screen_test(import_start_phone ${medications} --new --press Medications --size 390x844 --theme dark)
+add_screen_test(import_no_health --new --size 1210x834)
+add_screen_test(import_no_health_phone --new --size 390x844)
+add_screen_test(import_known_file --import ${samples}/house-log.csv --accept --import-page --size 1210x834 --theme dark)
+add_screen_test(import_known_health ${medications} --bring-in --ask usual,usual,usual --until chart --import-page --size 1210x834)
 # The screen for managing data, with a long list of medications.
 set(many --health ${CMAKE_CURRENT_SOURCE_DIR}/health/many.json --bring-in --ask usual,usual,usual,usual,usual,usual --until chart --edit)
 add_screen_test(manage_ipad ${many} --size 1210x834 --theme dark)

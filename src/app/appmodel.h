@@ -19,6 +19,7 @@
 #include "logmodel.h"
 #include "memorymodel.h"
 #include "mydatalist.h"
+#include "picklist.h"
 #include "mydatamodel.h"
 #include "projectlist.h"
 #include "projectstore.h"
@@ -61,6 +62,7 @@ class AppModel : public QObject
     // Everything the user has, whatever project uses it.
     Q_PROPERTY(MyDataModel *myData READ myData CONSTANT)
     Q_PROPERTY(MyDataList *myDataList READ myDataList CONSTANT)
+    Q_PROPERTY(PickList *offerList READ offerList CONSTANT) // what My data has and this project does not
     // The data that the user was asked about before it is deleted: name, used and words. It
     // is empty when there is no question.
     Q_PROPERTY(QVariantMap deleting READ deleting NOTIFY deletingChanged)
@@ -126,6 +128,7 @@ public:
     bool hasCopy() const { return m_store.copyToUse().isValid(); }
     MyDataModel *myData() { return &m_myData; }
     MyDataList *myDataList() { return &m_myDataList; }
+    PickList *offerList() { return &m_offerList; }
     QVariantMap deleting() const;
     QString projectName() const;
     bool hasData() const;
@@ -361,6 +364,7 @@ private:
     std::set<std::string> m_healthHad; // what this app had saved there when reading began
     MyDataModel m_myData; // needs m_store
     MyDataList m_myDataList; // needs m_myData
+    PickList m_offerList; // this too
     QString m_deleting; // the id of a data set
     QString m_current;
     QString m_page = QStringLiteral("projects");

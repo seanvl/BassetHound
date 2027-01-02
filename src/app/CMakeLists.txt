@@ -72,6 +72,10 @@ qt_add_qml_module(bassethound
         qml/MyDataPage.qml
         qml/NewThingCard.qml
         qml/OfferedCard.qml
+        qml/PickFrom.qml
+        qml/PageTop.qml
+        qml/ImportChoice.qml
+        qml/HealthCard.qml
         qml/Page.qml
         qml/ProblemDialog.qml
         qml/ProjectRow.qml
@@ -130,6 +134,7 @@ qt_add_qml_module(bassethound
         memorymodel.cpp memorymodel.h
         memorytext.cpp memorytext.h
         mydatalist.cpp mydatalist.h
+        picklist.cpp picklist.h
         mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h

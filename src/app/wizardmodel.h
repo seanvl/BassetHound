@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "picklist.h"
 #include "groupsmodel.h"
 #include "tidymodel.h"
 
@@ -24,12 +25,12 @@ class WizardModel : public QObject
     Q_PROPERTY(int count READ count NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString text READ text NOTIFY changed)
-    // What to choose from: key, text, hint, chosen and isUsual. In a long list also heading, for
-    // the name of a group, which has isOpen and no key.
+    // What to choose from: key, text, hint, chosen and isUsual. One with `picks` stands for many
+    // alike, and when it is chosen, `picks` of this has them.
     Q_PROPERTY(QVariantList options READ options NOTIFY changed)
-    // Whether there are so many that the user may want to search.
-    Q_PROPERTY(bool isLong READ isLong NOTIFY changed)
-    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed)
+    Q_PROPERTY(PickList *picks READ picks CONSTANT)
+    Q_PROPERTY(bool picking READ isPicking NOTIFY changed) // whether that is to be seen
+    Q_PROPERTY(QString pickTitle READ pickTitle NOTIFY changed)
     // Whether it has an answer. Some questions have no usual one.
     Q_PROPERTY(bool ready READ isReady NOTIFY changed)
     // Whether the user groups the levels of mood right now, with App.groups.
@@ -53,9 +54,9 @@ public:
     QString title() const;
     QString text() const;
     QVariantList options() const;
-    bool isLong() const;
-    QString search() const { return m_search; }
-    void setSearch(const QString &search);
+    PickList *picks() { return &m_picks; }
+    bool isPicking() const { return !m_picking.isEmpty(); }
+    QString pickTitle() const;
     bool isReady() const;
     bool isGrouping() const { return m_step == QStringLiteral("good") && m_good == QStringLiteral("groups"); }
     bool isChanging() const { return m_mode == Changing; }
@@ -66,8 +67,6 @@ public:
     QVariantList answers() const;
 
     Q_INVOKABLE void choose(const QString &key);
-    Q_INVOKABLE void toggleGroup(const QString &heading); // in a long list
-    // Takes the list of answers off the chart.
 
     // Starts with what TidyModel has read. False if there is nothing to ask.
     bool start();
@@ -81,7 +80,7 @@ public:
     void imported(int things);
     // Asks one of the questions again, and goes back to the chart after that.
     bool change(const QString &step);
-    void stopChanging();
+    void stopChanging(bool isSaved);
     // Forgets everything, such as for another project.
     void clear();
 
@@ -100,6 +99,11 @@ private:
     static QString kindsNow(const basset::Project &project);
     QString answerTo(const QString &step) const;
     QVariantList goalOptions() const;
+    QVariantList goals() const;
+    QString chosenGoal() const;
+    bool isMany(const QString &what) const; // what a goal starts with
+    QVariantList picksNow() const;
+    void showPicks(); // those that go with the answer
     bool accept(); // false if something has to change first
 
     TidyModel &m_tidy;
@@ -110,12 +114,13 @@ private:
     QStringList m_answered;
     QVariantList m_goals; // after the import, with the ids of the saved data sets
     QString m_goal;
+    QString m_goalBefore; // while it changes
     QString m_good;
     QString m_kinds;
     bool m_useNew = true;
     QString m_grouped; // the key of the mood that App.groups started with
-    QString m_search;
-    QString m_open; // the group in a long list that is not folded
+    PickList m_picks;
+    QString m_picking; // what those start with
     QString m_summary;
     bool m_isNews = false;
     mutable std::optional<basset::DataSet> m_mood;

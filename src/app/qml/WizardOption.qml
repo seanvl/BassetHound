@@ -15,7 +15,7 @@ AbstractButton {
     property string hint: ""
 
     width: parent ? parent.width : implicitWidth
-    implicitHeight: words.height + 28
+    implicitHeight: Math.max(52, words.height + 18)
     Accessible.role: Accessible.RadioButton
     Accessible.name: text + (isUsual ? ". " + qsTr("The usual answer") : "")
     Accessible.description: hint
@@ -37,12 +37,12 @@ AbstractButton {
         }
         Column {
             id: words
-            anchors { left: mark.right; leftMargin: 14; right: usual.visible ? usual.left : parent.right; rightMargin: 14 }
+            anchors { left: mark.right; leftMargin: 12; right: usual.visible ? usual.left : parent.right; rightMargin: 14 }
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
             Words {
                 text: option.text
-                font { pixelSize: 17; weight: Font.DemiBold }
+                font { pixelSize: 16; weight: Font.DemiBold }
             }
             Words {
                 visible: option.hint !== ""
@@ -59,7 +59,7 @@ AbstractButton {
         }
     }
     background: Rectangle {
-        radius: 16
+        radius: 14
         color: option.chosen || option.hovered ? Theme.soft : Theme.back
         border.width: option.visualFocus ? 3 : option.chosen ? 2 : 1.5
         border.color: option.visualFocus ? Theme.focus : option.chosen ? Theme.ink : Theme.line

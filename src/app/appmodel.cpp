@@ -56,6 +56,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
                     })
     , m_myData(m_store, [this] { return current(); })
     , m_myDataList([this] { return m_myData.items(); })
+    , m_offerList([this] { return m_myData.offered(); }, true)
     , m_tidy(m_store, [this] { return current(); })
     , m_chartSettings(folder)
     , m_layerList([this] { return current(); })
@@ -115,6 +116,8 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(&m_myData, &MyDataModel::changed, &m_myDataList, [this] { // on other screens, nobody looks
         if (m_page == QStringLiteral("mydata"))
             m_myDataList.refresh();
+        else if (m_page == QStringLiteral("import"))
+            m_offerList.refresh();
     });
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
     connect(&m_layerList, &LayerList::changed, &m_chartList, &ChartList::refresh);
@@ -184,6 +187,8 @@ void AppModel::setPage(const QString &page)
         m_myDataList.refresh();
     else if (page == QStringLiteral("log"))
         m_logList.refresh();
+    else if (page == QStringLiteral("import"))
+        m_offerList.startOver();
     emit pageChanged();
 }
 
@@ -1391,7 +1396,7 @@ void AppModel::nextQuestion()
     m_wizard.putIn(project);
     if (!keep(project))
         return;
-    m_wizard.stopChanging();
+    m_wizard.stopChanging(true);
     setPage(QStringLiteral("chart"));
 }
 
@@ -1410,7 +1415,7 @@ void AppModel::previousQuestion()
     if (m_wizard.back())
         return;
     if (m_wizard.isChanging()) {
-        m_wizard.stopChanging();
+        m_wizard.stopChanging(false);
         setPage(QStringLiteral("chart"));
     } else {
         cancelTidy();

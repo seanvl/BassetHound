@@ -570,8 +570,14 @@ void TidyModel::setMainKey(const QString &key)
 QVariantList TidyModel::goals() const
 {
     QVariantList goals;
-    const auto add = [&](const QString &key, const QString &text, const QString &name = {}) {
-        goals.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("text"), text}, {QStringLiteral("name"), name}});
+    const auto add = [&](const QString &key, const QString &text, const QString &name = {},
+                         const ColumnsModel::Column *column = nullptr) {
+        QVariantMap goal{{QStringLiteral("key"), key}, {QStringLiteral("text"), text}, {QStringLiteral("name"), name}};
+        if (column) {
+            goal[QStringLiteral("records")] = column->facts.filled;
+            goal[QStringLiteral("archived")] = column->reading.medication.plan.archived;
+        }
+        goals.append(goal);
     };
     QVariantList mains = mainChoices();
     std::stable_sort(mains.begin(), mains.end(), [](const QVariant &a, const QVariant &b) {
@@ -590,19 +596,21 @@ QVariantList TidyModel::goals() const
             tr("What goes with %1").arg(name.isEmpty() ? tr("(no name)") : isMood(name) ? tr("my mood") : name), name);
     }
     // What a medication does is asked about the main measure, whichever that is.
-    // Those with the most records come first, as they are the likeliest to matter.
-    std::stable_sort(medications.begin(), medications.end(),
-                     [](const auto *a, const auto *b) { return a->facts.filled > b->facts.filled; });
+    // Those in use with the most records come first, as they are the likeliest to matter.
+    std::stable_sort(medications.begin(), medications.end(), [](const auto *a, const auto *b) {
+        const auto isOld = [](const auto *column) { return column->reading.medication.plan.archived; };
+        return isOld(a) != isOld(b) ? isOld(b) : a->facts.filled > b->facts.filled;
+    });
     for (const auto *column : medications) {
         const QString name = toQt(column->reading.name);
         add(QStringLiteral("dose:") + column->key, medications.size() == 1 ? tr("Whether my medication helps")
-                                                                          : tr("Whether %1 helps").arg(name), name);
+                                                                          : tr("Whether %1 helps").arg(name), name, column);
     }
     for (const auto *column : medications) {
         if (column->doses[QStringLiteral("skipped")].toInt() == 0)
             continue;
         add(QStringLiteral("skip:") + column->key, medications.size() == 1 ? tr("What happens when I skip a dose")
-                : tr("When I skip %1").arg(toQt(column->reading.name)), toQt(column->reading.name));
+                : tr("When I skip %1").arg(toQt(column->reading.name)), toQt(column->reading.name), column);
     }
     // One choice is no question.
     if (goals.size() == 1)
