@@ -176,6 +176,8 @@ add_screen_test(doses_each ${doses} --goal 2 --accept --doses each --size 1200x1
 add_screen_test(doses_together_phone ${doses} --goal 5 --accept --doses together --size 390x2200 --theme dark)
 add_screen_test(doses_open ${doses} --accept --unfold all --size 1210x1700)
 add_screen_test(doses_open_phone ${doses} --accept --unfold all --compact --size 390x2400)
+add_screen_test(doses_yes_no_each ${doses} --accept --doses each --yes-no alike --size 1210x900 --theme dark)
+add_screen_test(doses_yes_no_each_phone ${doses} --accept --doses each --yes-no alike --size 390x1400)
 add_screen_test(doses_yes_no ${doses} --accept --yes-no alike --size 1200x1100)
 set(after --import ${samples}/mood-after-dose.csv --accept)
 add_screen_test(doses_after ${after} --size 1200x2000)

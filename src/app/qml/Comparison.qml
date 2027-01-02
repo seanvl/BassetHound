@@ -38,13 +38,15 @@ Column {
         Item {
             id: side
             required property var modelData
+            readonly property real inset: modelData.isPart ? 14 : 0 // a dose, under the days when it was taken
             width: one.width
             height: Math.max(40, words.height + 4)
             Accessible.role: Accessible.StaticText
             Accessible.name: one.modelData.name + ", " + modelData.name + ": " + modelData.percent + ", " + modelData.days
             Column {
                 id: words
-                width: Math.min(124, parent.width * 0.38)
+                x: side.inset
+                width: Math.min(124, parent.width * 0.38) - side.inset
                 anchors.verticalCenter: parent.verticalCenter
                 Words {
                     text: side.modelData.name
@@ -56,9 +58,9 @@ Column {
             }
             ShareBar {
                 visible: side.modelData.hasDays
-                x: words.width + 10
+                x: words.x + words.width + 10
                 width: parent.width - x - 54
-                height: 16
+                height: side.modelData.isPart ? 10 : 16
                 anchors.verticalCenter: parent.verticalCenter
                 share: side.modelData.share
             }
@@ -66,7 +68,7 @@ Column {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 width: implicitWidth
                 text: side.modelData.percent
-                font.weight: Font.Bold
+                font.weight: side.modelData.isPart ? Font.Normal : Font.Bold
             }
         }
     }

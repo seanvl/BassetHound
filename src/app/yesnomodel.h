@@ -62,6 +62,7 @@ public:
         basset::YesRule rule; // complete, in the units that the layer is shown in
         basset::YesDays days;
         bool isTaken = false; // a medication whose sides the user gave no names
+        QString takenName(bool taken) const; // what its sides are called then
     };
 
     // `project` gives the open project, or null, and `save` keeps a changed one.
@@ -132,6 +133,7 @@ private:
         basset::Answer answer;
     };
     std::vector<Found> findEach() const;
+    std::vector<std::pair<QString, basset::Group>> findDoses(const Row &row) const;
     Row rowFor(const basset::Project &project, const basset::ChartItem &item) const;
     void read();
     void compare();

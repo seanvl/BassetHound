@@ -34,6 +34,11 @@ QString YesNoText::inSentence(const QString &text)
     return text.left(1).toLower() + text.mid(1);
 }
 
+QString YesNoText::midSentence(const QString &text) const
+{
+    return !m_layer.course.days.empty() && text.startsWith(m_layer.name) ? text : inSentence(text);
+}
+
 QString YesNoText::figure(const ChartLayer &layer, double value)
 {
     ChartLayer shorter = layer;
@@ -132,7 +137,7 @@ QString YesNoText::name(bool yes) const
     if (!yes && !m_rule.no.empty())
         return toQt(m_rule.no);
     if (!m_rule.yes.empty())
-        return yes ? toQt(m_rule.yes) : tr("Not %1").arg(inSentence(toQt(m_rule.yes)));
+        return yes ? toQt(m_rule.yes) : tr("Not %1").arg(midSentence(toQt(m_rule.yes)));
     switch (m_way) {
     case Way::Mood:
         if (m_layer.name.compare(QStringLiteral("mood"), Qt::CaseInsensitive) != 0) // there can be several
@@ -152,7 +157,7 @@ QString YesNoText::brief(bool yes) const
 {
     if (m_way == Way::Mood && m_rule.yes.empty() && m_rule.no.empty())
         return yes ? tr("good") : tr("rough");
-    return inSentence(name(yes));
+    return midSentence(name(yes));
 }
 
 bool YesNoText::namesDays() const

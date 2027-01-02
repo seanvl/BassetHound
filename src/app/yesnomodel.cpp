@@ -84,10 +84,14 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
                 row.days[day] = taken > 0;
             row.layer.form = ChartLayer::Form::YesNo;
             row.reading->kind = Kind::YesNo;
-            if (row.rule.yes.empty()) {
-                row.isTaken = true;
-                row.rule.yes = tr("%1 taken").arg(row.layer.name).toStdString();
-                row.rule.no = tr("%1 not taken").arg(row.layer.name).toStdString();
+            // The names of the app may be saved as if the user had typed them.
+            const std::string taken = row.takenName(true).toStdString();
+            const std::string notTaken = row.takenName(false).toStdString();
+            if (row.rule.yes.empty() || row.rule.yes == taken) {
+                row.rule.yes = taken;
+                if (row.rule.no.empty())
+                    row.rule.no = notTaken;
+                row.isTaken = row.rule.no == notTaken;
                 row.reading->yes = row.rule;
             }
         }
@@ -108,6 +112,11 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
         row.rule.from = suggestedFrom(row.layer.values);
     row.days = yesDays(row.layer.values, row.rule);
     return row;
+}
+
+QString YesNoModel::Row::takenName(bool taken) const
+{
+    return layer.course.days.empty() ? QString() : (taken ? tr("%1 taken") : tr("%1 not taken")).arg(layer.name);
 }
 
 void YesNoModel::read()
@@ -219,6 +228,32 @@ std::vector<YesNoModel::Found> YesNoModel::findEach() const
     return found;
 }
 
+// The days when a medication was taken, by its dose, if the user wants the doses apart.
+std::vector<std::pair<QString, Group>> YesNoModel::findDoses(const Row &row) const
+{
+    std::vector<std::pair<QString, Group>> found;
+    const Course &course = row.layer.course;
+    if (row.layer.isTogether() || course.spans.empty())
+        return found;
+    DailyValues places;
+    for (const auto &[day, taken] : row.days) {
+        // A dose can count for longer than it was taken, so it is the last one that had started.
+        const auto next = std::upper_bound(course.spans.begin(), course.spans.end(), day,
+                                           [](Day one, const DoseSpan &span) { return one < span.first; });
+        if (!taken || next == course.spans.begin())
+            continue;
+        const auto dose = std::find(course.doses.begin(), course.doses.end(), std::prev(next)->amounts);
+        if (dose != course.doses.end())
+            places[day] = double(dose - course.doses.begin());
+    }
+    const auto groups = byCategory(match(asNumbers(m_rows[0].days), places, m_from, m_to).pairs, course.doses.size());
+    for (size_t i = 0; i < groups.size(); ++i) {
+        if (groups[i].days)
+            found.emplace_back(course.doses[i].empty() ? tr("Amount not known") : toQt(inWords(course.doses[i])), groups[i]);
+    }
+    return found;
+}
+
 QString YesNoModel::comparisonsTitle() const
 {
     return m_rows.size() < 2 ? QString() : tr("%1, one thing at a time").arg(textOf(m_rows[0]).name(true));
@@ -228,25 +263,31 @@ QVariantList YesNoModel::comparisons() const
 {
     QVariantList list;
     for (const Found &one : findEach()) {
+        const auto sideOf = [](const QString &name, const Group &group, bool isPart) {
+            return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("share"), group.average},
+                               {QStringLiteral("percent"), group.days ? percent(group.average) : QString()},
+                               {QStringLiteral("hasDays"), group.days > 0}, {QStringLiteral("isPart"), isPart},
+                               {QStringLiteral("days"), group.days == 0 ? tr("No days")
+                                    : group.days == 1 ? tr("1 day") : tr("%1 days").arg(group.days)}};
+        };
         const auto side = [&](bool yes) {
-            const Group &group = one.groups[yes ? 1 : 0];
             // The name of the row is above both, so they don't repeat it where the app named them.
             const bool isPlain = one.row->layer.form == ChartLayer::Form::YesNo && one.row->rule.yes.empty() && one.row->rule.no.empty();
             const QString name = one.row->isTaken ? (yes ? tr("Taken") : tr("Not taken"))
                 : isPlain ? (yes ? tr("Yes") : tr("No")) : textOf(*one.row).name(yes);
-            return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("share"), group.average},
-                               {QStringLiteral("percent"), group.days ? percent(group.average) : QString()},
-                               {QStringLiteral("hasDays"), group.days > 0},
-                               {QStringLiteral("days"), group.days == 0 ? tr("No days")
-                                    : group.days == 1 ? tr("1 day") : tr("%1 days").arg(group.days)}};
+            return sideOf(name, one.groups[yes ? 1 : 0], false);
         };
+        QVariantList sides{side(true)};
+        for (const auto &[name, group] : findDoses(*one.row))
+            sides.append(sideOf(name, group, true));
+        sides.append(side(false));
         const Verdict verdict = one.answer.verdict;
         list.append(QVariantMap{{QStringLiteral("name"), one.row->layer.name},
                                 {QStringLiteral("note"), verdict == Verdict::StrongLink ? tr("Strong link")
                                      : verdict == Verdict::Link ? tr("Link")
                                      : verdict == Verdict::MayBeChance ? tr("Could be chance")
                                      : verdict == Verdict::NoClearLink ? tr("No clear link") : tr("Not enough data")},
-                                {QStringLiteral("sides"), QVariantList{side(true), side(false)}}});
+                                {QStringLiteral("sides"), sides}});
     }
     return list;
 }
@@ -270,7 +311,7 @@ QVariantMap YesNoModel::answer() const
     QStringList unlinked;
     for (const Found &one : found) {
         if (one.answer.verdict == Verdict::NoClearLink)
-            unlinked.append(YesNoText::inSentence(one.row->layer.name));
+            unlinked.append(textOf(*one.row).midSentence(one.row->layer.name));
     }
 
     const auto say = [](const QString &verdict, const QString &sentence, const QString &more, const QString &rest = {}) {
@@ -283,7 +324,7 @@ QVariantMap YesNoModel::answer() const
         const Group &with = best.groups[withYes ? 1 : 0];
         const Group &without = best.groups[withYes ? 0 : 1];
         return say(best.answer.verdict == Verdict::StrongLink ? tr("There is a strong link") : tr("There is a link"),
-                   tr("%1 went with %2.").arg(main.exact(true), YesNoText::inSentence(other.exact(withYes))),
+                   tr("%1 went with %2.").arg(main.exact(true), other.midSentence(other.exact(withYes))),
                    tr("That was so on %1 of those %2 days, and on %3 of the other %4. It does not prove that one "
                       "caused the other.")
                        .arg(percent(with.average)).arg(with.days).arg(percent(without.average)).arg(without.days),
@@ -295,14 +336,14 @@ QVariantMap YesNoModel::answer() const
         const YesNoText other = textOf(*one.row);
         return say(tr("Could be chance"),
                    tr("%1 went with %2, but that could be chance.")
-                       .arg(main.exact(true), YesNoText::inSentence(other.exact(*one.answer.correlation > 0))),
+                       .arg(main.exact(true), other.midSentence(other.exact(*one.answer.correlation > 0))),
                    tr("At least one of them changed slowly here, and two things that have nothing to do with each other "
                       "often seem to move together then. A longer time range can make it clearer."),
                    unlinked.isEmpty() ? QString() : tr("No clear link: %1.").arg(unlinked.join(QStringLiteral(", "))));
     }
     if (!unlinked.isEmpty())
         return say(tr("No clear link"), tr("No clear link between %1 and %2.")
-                       .arg(YesNoText::inSentence(main.exact(true)), unlinked.size() < 2 ? unlinked.join(QString())
+                       .arg(main.midSentence(main.exact(true)), unlinked.size() < 2 ? unlinked.join(QString())
                                 : tr("%1 or %2").arg(unlinked.mid(0, unlinked.size() - 1).join(QStringLiteral(", ")), unlinked.last())),
                    tr("That is worth knowing too."));
     if (moreNeeded > 0)
@@ -322,7 +363,7 @@ QString YesNoModel::mixName(const Mix &mix) const
     QStringList parts;
     for (size_t i = 0; i < mix.answers.size(); ++i) {
         const QString part = sideName(i + 1, mix.answers[i]);
-        parts.append(i ? YesNoText::inSentence(part) : part);
+        parts.append(i ? textOf(m_rows[i + 1]).midSentence(part) : part);
     }
     return parts.isEmpty() ? tr("All days") : parts.join(QStringLiteral(", "));
 }
@@ -388,7 +429,7 @@ QString YesNoModel::note() const
         return tr("A gap is a day with nothing recorded.") + u' ' + pattern;
     return tr("Each group holds days that are alike in every row but the first. On top is the share of them %1.")
                .arg((textOf(m_rows[0]).namesDays() ? tr("that are %1") : tr("with %1"))
-                        .arg(YesNoText::inSentence(sideName(0, true))))
+                        .arg(textOf(m_rows[0]).midSentence(sideName(0, true))))
         + u' ' + pattern;
 }
 
@@ -506,13 +547,14 @@ QVariantMap YesNoModel::editor() const
     unnamed.no.clear();
     const YesNoText suggested(row->layer, row->reading ? &*row->reading : nullptr, unnamed);
     const bool isMood = row->reading && row->reading->kind == Kind::Mood;
+    const bool isMedication = !row->layer.course.days.empty();
     const bool isWords = row->layer.form == ChartLayer::Form::Words;
     const bool isYesNo = row->layer.form == ChartLayer::Form::YesNo;
     QVariantMap map{{QStringLiteral("name"), row->layer.name},
-                    {QStringLiteral("yesName"), toQt(row->rule.yes)},
-                    {QStringLiteral("noName"), toQt(row->rule.no)},
-                    {QStringLiteral("suggestedYes"), suggested.name(true)},
-                    {QStringLiteral("suggestedNo"), suggested.name(false)},
+                    {QStringLiteral("yesName"), toQt(row->rule.yes) == row->takenName(true) ? QString() : toQt(row->rule.yes)},
+                    {QStringLiteral("noName"), toQt(row->rule.no) == row->takenName(false) ? QString() : toQt(row->rule.no)},
+                    {QStringLiteral("suggestedYes"), isMedication ? row->takenName(true) : suggested.name(true)},
+                    {QStringLiteral("suggestedNo"), isMedication ? row->takenName(false) : suggested.name(false)},
                     {QStringLiteral("rule"), text.rule()},
                     {QStringLiteral("way"), isWords ? QStringLiteral("words") : isYesNo ? QStringLiteral("none")
                                                                                        : QStringLiteral("from")},
@@ -591,8 +633,8 @@ QVariantMap YesNoModel::editor() const
         ++(it->second ? yes : no);
     map[QStringLiteral("count")] = (text.namesDays() ? tr("In these dates: %2 %1 and %4 %3.")
                                                     : tr("In these dates: %1 on %2 days, %3 on %4."))
-                                       .arg(YesNoText::inSentence(text.name(true))).arg(yes)
-                                       .arg(YesNoText::inSentence(text.name(false))).arg(no);
+                                       .arg(text.midSentence(text.name(true))).arg(yes)
+                                       .arg(text.midSentence(text.name(false))).arg(no);
     return map;
 }
 
