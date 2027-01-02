@@ -27,7 +27,8 @@ Rectangle {
     border { width: 1.5; color: Theme.line }
 
     function wide(text) {
-        return Math.ceil(metrics.advanceWidth(text)) + 2 * side
+        // Reading the font here makes the width follow it.
+        return metrics.font.pixelSize > 0 ? Math.ceil(metrics.advanceWidth(text)) + 2 * side : 0
     }
 
     FontMetrics {

@@ -8,18 +8,9 @@ import BassetHound
 Page {
     id: page
 
-    TopBar {
-        visible: App.tidy.importing
-        stage: 1
-    }
+    TopBar { stage: 1 }
     PushButton {
-        visible: !App.tidy.importing
-        look: "link"
-        text: "\u2039 " + (App.hasData ? qsTr("Chart") : qsTr("Back"))
-        onClicked: App.cancelTidy()
-    }
-    PushButton {
-        visible: App.tidy.importing && App.wizard.step !== ""
+        visible: App.wizard.step !== ""
         look: "link"
         text: "\u2039 " + qsTr("Back to the questions")
         onClicked: App.showQuestions()
@@ -27,7 +18,7 @@ Page {
     Title {
         text: App.tidy.nothingNew ? qsTr("You already have this data")
             : App.tidy.fromHealth ? qsTr("Your Apple Health data")
-            : App.tidy.importing ? qsTr("Did the app guess right?") : qsTr("Manage data")
+            : qsTr("Did the app guess right?")
         topPadding: 12
     }
     Words {
@@ -42,7 +33,7 @@ Page {
         onClicked: App.finishTidy()
     }
 
-    DateCard { visible: App.tidy.importing && !App.tidy.fromHealth }
+    DateCard { visible: !App.tidy.fromHealth }
 
     Card {
         visible: App.tidy.repeats !== ""
@@ -92,72 +83,9 @@ Page {
             }
         }
     }
-    Card {
-        visible: App.tidy.mainChoices.length > 1 && !App.tidy.importing
-        Words {
-            text: qsTr("What should the chart open on?")
-            font { pixelSize: 21; weight: Font.ExtraBold }
-        }
-        Flow {
-            width: parent.width
-            spacing: 10
-            Repeater {
-                model: App.tidy.mainChoices
-                PushButton {
-                    required property var modelData
-                    text: modelData.name === "" ? qsTr("(no name)") : modelData.name
-                    chosen: App.tidy.mainKey === modelData.key
-                    onClicked: App.tidy.mainKey = modelData.key
-                }
-            }
-        }
-    }
-
-    Repeater {
-        model: App.tidy.importing ? [] : App.log.sources
-        Card {
-            id: source
-            required property var modelData
-            Words {
-                text: source.modelData.name
-                font { pixelSize: 21; weight: Font.ExtraBold }
-            }
-            Words {
-                quiet: true
-                text: qsTr("%1. The newest is from %2.").arg(source.modelData.holds).arg(source.modelData.newest)
-            }
-            HealthSaving {
-                visible: source.modelData.savable
-                width: parent.width
-            }
-            Tick {
-                text: source.modelData.savable ? qsTr("Remind me when an entry I add stays in this app")
-                                               : qsTr("Remind me that entries I add stay in this app")
-                checked: source.modelData.reminds
-                onToggled: App.log.setReminds(source.modelData.name, checked)
-            }
-            PushButton {
-                visible: source.modelData.isHealth && App.hasHealth
-                enabled: !App.healthLoading
-                text: App.healthLoading ? qsTr("Reading") : qsTr("Check for new data")
-                onClicked: App.checkHealth()
-            }
-            PushButton {
-                visible: App.recipes.isFor(source.modelData.name)
-                look: "link"
-                text: qsTr("How this project reads it: %1").arg(App.recipes.current.name)
-                onClicked: App.showRecipes()
-            }
-        }
-    }
-    MemoryCard { visible: !App.tidy.importing }
     Repeater {
         model: App.tidy.columns
-        ColumnCard {
-            onTakeOutAsked: remove.ask(key, name)
-            onEntriesAsked: App.showEntries(key)
-            onCountAsked: count.openFor(key, name)
-        }
+        ColumnCard {}
     }
 
     Words {
@@ -172,7 +100,7 @@ Page {
         spacing: 12
         PushButton {
             look: "main"
-            text: App.tidy.importing ? qsTr("Looks right, import it") : qsTr("Save")
+            text: qsTr("Looks right, import it")
             onClicked: App.finishTidy()
         }
         PushButton {
@@ -180,22 +108,5 @@ Page {
             height: 54
             onClicked: App.cancelTidy()
         }
-    }
-
-    CountDialog { id: count }
-    AskDialog {
-        id: remove
-        property string key
-        property string name
-        function ask(key, name) {
-            remove.key = key
-            remove.name = name === "" ? qsTr("(no name)") : name
-            open()
-        }
-        heading: qsTr("Take %1 out of this project?").arg(name)
-        body: qsTr("Nothing is deleted. It stays in My data, and you can use it again with Import data. How this "
-                 + "project shows it now is forgotten.")
-        action: qsTr("Take it out")
-        onAgreed: App.takeOut(key)
     }
 }

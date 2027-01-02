@@ -70,6 +70,10 @@ int main(int argc, char *argv[])
         QStringLiteral("Show this many days. 0 shows all."), QStringLiteral("number"));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
+    const QCommandLineOption thing(QStringLiteral("thing"),
+        QStringLiteral("With --edit, pick the one with this name."), QStringLiteral("name"));
+    const QCommandLineOption turn(QStringLiteral("turn"),
+        QStringLiteral("With --edit, open or close these groups, such as archived,archived/A to C."), QStringLiteral("groups"));
     const QCommandLineOption yesNo(QStringLiteral("yes-no"),
         QStringLiteral("Show everything as yes or no: alike, dates, or main or the name of a layer to "
                        "change what counts as yes for it."), QStringLiteral("way"));
@@ -121,7 +125,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({compact, unfold, pick, days, ask, bringIn, memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
-                       import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
+                       import, accept, goal, doses, then, until, dots, showList, edit, thing, turn, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
 
@@ -224,8 +228,16 @@ int main(int argc, char *argv[])
         model.checkHealth();
     if (parser.isSet(importPage))
         model.showImport();
-    if (parser.isSet(edit))
+    if (parser.isSet(edit)) {
         model.editData();
+        for (const QVariant &item : model.myData()->items()) {
+            if (parser.isSet(thing) && item.toMap()[QStringLiteral("name")] == parser.value(thing))
+                model.dataList()->pick(item.toMap()[QStringLiteral("key")].toString());
+        }
+        for (const QString &group : parser.value(turn).split(u',', Qt::SkipEmptyParts))
+            model.dataList()->toggle(group);
+        model.dataList()->setSearch(parser.value(search));
+    }
     if (parser.isSet(newProject))
         model.createProject(QStringLiteral("My days"));
     if (parser.isSet(myData))

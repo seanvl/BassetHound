@@ -145,6 +145,12 @@ ColumnsModel::Column TidyModel::columnFor(const DataSet &set)
     return column;
 }
 
+void TidyModel::saved()
+{
+    m_columns.setTouched(false);
+    setError({});
+}
+
 void TidyModel::showAgain(const DataSet &set)
 {
     m_columns.replace(columnFor(set));
@@ -557,6 +563,7 @@ QString TidyModel::mainKey() const
 void TidyModel::setMainKey(const QString &key)
 {
     m_mainKey = key;
+    m_columns.setTouched(true);
     emit changed();
 }
 

@@ -137,8 +137,18 @@ ColumnsModel::Column *ColumnsModel::at(int row)
     return row >= 0 && row < m_shown.size() ? &m_columns[m_shown[row]] : nullptr;
 }
 
+int ColumnsModel::rowOf(const QString &key) const
+{
+    for (int row = 0; row < m_shown.size(); ++row) {
+        if (m_columns[m_shown[row]].key == key)
+            return row;
+    }
+    return -1;
+}
+
 void ColumnsModel::changed(int row)
 {
+    m_isTouched = true;
     emit dataChanged(index(row), index(row));
     emit edited();
 }
@@ -265,6 +275,7 @@ void ColumnsModel::setColumns(const QList<Column> &columns)
 {
     beginResetModel();
     m_columns = columns;
+    m_isTouched = false;
     m_shown.clear();
     for (int i = 0; i < m_columns.size(); ++i) {
         if (m_columns[i].shown)
@@ -298,7 +309,8 @@ void ColumnsModel::replace(const Column &column)
     for (int row = 0; row < m_shown.size(); ++row) {
         if (at(row)->key == column.key) {
             *at(row) = column;
-            changed(row);
+            emit dataChanged(index(row), index(row));
+            emit edited();
         }
     }
 }

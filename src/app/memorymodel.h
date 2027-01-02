@@ -25,7 +25,7 @@ class MemoryModel : public QObject
 
     // What its screen shows: "one", "form" or "question".
     Q_PROPERTY(QString step READ step NOTIFY changed)
-    // Where the user goes back to from there: "chart", "tidy" or "log".
+    // Where the user goes back to from there: "chart", "data" or "log".
     Q_PROPERTY(QString from READ from NOTIFY changed)
     // All of them: key, text, dates, about, shown, onlyHere and day, the last day it is known for.
     Q_PROPERTY(QVariantList items READ items NOTIFY changed)

@@ -160,6 +160,15 @@ where the user groups their moods (`groupsmodel`). `App.myData` is everything in
 (`mydatamodel`), and what of it a project can still add. `App.memory` is what
 the user remembers and did not record (`memorymodel`). `App.healthSaver` is described above.
 
+**Managing data**
+
+`datalist` (`App.dataList`) is the list on that screen (`ManagePage.qml`): what the project
+holds, in groups that open and close, so that a long list stays short. It also knows which
+one is picked. `ManageDetails.qml` shows that one, from its column in `columnsmodel`. A
+change goes there first, and `AppModel::saveData()` saves it right away. A name that can't
+be used is marked and not saved. If a file can't be written, the app says so, and tries the
+change again with the next one.
+
 **Logging by hand**
 
 1. `logmodel` runs the screen (`LogPage.qml`, with `LogTaps.qml` for the one-tap items and
@@ -382,6 +391,7 @@ keep all of these without using them.
 | Logging by hand | `src/app/logmodel.cpp`, and `src/engine/entries.cpp` for what it does to the records |
 | Data from memory | `src/app/memorymodel.cpp`, and `src/engine/memory.cpp` for what is compared |
 | The name, unit and hint of a layer | `src/app/layertext.cpp` |
+| The groups in the list on Manage data, and when a long one is cut short | `src/app/datalist.cpp` |
 | What can go on the chart, what comes ticked, and the search in that list | `src/app/layerlist.cpp` |
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |

@@ -14,6 +14,7 @@ add_library(app_models STATIC
     ${app}/healthsaver.cpp ${app}/healthsaver.h ${app}/healthwriter.h
     ${app}/importfile.cpp ${app}/importfile.h
     ${app}/importtext.cpp ${app}/importtext.h
+    ${app}/datalist.cpp ${app}/datalist.h
     ${app}/layerlist.cpp ${app}/layerlist.h
     ${app}/layertext.cpp ${app}/layertext.h
     ${app}/logmodel.cpp ${app}/logmodel.h
@@ -39,7 +40,7 @@ target_include_directories(app_models PUBLIC ${PROJECT_SOURCE_DIR}/src/engine/te
 target_link_libraries(app_models PUBLIC basset_engine basset_store Qt6::Network Qt6::Qml)
 # Only for opening a folder. The tests need no screen.
 target_link_libraries(app_models PRIVATE Qt6::Gui)
-foreach(name chartsettings mydata projects import recipes layers log medication memory yesno groups wizard)
+foreach(name chartsettings datalist mydata projects import recipes layers log medication memory yesno groups wizard)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -190,6 +191,17 @@ add_screen_test(ask_kinds_phone ${everything} --ask usual,usual --size 390x844)
 add_screen_test(ask_done ${everything} --ask usual,usual,usual --until chart --size 1210x834)
 add_screen_test(ask_done_answers ${everything} --ask usual,usual,usual --until chart --unfold answers --size 390x844)
 add_screen_test(ask_done_phone ${everything} --ask usual,groups,daily --until chart --size 390x1400)
+# The screen for managing data, with a long list of medications.
+set(many --health ${CMAKE_CURRENT_SOURCE_DIR}/health/many.json --bring-in --ask usual,usual,usual,usual,usual,usual --until chart --edit)
+add_screen_test(manage_ipad ${many} --size 1210x834 --theme dark)
+add_screen_test(manage_upright ${many} --thing Norvadine --turn "archived,archived/A to B" --size 834x1210)
+add_screen_test(manage_phone ${many} --size 390x844 --theme dark)
+add_screen_test(manage_phone_closed ${many} --turn "measures,current,archived" --size 390x844)
+add_screen_test(manage_phone_one ${many} --thing Norvadine --size 390x1000)
+add_screen_test(manage_phone_find ${many} --search ol --size 390x844)
+add_screen_test(manage_small ${many} --thing Mood --size 320x568)
+add_screen_test(manage_nothing_found ${many} --search zzz --size 320x568 --theme dark)
+add_screen_test(manage_file --import ${samples}/home-sensors.csv --accept --edit --size 1210x834)
 add_screen_test(ask_date_phone --import ${samples}/two-dates.csv --ask= --size 390x844)
 add_screen_test(ask_many_phone --import ${samples}/home-sensors.csv --ask= --size 390x844)
 add_screen_test(ask_many_choose_phone --import ${samples}/home-sensors.csv --ask usual --size 390x844)

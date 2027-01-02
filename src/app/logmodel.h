@@ -46,7 +46,7 @@ class LogModel : public QObject
     Q_PROPERTY(QVariantList things READ things NOTIFY changed)
     // The entry that was just saved: text and canUndo.
     Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
-    // Where data came from: name, holds, newest, isHealth, savable, and whether it reminds that a new
+    // Where data came from: name, count, newest, isHealth, savable, and whether it reminds that a new
     // entry stays in this app.
     Q_PROPERTY(QVariantList sources READ sources NOTIFY changed)
     // What is wrong with the dates of a span: first and last.
