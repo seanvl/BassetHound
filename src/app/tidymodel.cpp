@@ -222,11 +222,11 @@ std::optional<Project> TidyModel::finished()
             return column.shown && column.isJoined() && column.join == Join::Ask;
         })) {
         setError(tr("Some new values differ from the ones that are there. Choose which to "
-                    "keep, above."));
+                    "keep, below."));
         return std::nullopt;
     }
     if (!m_columns.validate(takenNames())) {
-        setError(tr("Something above needs correcting. It is marked in red."));
+        setError(tr("Something below needs correcting. It is marked in red."));
         return std::nullopt;
     }
 

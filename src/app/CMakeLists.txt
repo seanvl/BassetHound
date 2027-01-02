@@ -97,7 +97,6 @@ qt_add_qml_module(bassethound
         qml/TickBox.qml
         qml/TidyPage.qml
         qml/Title.qml
-        qml/TopBar.qml
         qml/Words.qml
         qml/WizardAnswers.qml
         qml/WizardOption.qml
