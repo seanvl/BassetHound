@@ -227,6 +227,11 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
     else if (data)
         how.append(tr("When %1 was recorded several times in a day, the app used %2.")
                        .arg(shown.name, howCombined(layerReading(*data))));
+    for (const DataSet *one : {&set, data}) {
+        if (one && one->reading.canBeNone() && one->reading.medication.unmarked == Unmarked::Skipped)
+            how.append(tr("You said that there was no %1 on days without an entry, so those count too, from its first entry to its last one.")
+                           .arg(toQt(one->reading.name)));
+    }
     if (isMood)
         how.append(tr("The exact values were compared, not the seven names."));
     if (asGroups)

@@ -17,6 +17,7 @@
 #include <QLocale>
 
 #include <algorithm>
+#include <set>
 
 using namespace basset;
 
@@ -142,6 +143,11 @@ ColumnsModel::Column TidyModel::columnFor(const DataSet &set)
     ColumnsModel::Column column{toQt(set.id), set.reading, lookAt(values, set.reading), {}, {}, true};
     column.doses = dosesIn(set.records, column);
     column.wasMedication = cameAsMedication(set);
+    std::set<Day> days;
+    for (const Record &record : set.records)
+        days.insert(record.when.day);
+    if (!days.empty())
+        column.emptyDays = days.rbegin()->number() - days.begin()->number() + 1 - int(days.size());
     return column;
 }
 

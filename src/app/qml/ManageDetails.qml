@@ -131,6 +131,15 @@ Column {
         current: details.column.unmarked ?? 0
         onChosen: index => details.change(columns => columns.setUnmarked(details.row, index))
     }
+    Choice {
+        visible: !details.isLeftOut && (details.column.emptyDays ?? 0) > 0
+        width: details.half
+        label: details.column.emptyDays === 1 ? qsTr("1 day has no entry. What was it?")
+                                              : qsTr("%1 days have no entry. What were they?").arg(details.column.emptyDays ?? 0)
+        options: [qsTr("I don't know"), details.isNumber ? qsTr("None") : qsTr("No")]
+        current: details.column.unmarked === 2 ? 1 : 0
+        onChosen: index => details.change(columns => columns.setUnmarked(details.row, index === 1 ? 2 : 0))
+    }
     Column {
         visible: details.isMood || details.isNumber
         width: parent.width

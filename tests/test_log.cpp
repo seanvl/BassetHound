@@ -452,6 +452,79 @@ private slots:
         QCOMPARE(app.layer(std::string("a"), fromQt(QDate(2026, 3, 1)), fromQt(QDate(2026, 3, 3)))->course.days.size(), size_t(3));
     }
 
+    void daysWithoutAnEntryCanBeNone()
+    {
+        // Something counted that came in as a medication, and something that was only ever a yes.
+        QByteArray counted;
+        QByteArray yes;
+        QByteArray moods;
+        for (int day = 1; day <= 28; ++day) {
+            const QByteArray date = "\"2026-02-" + QByteArray::number(day).rightJustified(2, '0');
+            moods += (day > 1 ? "," : "") + QByteArray("[") + date + "\",\"" + (day % 3 ? "0.5" : "-0.5") + "\"]";
+            if (day % 3 == 0 || day < 2)
+                continue;
+            counted += (counted.isEmpty() ? "[" : ",[") + date + "T08:00:00.000\",\"taken\"]";
+            yes += (yes.isEmpty() ? "[" : ",[") + date + "\",\"yes\"]";
+        }
+        const QByteArray saved = R"({"id":"p","name":"Mine","main":"m","layers":["data:a","data:b"],"dataSets":[
+            {"id":"m","name":"Mood","unit":"","kind":"mood","combine":"average","low":-1,"high":1,"decimalComma":false,"records":[)" + moods + R"(]},
+            {"id":"a","name":"Stretching","unit":"","kind":"number","entry":"count","combine":"total","low":-1,"high":1,
+             "decimalComma":false,"source":"Apple Health","column":"Stretching","records":[)" + counted + R"(]},
+            {"id":"b","name":"Walk","unit":"","kind":"yes-no","combine":"last","low":-1,"high":1,"decimalComma":false,
+             "records":[)" + yes + "]}]}";
+        QTemporaryDir folder;
+        saveIn(folder, saved);
+        const Day third = fromQt(QDate(2026, 2, 3));
+        {
+            AppModel app(folder.path());
+            app.openProject(QStringLiteral("p"));
+            app.editData();
+            ColumnsModel &columns = *app.tidy()->columns();
+            const auto emptyDays = [&](const char *name) {
+                return columns.index(rowNamed(&columns, QString::fromLatin1(name))).data(ColumnsModel::EmptyDaysRole).toInt();
+            };
+            QCOMPARE(emptyDays("Mood"), 0);
+            QCOMPARE(emptyDays("Stretching"), 9); // not the day before the first one
+            QCOMPARE(emptyDays("Walk"), 9);
+            const auto rowOf = [&](size_t i) { app.setAsYesNo(true); return app.yesNo()->rows()[i].days; };
+            for (const size_t i : {1, 2})
+                QCOMPARE(rowOf(i).size(), size_t(18)); // until the user says so
+            for (const char *name : {"Stretching", "Walk"})
+                columns.setUnmarked(rowNamed(&columns, QString::fromLatin1(name)), int(Unmarked::Skipped));
+            QVERIFY(app.saveData());
+            QCOMPARE(emptyDays("Walk"), 9); // the question stays
+            for (const size_t i : {1, 2}) {
+                QCOMPARE(rowOf(i).size(), size_t(27));
+                QCOMPARE(rowOf(i).at(third), false);
+                QCOMPARE(rowOf(i).count(fromQt(QDate(2026, 2, 1))), size_t(0));
+            }
+        }
+        AppModel app(folder.path()); // after the app was closed
+        app.openProject(QStringLiteral("p"));
+        const auto days = [&] { return app.layer(std::string("a"), fromQt(QDate(2026, 2, 1)), fromQt(QDate(2026, 2, 28)))->values; };
+        QCOMPARE(days().at(third), 0.0);
+        QVERIFY(app.layerAnswer(QStringLiteral("data:a"), 0)[QStringLiteral("how")].toString()
+                    .contains(QStringLiteral("there was no Stretching on days without an entry")));
+        const auto answer = [&](Unmarked as) {
+            app.editData();
+            app.tidy()->columns()->setUnmarked(rowNamed(app.tidy()->columns(), QStringLiteral("Stretching")), int(as));
+            app.saveData();
+        };
+        // When it can't be saved, everything stays as it was.
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        other->change([&] { // nobody else can write in the meantime
+            answer(Unmarked::Unknown);
+            return true;
+        });
+        QVERIFY(!app.problem().isEmpty());
+        app.closeProblem();
+        QCOMPARE(days().size(), size_t(27));
+        answer(Unmarked::Unknown); // and the user can take it back
+        QCOMPARE(days().size(), size_t(18));
+    }
+
     void undoAndConflicts()
     {
         QTemporaryDir folder;
