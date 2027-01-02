@@ -76,6 +76,13 @@ set_tests_properties(app_trackpad PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscr
 
 # Starts the real app without a display and checks that each screen draws. A
 # mistake in a screen's QML makes the app print a warning, which fails the test.
+# So does making room for a keyboard.
+qt_add_executable(test_keyboard test_keyboard.cpp ${app}/keyboard.cpp ${app}/keyboard.h)
+target_include_directories(test_keyboard PRIVATE ${app})
+target_link_libraries(test_keyboard PRIVATE Qt6::Quick Qt6::Test)
+add_test(NAME app_keyboard COMMAND test_keyboard)
+set_tests_properties(app_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
 set(samples ${PROJECT_SOURCE_DIR}/samples)
 function(add_screen_test name)
     set(data ${CMAKE_CURRENT_BINARY_DIR}/data-${name})
@@ -87,7 +94,7 @@ function(add_screen_test name)
         FIXTURES_REQUIRED ${name}
         TIMEOUT 60
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
-        FAIL_REGULAR_EXPRESSION "qrc:/;Could not;QML;Unable"
+        FAIL_REGULAR_EXPRESSION "qrc:/;Could not;QML;Unable;There is no"
     )
 endfunction()
 add_screen_test(start)
@@ -372,3 +379,28 @@ add_screen_test(window_chart_help ${own} --press "?" --size 390x844)
 add_screen_test(window_groups_low --sample --groups edit --size 844x390)
 add_data_test(window_source health --open health --edit --press "•••" --size 1180x820)
 add_data_test(window_data health --my-data --press Mood --size 390x844)
+
+# A made-up keyboard, drawn in gray. Everything needed has to be in the rest of the window.
+set(docked --size 390x844 --keyboard 0,508,390,336)
+set(docked_low --size 844x390 --keyboard 0,190,844,200)
+set(docked_ipad --size 820x1180 --keyboard 0,780,820,400)
+add_screen_test(keyboard_new --press "New project" ${docked})
+add_screen_test(keyboard_new_low --press "New project" --type Desc ${docked_low} --theme dark)
+add_screen_test(keyboard_new_ipad --press "New project" ${docked_ipad})
+add_screen_test(keyboard_gone --press "New project" --size 390x844 --keyboard 0,508,390,336+close)
+add_screen_test(keyboard_floats --press "New project" --size 820x1180 --keyboard 440,760,320,260)
+add_screen_test(keyboard_bar --press "New project" --size 820x1180 --keyboard 0,1111,820,69)
+add_screen_test(keyboard_small --press "New project" --type Desc --size 320x568 --keyboard 0,315,320,253)
+add_screen_test(keyboard_log ${medications} --bring-in --ask usual,usual,usual --until chart --log= --press Everything --type Find ${docked})
+add_screen_test(keyboard_note --new --log= --log-into new --press "A note" --type Note ${docked})
+add_screen_test(keyboard_log_low --new --log= --log-into new --press "A number" --type Unit ${docked_low})
+add_screen_test(keyboard_entry ${weight} --press 7 --type Date ${docked})
+add_screen_test(keyboard_memory ${memory} --memory-step form --type To ${docked} --theme dark)
+add_screen_test(keyboard_list ${list} --type Find ${docked})
+add_screen_test(keyboard_list_ipad ${list} --type Find ${docked_ipad})
+add_screen_test(keyboard_choose ${second} ${samples}/home-sensors.csv --until choose --type Find ${docked})
+add_screen_test(keyboard_manage ${many} --type Find ${docked})
+add_screen_test(keyboard_yes --sample ${weather} --layers daylight --yes-no main --type "Name for no" ${docked_ipad})
+add_data_test(keyboard_delete health --my-data --delete Mood --type "To go on" ${docked})
+add_data_test(keyboard_delete_low health --my-data --delete Mood --type "To go on" ${docked_low})
+add_data_test(keyboard_recipe health --open health ${recipes_edit} --recipes "~Nights from 8 PM" --type Name ${docked})

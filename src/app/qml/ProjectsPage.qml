@@ -144,8 +144,8 @@ Item {
 
         delegate: ProjectRow {
             id: row
-            x: 8
-            width: page.wide
+            inset: 8
+            width: list.width
             onMenuWanted: button => {
                 // The row can go away while the menu or a dialog is open, so this is a copy.
                 rowMenu.item = { itemId: row.itemId, name: row.name, isFolder: row.isFolder, holds: row.holds,

@@ -411,6 +411,7 @@ keep all of these without using them.
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |
 | Which screen shows, opening projects, and what is on the chart | `src/app/appmodel.cpp` |
 | Scrolling with a trackpad or mouse on an iPad | `src/app/trackpad.cpp` |
+| Making room for the keyboard on a phone or tablet | `src/app/keyboard.cpp`, `src/app/ios/keyboardwatch.mm` for where it is, and `src/app/qml/Sheet.qml` for the windows over a page |
 | How one screen looks | the file named after it in `src/app/qml` |
 
 ## Tests
