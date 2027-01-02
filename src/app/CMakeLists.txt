@@ -57,6 +57,7 @@ qt_add_qml_module(bassethound
         qml/ManageDetails.qml
         qml/ManagePage.qml
         qml/ManageRow.qml
+        qml/ManageSeveral.qml
         qml/ManageSource.qml
         qml/MedicationAnswer.qml
         qml/MemoryAnswer.qml
@@ -84,6 +85,7 @@ qt_add_qml_module(bassethound
         qml/SwitchRow.qml
         qml/Theme.qml
         qml/Tick.qml
+        qml/TickBox.qml
         qml/TidyPage.qml
         qml/Title.qml
         qml/TopBar.qml

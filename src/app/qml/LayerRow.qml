@@ -35,22 +35,12 @@ AbstractButton {
         Rectangle { width: parent.width; height: 1; color: Theme.line }
     }
     contentItem: Item {
-        Rectangle {
+        TickBox {
             id: box
             visible: row.ticks
             width: visible ? 26 : 0
-            height: 26
-            radius: 8
             anchors.verticalCenter: parent.verticalCenter
-            color: row.on ? Theme.ink : "transparent"
-            border { width: 2; color: row.on ? Theme.ink : Theme.muted }
-            Text {
-                anchors.centerIn: parent
-                visible: row.on
-                text: "\u2713"
-                color: Theme.back
-                font { pixelSize: 17; weight: Font.Bold }
-            }
+            on: row.on
         }
         Column {
             anchors {

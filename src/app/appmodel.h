@@ -80,6 +80,8 @@ class AppModel : public QObject
     // What can go on the chart, for the user to choose from.
     Q_PROPERTY(LayerList *layerList READ layerList CONSTANT)
     Q_PROPERTY(DataList *dataList READ dataList CONSTANT)
+    // What was just done to several data sets, in words, while it can be undone.
+    Q_PROPERTY(QString severalDone READ severalDone NOTIFY severalChanged)
     // What the app calls that list. It is said in several places.
     Q_PROPERTY(QString layerListName READ layerListName CONSTANT)
     Q_PROPERTY(QVariantMap problem READ problem NOTIFY problemChanged)
@@ -132,6 +134,7 @@ public:
     void setAsGroups(bool groups); // saved with the project; needs groups first
     LayerList *layerList() { return &m_layerList; }
     DataList *dataList() { return &m_dataList; }
+    QString severalDone() const { return m_severalDone; }
     static QString layerListName() { return tr("Show on chart"); }
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
@@ -236,7 +239,13 @@ public:
     // something has to be corrected first. A file that can't be written is reported, and then
     // the change is tried again with the next one.
     Q_INVOKABLE bool saveData();
-    // The same, and goes back to the chart.
+    // For those that are ticked in the list: `byDose` for the medications with more than one dose
+    // and `combine` for the measures. What is not in `change` stays as it is. All of it is saved
+    // at once, or nothing is. Returns false then, and the app says so.
+    Q_INVOKABLE bool changeSeveral(const QVariantMap &change);
+    Q_INVOKABLE bool takeOutSeveral();
+    Q_INVOKABLE void undoSeveral(); // until something else is changed
+    // Like saveData(), and goes back to the chart.
     Q_INVOKABLE bool closeData();
     // Adds data sets from My data to the project. Returns what is wrong, or nothing.
     Q_INVOKABLE QString useData(const QStringList &ids);
@@ -283,6 +292,7 @@ public:
     Q_INVOKABLE void closeProblem();
 
 signals:
+    void severalChanged();
     void pageChanged();
     void projectsChanged();
     void noticeChanged();
@@ -307,6 +317,8 @@ private:
     void allChanged(); // tells the screens
     // After data went away: takes it off the screen for managing data.
     void leaveData(const QString &id);
+    bool keepSeveral(const basset::Project &project, const QString &done);
+    static void takeOutOf(basset::Project &project, const QStringList &ids);
     void setView(basset::View view);
     // The first and last day on the chart. Nothing where days are not in order of date.
     std::optional<basset::DayRange> shownDays(int days) const;
@@ -345,6 +357,8 @@ private:
     LayerList m_layerList;
     LogModel m_log;
     MemoryModel m_memory; // needs m_store
+    std::optional<basset::Project> m_beforeSeveral;
+    QString m_severalDone;
     DataList m_dataList; // needs m_tidy and m_memory
     CheckModel m_check;
     YesNoModel m_yesNo;

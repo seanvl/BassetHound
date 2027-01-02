@@ -169,6 +169,10 @@ change goes there first, and `AppModel::saveData()` saves it right away. A name 
 be used is marked and not saved. If a file can't be written, the app says so, and tries the
 change again with the next one.
 
+To change several together, the list has boxes to tick (`ManageSeveral.qml`).
+`AppModel::changeSeveral()` saves all of it at once or nothing, and keeps the project as it was
+for one undo, until something else is saved.
+
 **Logging by hand**
 
 1. `logmodel` runs the screen (`LogPage.qml`, with `LogTaps.qml` for the one-tap items and
