@@ -38,6 +38,8 @@ LayerWords wordsFor(const Reading &reading, const std::string &category)
             const std::string no = reading.yes.no.empty() ? "not \u201c" + reading.yes.yes + "\u201d" : reading.yes.no;
             return {name, "Days with " + name + " as " + reading.yes.yes, "Days with " + name + " as " + no, {}};
         }
+        if (reading.isAboutMood())
+            return {name, "Days with a good mood", "Days without a good mood", {}};
         return {name, "Days when " + name + " was yes", "Days when " + name + " was no", {}};
     case Kind::Category:
         return {name, "Days when " + name + " was " + category, {}, {}};

@@ -54,8 +54,8 @@ Page {
     }
     Words {
         visible: page.empty
-        text: qsTr("The chart needs something measured, such as mood or any set of numbers. Import data "
-                 + "that has one, or change how your data is read.")
+        text: qsTr("The chart opens by itself on something measured, such as mood or any set of numbers. Import data "
+                 + "that has one. Or go to Manage data, tap a medication or anything else, and choose \u201cOpen the chart on this\u201d.")
     }
 
     DataButtons { visible: page.empty }

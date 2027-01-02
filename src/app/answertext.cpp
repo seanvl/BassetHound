@@ -10,6 +10,7 @@
 #include "groups.h"
 #include "layertext.h"
 #include "link.h"
+#include "medicationtext.h"
 #include "words.h"
 #include "yesnotext.h"
 
@@ -102,13 +103,13 @@ static QString howCombined(const Reading &reading)
 QVariantMap AnswerText::of(const Project &project, const DataSet &set, const ChartLayer &shown, const Series &series,
                            bool asGroups)
 {
-    const Reading reading = asGroups ? set.reading.asMood() : chartReading(set);
+    const Reading reading = asGroups ? set.reading.asMood() : measureReading(set);
     const auto *lookedUp = std::get_if<Layer>(&shown.item);
     const DataSet *data = lookedUp ? nullptr : project.find(std::get<std::string>(shown.item));
     const bool inWordsOnly = shown.form == ChartLayer::Form::Words;
     const Day from = series.firstDay;
     const Day to = series.dayAt(series.values.size() - 1);
-    const Matched matched = match(daily(set.shown(), reading), shown.values, from, to);
+    const Matched matched = match(measureDays(project, set, reading), shown.values, from, to);
     const auto categories = inWordsOnly ? byCategory(matched.pairs, size_t(shown.words.size())) : std::vector<Group>();
     const auto present = int(std::count_if(categories.begin(), categories.end(), [](const Group &group) { return group.days > 0; }));
     const Answer result = inWordsOnly ? answer(matched.pairs, categories)
@@ -173,9 +174,9 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
             if (group.days == 0)
                 continue;
             const QString number = asGroups ? tr("%1%").arg(std::lround(group.average * 100))
-                : isYesNo ? tr("%1% %2").arg(std::lround(group.average * 100)).arg(YesNoText::yesAnswer(set.reading))
+                : isYesNo ? tr("%1% %2").arg(std::lround(group.average * 100)).arg(YesNoText::yesAnswer(reading))
                                            : locale.toString(group.average, 'g', 3);
-            const QString unit = asGroups ? QString() : toQt(set.reading.unit);
+            const QString unit = asGroups ? QString() : toQt(reading.unit);
             groups.append(QVariantMap{
                 {QStringLiteral("name"), names[i]},
                 {QStringLiteral("days"), inDays(group.days)},
@@ -208,8 +209,17 @@ QVariantMap AnswerText::of(const Project &project, const DataSet &set, const Cha
                                   + LayerText::delay(*lookedUp)
                             : tr("Also left out: %1 with a record but nothing for %2.").arg(inDays(waiting), shown.name));
     }
-    how.append(tr("When %1 was recorded several times in a day, the app used %2.")
-                   .arg(name, howCombined(reading)));
+    if (set.reading.kind == Kind::Medication) {
+        how.append(MedicationText::whenTaken(courseOf(set.shown(), set.reading)));
+        how.append(tr("Several doses in one day are one daily total."));
+    } else if (holdsSpans(set)) {
+        how.append(tr("Every day of %1 counts as a yes, and all other days as a no.").arg(name));
+    } else if (set.reading.kind == Kind::Category) {
+        how.append(tr("When %1 was recorded several times in a day, the app used the last one.").arg(name));
+    } else {
+        how.append(tr("When %1 was recorded several times in a day, the app used %2.")
+                       .arg(name, howCombined(reading)));
+    }
     if (inWordsOnly)
         how.append(tr("When %1 was recorded several times in a day, the app used the last one.").arg(shown.name));
     else if (data && holdsSpans(*data))

@@ -8,7 +8,9 @@
 
 #include "groups.h"
 #include "json.h"
+#include "medication.h"
 #include "text.h"
+#include "yesno.h"
 
 #include <algorithm>
 #include <array>
@@ -465,14 +467,86 @@ Reading layerReading(const DataSet &set)
     return set.reading.asYesNo ? set.reading.asAnswers() : chartReading(set);
 }
 
+// The unit that all doses have. Nothing when one is not known, or has several or another one.
+static std::optional<std::string> unitOf(const Course &course)
+{
+    std::optional<std::string> unit;
+    for (const Amounts &amounts : course.doses) {
+        if (amounts.size() != 1 || (unit && *unit != amounts.begin()->first))
+            return std::nullopt;
+        unit = amounts.begin()->first;
+    }
+    return unit;
+}
+
+Reading measureReading(const DataSet &set)
+{
+    Reading reading = chartReading(set);
+    if (reading.kind == Kind::Medication) {
+        const Course course = courseOf(set.shown(), reading);
+        const auto unit = unitOf(course);
+        const bool isAmount = reading.medication.byDose.value_or(false) && course.doses.size() > 1 && unit;
+        reading.kind = isAmount ? Kind::Number : Kind::YesNo;
+        reading.detail = Kind::Medication;
+        reading.unit = isAmount ? *unit : std::string();
+    } else if (reading.kind == Kind::Category) {
+        reading.yes = settled(reading, set.shown());
+        if (reading.yes.yes.empty()) {
+            for (const std::string &word : reading.yes.words)
+                reading.yes.yes += (reading.yes.yes.empty() ? "" : ", ") + word;
+        }
+        reading.kind = Kind::YesNo;
+        reading.detail = Kind::Category;
+    }
+    return reading;
+}
+
+static DailyValues amountsOf(const Course &course, const DailyValues &taken)
+{
+    DailyValues amounts;
+    for (const auto &[day, isTaken] : taken) {
+        const auto it = course.days.find(day);
+        if (it != course.days.end() && it->second.taken > 0) {
+            if (!it->second.amounts.empty()) // otherwise nobody knows how much it was
+                amounts[day] = it->second.amounts.begin()->second;
+        } else if (isTaken == 0) {
+            amounts[day] = 0;
+        } else if (const auto dose = course.doseOn(day)) {
+            amounts[day] = course.doses[*dose].begin()->second;
+        }
+    }
+    return amounts;
+}
+
+DailyValues measureDays(const Project &project, const DataSet &set, const Reading &reading)
+{
+    const DayRange all = project.recordedDays().value_or(DayRange{});
+    if (set.reading.kind == Kind::Medication) {
+        const Course course = courseOf(set.shown(), set.reading);
+        if (course.days.empty())
+            return {};
+        const DailyValues taken = takenDays(course, all.first, all.last);
+        return reading.kind == Kind::Number ? amountsOf(course, taken) : taken;
+    }
+    if (holdsSpans(set))
+        return set.shown().empty() ? DailyValues() : spanDays(set.shown(), all.first, all.last);
+    if (set.reading.kind == Kind::Category) {
+        DailyValues days;
+        for (const auto &[day, isYes] : yesDays(set.shown(), set.reading))
+            days[day] = isYes ? 1 : 0;
+        return days;
+    }
+    return daily(set.shown(), reading);
+}
+
 const DataSet *Project::mainMeasure() const
 {
     const DataSet *first = nullptr;
     for (const DataSet &set : dataSets) {
+        if (set.id == mainSet && set.reading.canBeChosen())
+            return &set;
         if (!set.reading.canBeMain())
             continue;
-        if (set.id == mainSet)
-            return &set;
         if (!first || set.reading.mainRank() < first->reading.mainRank())
             first = &set;
     }
@@ -485,7 +559,7 @@ View Project::shownView() const
     if (!set)
         return View::OverTime;
     const bool fits = view && (*view != View::Groups || (set->reading.isAboutMood() && !set->reading.groups.empty()));
-    return fits ? *view : set->reading.kind == Kind::YesNo || set->reading.asYesNo ? View::YesNo : View::OverTime;
+    return fits ? *view : set->reading.asYesNo || (!set->reading.canBeCharted() && measureReading(*set).kind == Kind::YesNo) ? View::YesNo : View::OverTime;
 }
 
 Json Project::settings() const

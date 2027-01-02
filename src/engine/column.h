@@ -123,7 +123,8 @@ struct Reading
     // Whether a mood or a number is shown as yes or no. That is only a way to look at it:
     // `kind` stays what the records are, and so do the records.
     bool asYesNo = false;
-    // For a yes or no made by asAnswers(), what numbers among the records are.
+    // For a yes or no made by asAnswers(), what numbers among the records are. One made by
+    // measureReading() says here what it was made from.
     std::optional<Kind> detail = {};
     YesRule yes = {};
     MedicationChoices medication = {};
@@ -131,10 +132,12 @@ struct Reading
     std::vector<MoodGroup> groups = {};
 
     bool canBeCharted() const { return kind == Kind::Mood || kind == Kind::Number; }
-    // Whether the chart can open on it. The one with the lowest rank comes first when
-    // the user did not choose.
+    // Whether the chart can open on it when the user did not choose. The one with the lowest
+    // rank comes first.
     bool canBeMain() const { return canBeCharted() || (kind == Kind::YesNo && entry != Entry::Span); }
-    int mainRank() const { return kind == Kind::Mood ? 0 : kind == Kind::Number ? 1 : 2; }
+    int mainRank() const { return kind == Kind::Mood ? 0 : kind == Kind::Number ? 1 : canBeMain() ? 2 : 3; }
+    // Whether the user can choose it for that. Everything that says something about a day fits.
+    bool canBeChosen() const { return kind != Kind::Note && kind != Kind::LeaveOut; }
     // Whether it is about mood, also while that is only a yes or no.
     bool isAboutMood() const { return kind == Kind::Mood || (kind == Kind::YesNo && detail == Kind::Mood); }
 

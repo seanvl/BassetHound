@@ -57,6 +57,16 @@ Reading chartReading(const DataSet &set);
 // The same for a layer, which is a yes or no when the user wants to see it that way.
 Reading layerReading(const DataSet &set);
 
+struct Project;
+// How the chart draws it as the main measure. What has no scale of its own is a yes or no for
+// each day: a medication is a yes when it was taken, a category when it was one of the words
+// that count as yes. A medication with its doses apart is how much was taken, if all of its
+// doses have the same unit.
+Reading measureReading(const DataSet &set);
+// The figures that go with that, or with the same as moods. A medication and a span of dates
+// have them for all of the days that the project has records of.
+DailyValues measureDays(const Project &project, const DataSet &set, const Reading &reading);
+
 // What can go on the chart with the main measure: something the app looks up, or the
 // id of one of the project's data sets.
 using ChartItem = std::variant<Layer, std::string>;
@@ -110,8 +120,8 @@ struct Project
     // From the first record to the last one, in any of the data sets.
     std::optional<DayRange> recordedDays() const;
 
-    // The chosen one, or else the first mood, number or yes or no, in that order. Null
-    // if there is none.
+    // The chosen one, which can be anything but a note. Otherwise the first mood, number or yes
+    // or no, in that order. Null if there is none.
     const DataSet *mainMeasure() const;
 
     // Everything about it besides its id, name and data sets, and back. Nothing if this

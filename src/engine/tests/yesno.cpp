@@ -189,6 +189,12 @@ static void saving()
     SAME(project.mainMeasure()->id, "d"); // not chosen, so a mood comes first
     project.mainSet = "n";
     CHECK(!project.opensAsYesNo());
+    project.mainSet = "c"; // anything that says something about a day can be chosen
+    SAME(project.mainMeasure()->id, "c");
+    CHECK(project.opensAsYesNo());
+    project.dataSets[2].reading.kind = Kind::Note;
+    SAME(project.mainMeasure()->id, "d"); // but not a note
+    project.dataSets[2].reading.kind = Kind::Category;
     project.mainSet = "d";
     project.view = View::YesNo;
     project.yesRules[Layer::Rain].from = 2.5;
@@ -224,6 +230,7 @@ static void sentences()
     SAME(say(), "Longer days went with more days with Mood.");
     mood.detail = Kind::Mood;
     SAME(say(), "Longer days went with more days with a good mood.");
+    SAME(wordsFor(mood).more, "Days with a good mood");
     mood.yes.yes = "Happy";
     SAME(say(), "Longer days went with more \u201cHappy\u201d days.");
 }

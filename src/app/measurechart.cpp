@@ -104,7 +104,7 @@ void MeasureChart::readSource()
 {
     const DataSet *set = m_source ? m_source->mainMeasure() : nullptr;
     const Reading reading = m_source ? m_source->measureReading() : Reading();
-    m_all = set ? Series::from(daily(set->shown(), reading)) : Series();
+    m_all = set ? Series::from(m_source->measureDays()) : Series();
     m_isYesNo = set && reading.kind == Kind::YesNo;
     m_groups.clear();
     m_ungrouped = 0;
@@ -117,21 +117,21 @@ void MeasureChart::readSource()
         }
     }
     // Days that were only logged as yes or no have no place on a scale, and are not guessed.
-    if (set && reading.canBeCharted())
+    if (set && set->reading.canBeCharted() && reading.canBeCharted())
         m_ungrouped = int(yesDays(set->shown(), reading).size()) - int(daily(set->shown(), reading).size());
     if (m_isYesNo) {
         for (auto &value : m_all.values) {
             if (value)
                 value = *value * 100;
         }
-        m_answers.yes = YesNoText::yesAnswer(set->reading);
-        m_answers.no = YesNoText::noAnswer(set->reading);
+        m_answers.yes = YesNoText::yesAnswer(reading);
+        m_answers.no = YesNoText::noAnswer(reading);
         m_answers.form = ChartLayer::Form::YesNo;
     }
     m_allTrend = m_all.movingAverage(TrendReach);
     m_gap = m_all.usualGap();
     m_isMood = !set || (reading.kind == Kind::Mood && m_groups.empty());
-    m_unit = m_isYesNo ? QStringLiteral("%") : set && !m_isMood && m_groups.empty() ? toQt(set->reading.unit) : QString();
+    m_unit = m_isYesNo ? QStringLiteral("%") : set && !m_isMood && m_groups.empty() ? toQt(reading.unit) : QString();
     setRange();
 }
 

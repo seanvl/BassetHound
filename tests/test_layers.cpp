@@ -432,15 +432,14 @@ private slots:
         app.takeOut(keyOf(app, QStringLiteral("room")).section(u':', 1));
         QCOMPARE(names(app), QStringList(QStringLiteral("noise")));
 
-        // When a layer becomes the main measure it is not drawn twice, and comes back later.
+        // When a layer becomes the main measure it is not drawn twice, and what was there stays on the chart.
         app.addLayer(keyOf(app, QStringLiteral("Sleep")));
         app.editData();
         app.tidy()->setMainKey(keyOf(app, QStringLiteral("Sleep")).section(u':', 1));
         QVERIFY(app.finishTidy());
         QCOMPARE(app.page(), QStringLiteral("chart")); // nothing new, so no question
         QCOMPARE(app.measureName(), QStringLiteral("Sleep"));
-        QCOMPARE(names(app), QStringList(QStringLiteral("noise")));
-        app.addLayer(keyOf(app, QStringLiteral("Mood")));
+        QCOMPARE(names(app), QStringList({QStringLiteral("Mood"), QStringLiteral("noise")})); // they change places
         QVERIFY(app.layerAnswer(keyOf(app, QStringLiteral("Mood")), 0)[QStringLiteral("sentence")].toString()
                     .contains(QStringLiteral("mood")));
         app.editData();

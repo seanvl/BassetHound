@@ -77,6 +77,12 @@ std::vector<DataList::Row> DataList::makeRows()
     add(rows, {QStringLiteral("measures"), tr("Measures"), {}, 0, false, true}, measures);
     add(rows, {QStringLiteral("others"), tr("Yes or no, and words"), {}, 0, false, true}, others);
     addMedications(rows, std::move(taken));
+    if (main && main->reading.kind == Kind::Medication) {
+        for (Row &row : rows) {
+            if (row.key == toQt(main->id))
+                row.count = tr("chart opens on it");
+        }
+    }
     if (m_isSelecting)
         return rows; // the others have nothing to change together
     add(rows, {QStringLiteral("memories"), tr("From memory")}, memories);
@@ -223,7 +229,7 @@ QVariantMap DataList::details() const
             {QStringLiteral("about"), when.isEmpty() ? entries(*set) : tr("%1, %2").arg(entries(*set), when)},
             {QStringLiteral("layer"), toQt(itemKey(set->id))},
             {QStringLiteral("isMain"), set == main},
-            {QStringLiteral("canBeMain"), set->reading.canBeMain()},
+            {QStringLiteral("canBeMain"), set->reading.canBeChosen()},
             {QStringLiteral("canShow"), project->canShow(set->id)},
             {QStringLiteral("on"), project->shows(set->id)},
             {QStringLiteral("archived"), set->reading.kind == Kind::Medication && set->reading.medication.plan.archived},

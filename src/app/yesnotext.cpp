@@ -52,11 +52,17 @@ QString YesNoText::figure(const ChartLayer &layer, double value)
     return shorter.figure(value);
 }
 
+// A medication that is shown as a yes or no.
+static bool isTaken(const Reading &reading)
+{
+    return reading.kind == Kind::YesNo && reading.detail == Kind::Medication;
+}
+
 QString YesNoText::yesAnswer(const Reading &reading)
 {
     if (!reading.yes.yes.empty())
         return toQt(reading.yes.yes);
-    return reading.isAboutMood() ? tr("Happy") : tr("Yes");
+    return reading.isAboutMood() ? tr("Happy") : isTaken(reading) ? tr("Taken") : tr("Yes");
 }
 
 QString YesNoText::noAnswer(const Reading &reading)
@@ -65,7 +71,7 @@ QString YesNoText::noAnswer(const Reading &reading)
         return toQt(reading.yes.no);
     if (!reading.yes.yes.empty())
         return tr("Not %1").arg(inSentence(toQt(reading.yes.yes)));
-    return reading.isAboutMood() ? tr("Not happy") : tr("No");
+    return reading.isAboutMood() ? tr("Not happy") : isTaken(reading) ? tr("Not taken") : tr("No");
 }
 
 QString YesNoText::rule() const
