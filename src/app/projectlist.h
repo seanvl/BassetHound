@@ -9,11 +9,12 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QSet>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
-// The rows of the project list: folders with what is in them or, while the user
-// searches or filters, the projects that match.
+// The rows of the project list: the favorites, and then folders with what is in them. While the
+// user searches or filters, only the projects that match.
 class ProjectList : public QAbstractListModel
 {
     Q_OBJECT
@@ -24,7 +25,6 @@ class ProjectList : public QAbstractListModel
     Q_PROPERTY(int sort READ sort WRITE setSort NOTIFY viewChanged)
     Q_PROPERTY(int openedFilter READ openedFilter WRITE setOpenedFilter NOTIFY viewChanged)
     Q_PROPERTY(int createdFilter READ createdFilter WRITE setCreatedFilter NOTIFY viewChanged)
-    Q_PROPERTY(bool onlyFavorites READ onlyFavorites WRITE setOnlyFavorites NOTIFY viewChanged)
     Q_PROPERTY(bool narrowed READ isNarrowed NOTIFY viewChanged)
     // How many projects match, and how many there are.
     Q_PROPERTY(int matching READ matching NOTIFY rowsChanged)
@@ -33,7 +33,10 @@ class ProjectList : public QAbstractListModel
 
 public:
     enum Role { IdRole = Qt::UserRole, NameRole, FolderRole, DepthRole, OpenRole, CountRole,
-                HoldsRole, DescriptionRole, FavoriteRole, PathRole, OpenedRole, CreatedRole };
+                HoldsRole, DescriptionRole, FavoriteRole, PathRole, OpenedRole, CreatedRole,
+                HeadingRole, // over projects that are in no folder, and it opens and closes like one
+                DateRole, // the one that the list is sorted by
+                StarredRole }; // how many of those in a folder are with the favorites instead
     enum Sort { ByOpened, ByCreated, ByName };
     enum Filter { AnyTime, Week, Month, Year, Older };
 
@@ -58,8 +61,6 @@ public:
     void setOpenedFilter(int filter);
     int createdFilter() const { return m_createdFilter; }
     void setCreatedFilter(int filter);
-    bool onlyFavorites() const { return m_onlyFavorites; }
-    void setOnlyFavorites(bool only);
     bool isNarrowed() const;
     int matching() const { return m_matching; }
     int total() const { return int(m_projects.size()); }
@@ -67,7 +68,7 @@ public:
 
     // Shows every project again.
     Q_INVOKABLE void clear();
-    // Shows or hides what is in a folder.
+    // Shows or hides what is in a folder, or under a heading.
     Q_INVOKABLE void setOpen(const QString &folder, bool open);
     // These return what is wrong, if anything is. No folder means the top.
     Q_INVOKABLE QString createFolder(const QString &name, const QString &in);
@@ -100,6 +101,8 @@ private:
         int depth = 0;
         bool open = false;
         int count = 0; // of the projects anywhere in a folder
+        int starred = 0; // of those, the favorites
+        bool isHeading = false;
         QString holds;
         QString description;
         bool favorite = false;
@@ -125,6 +128,6 @@ private:
     int m_sort = ByOpened;
     int m_openedFilter = AnyTime;
     int m_createdFilter = AnyTime;
-    bool m_onlyFavorites = false;
+    QSet<QString> m_closed; // headings
     int m_matching = 0;
 };

@@ -185,18 +185,26 @@ private slots:
 
             QCOMPARE(list->moveProject(idOf(app, QStringLiteral("Gold")), health), QString());
             list->setFavorite(idOf(app, QStringLiteral("Gold")), true);
-            QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, ..Naps, .Gold"));
+            QCOMPARE(rows(app), QStringLiteral("Favorites, Gold, Health, .Sleep, ..Naps"));
+            QCOMPARE(list->index(2).data(ProjectList::CountRole).toInt(), 2);
+            QCOMPARE(list->index(2).data(ProjectList::StarredRole).toInt(), 1);
+            list->setOpen(list->index(0).data(ProjectList::IdRole).toString(), false);
+            QCOMPARE(rows(app), QStringLiteral("Favorites, Health, .Sleep, ..Naps"));
             list->setOpen(sleep, false);
         }
         AppModel app(folder.path());
-        QCOMPARE(rows(app), QStringLiteral("Health, .Sleep, .Gold"));
-        QVERIFY(app.list()->index(2).data(ProjectList::FavoriteRole).toBool());
+        QCOMPARE(rows(app), QStringLiteral("Favorites, Gold, Health, .Sleep"));
+        QVERIFY(app.list()->index(1).data(ProjectList::FavoriteRole).toBool());
 
         // Deleting a folder never deletes a project.
         app.deleteFolder(idOf(app, QStringLiteral("Health")));
-        QCOMPARE(rows(app), QStringLiteral("Sleep, Gold"));
+        QCOMPARE(rows(app), QStringLiteral("Favorites, Gold, Sleep"));
         app.deleteFolder(idOf(app, QStringLiteral("Sleep")));
         QCOMPARE(app.projects().size(), 2);
+        // The others get a heading, so that they aren't taken for favorites.
+        QCOMPARE(rows(app), QStringLiteral("Favorites, Gold, Other projects, Naps"));
+        QCOMPARE(app.list()->matching(), 2);
+        app.setFavorite(idOf(app, QStringLiteral("Gold")), false);
         QCOMPARE(app.list()->rowCount(), 2);
     }
 
@@ -259,7 +267,7 @@ private slots:
         QCOMPARE(names(), QStringLiteral("Apples Bread"));
         list->setOpenedFilter(ProjectList::Week);
         QCOMPARE(names(), QStringLiteral("Bread"));
-        list->setOnlyFavorites(true);
+        list->setSearch(QStringLiteral("apples"));
         QCOMPARE(names(), QString());
         QCOMPARE(list->matching(), 0);
         QCOMPARE(list->total(), 3);
@@ -307,6 +315,7 @@ private slots:
         QVERIFY(QDir().mkpath(file.fileName()));
         app.setFavorite(id, true);
         QVERIFY(!app.problem().isEmpty());
+        QCOMPARE(app.list()->rowCount(), 1); // and it stays where it was
         QVERIFY(!app.list()->index(0).data(ProjectList::FavoriteRole).toBool());
     }
 

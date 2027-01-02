@@ -15,6 +15,10 @@
 
 using namespace basset;
 
+// The ids of the headings. Those of folders and projects never have a star.
+static const QString Favorites = QStringLiteral("*favorites");
+static const QString Others = QStringLiteral("*others");
+
 // In the order of Sort. These words are part of the saved file.
 static constexpr const char *SortWords[] = {"opened", "created", "name"};
 
@@ -32,7 +36,9 @@ static QString dateWords(const QDateTime &time)
         return ProjectList::tr("today");
     if (ago == 1)
         return ProjectList::tr("yesterday");
-    return QLocale().toString(time.date(), QStringLiteral("MMM d, yyyy"));
+    // Within the past eleven months, the month alone says which year it was.
+    return QLocale().toString(time.date(), ago > 0 && ago < 330 ? QStringLiteral("MMM d")
+                                                                                          : QStringLiteral("MMM d, yyyy"));
 }
 
 // So that "cafe" finds "Café".
@@ -101,7 +107,8 @@ QHash<int, QByteArray> ProjectList::roleNames() const
     return {{IdRole, "itemId"}, {NameRole, "name"}, {FolderRole, "isFolder"}, {DepthRole, "depth"},
             {OpenRole, "open"}, {CountRole, "count"}, {HoldsRole, "holds"},
             {DescriptionRole, "description"}, {FavoriteRole, "favorite"}, {PathRole, "path"},
-            {OpenedRole, "opened"}, {CreatedRole, "created"}};
+            {OpenedRole, "opened"}, {CreatedRole, "created"}, {HeadingRole, "isHeading"}, {DateRole, "date"},
+            {StarredRole, "starred"}};
 }
 
 QVariant ProjectList::data(const QModelIndex &index, int role) const
@@ -134,6 +141,12 @@ QVariant ProjectList::data(const QModelIndex &index, int role) const
         return row.openedText;
     case CreatedRole:
         return row.createdText;
+    case HeadingRole:
+        return row.isHeading;
+    case DateRole:
+        return m_sort == ByCreated || row.openedText.isEmpty() ? row.createdText : row.openedText;
+    case StarredRole:
+        return row.starred;
     }
     return {};
 }
@@ -185,14 +198,11 @@ QString ProjectList::pathOf(const std::string &folder) const
 
 bool ProjectList::isNarrowed() const
 {
-    return !m_search.trimmed().isEmpty() || m_openedFilter != AnyTime || m_createdFilter != AnyTime
-        || m_onlyFavorites;
+    return !m_search.trimmed().isEmpty() || m_openedFilter != AnyTime || m_createdFilter != AnyTime;
 }
 
 bool ProjectList::matches(const Row &row) const
 {
-    if (m_onlyFavorites && !row.favorite)
-        return false;
     if (!isWithinPeriod(row.opened, m_openedFilter) || !isWithinPeriod(row.created, m_createdFilter))
         return false;
     const QString text = searchable(row.name + u'\n' + row.path + u'\n' + row.holds + u'\n' + row.description);
@@ -224,14 +234,37 @@ void ProjectList::refresh()
     std::map<std::string, QList<const Folder *>> foldersIn;
     for (const Folder &folder : m_library.folders)
         foldersIn[folder.parent].append(&folder);
+    const auto addHeading = [&](const QString &id, const QString &name, const QList<Row> &below) {
+        if (below.isEmpty())
+            return;
+        Row row;
+        row.id = id;
+        row.name = name;
+        row.isHeading = true;
+        row.open = !m_closed.contains(id);
+        row.count = int(below.size());
+        rows.append(row);
+        if (row.open)
+            rows.append(below);
+    };
+    // A favorite is at the top and not also where it belongs, or a list without folders
+    // would show it twice.
+    QList<Row> favorites;
+    for (const Row &row : projects) {
+        if (row.favorite)
+            favorites.append(row);
+    }
+    addHeading(Favorites, tr("Favorites"), favorites);
+
     // Adds what is in a folder, unless a folder around it is closed. Returns how
-    // many projects are in there.
-    const std::function<int(const std::string &, int, bool)> add = [&](const std::string &in, int depth, bool shown) {
+    // many projects are in there, and how many of them are favorites.
+    const std::function<std::pair<int, int>(const std::string &, int, bool)> add = [&](const std::string &in, int depth, bool shown) {
         auto &folders = foldersIn[in];
         std::sort(folders.begin(), folders.end(), [](const Folder *a, const Folder *b) {
             return nameBefore(toQt(a->name), toQt(b->name));
         });
         int count = 0;
+        int starred = 0;
         for (const Folder *folder : folders) {
             Row row;
             row.id = toQt(folder->id);
@@ -242,20 +275,30 @@ void ProjectList::refresh()
             const qsizetype place = rows.size();
             if (shown)
                 rows.append(row);
-            const int inside = add(folder->id, depth + 1, shown && folder->open);
-            if (shown)
+            const auto [inside, favorite] = add(folder->id, depth + 1, shown && folder->open);
+            if (shown) {
                 rows[place].count = inside;
+                rows[place].starred = favorite;
+            }
             count += inside;
+            starred += favorite;
         }
+        QList<Row> here;
         for (Row row : projectsIn[in]) {
             row.depth = depth;
-            if (shown)
-                rows.append(row);
-            ++count;
+            if (!row.favorite)
+                here.append(row);
         }
-        return count;
+        // Right below the favorites, these could be taken for more of them.
+        if (in.empty() && !favorites.isEmpty())
+            addHeading(Others, foldersIn[in].isEmpty() ? tr("Other projects") : tr("In no folder"), here);
+        else if (shown)
+            rows.append(here);
+        count += int(projectsIn[in].size());
+        starred += int(projectsIn[in].size() - here.size());
+        return std::pair(count, starred);
     };
-    m_matching = add({}, 0, true);
+    m_matching = add({}, 0, true).first;
     show(rows);
 }
 
@@ -320,16 +363,8 @@ void ProjectList::setCreatedFilter(int filter)
     refresh();
 }
 
-void ProjectList::setOnlyFavorites(bool only)
-{
-    m_onlyFavorites = only;
-    emit viewChanged();
-    refresh();
-}
-
 void ProjectList::clear()
 {
-    m_onlyFavorites = false;
     m_search.clear();
     m_openedFilter = AnyTime;
     m_createdFilter = AnyTime;
@@ -339,6 +374,13 @@ void ProjectList::clear()
 
 void ProjectList::setOpen(const QString &folder, bool open)
 {
+    if (folder == Favorites || folder == Others) {
+        if (open)
+            m_closed.remove(folder);
+        else
+            m_closed.insert(folder);
+        return refresh();
+    }
     Folder *found = m_library.find(folder.toStdString());
     if (!found)
         return;
