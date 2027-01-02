@@ -28,6 +28,9 @@ public:
     QString name(bool yes) const;
     // For a share of days: "good" in "82% good".
     QString brief(bool yes) const;
+    // The share together with its days, so that it is clear what it belongs to: "75% of 197 days
+    // were good".
+    QString shareOfDays(const QString &percent, int days) const;
     // Whether the names speak of days themselves, as "Good days" does.
     bool namesDays() const;
     // With the figure it depends on, for a sentence: "Steps 2,000 or more".

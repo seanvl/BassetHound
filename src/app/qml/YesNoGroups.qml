@@ -23,7 +23,7 @@ Column {
                 width: parent.width
                 height: inside.height + 21
                 Accessible.role: Accessible.Button
-                Accessible.name: group.modelData.name + ": " + group.modelData.percent + ", " + group.modelData.days
+                Accessible.name: group.modelData.name + ": " + group.modelData.text
                 onClicked: App.yesNo.pickMix(group.index)
                 Keys.onReturnPressed: clicked()
                 Keys.onEnterPressed: clicked()

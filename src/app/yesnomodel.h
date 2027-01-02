@@ -96,6 +96,10 @@ public:
 
     // For the chart.
     const std::vector<Row> &rows() const { return m_rows; }
+    QString shareOfDays(const basset::Mix &mix) const; // "75% of 197 days were good"
+    // One unusual day changes the share of so few days by several points.
+    static bool isFew(int days) { return days < 30; }
+    static QString daysText(int days); // "197 days", or "only 13 days"
     const basset::Mixes &mixes() const { return m_mixes; }
     // The name of one side of a row, such as "Cloudy".
     QString sideName(size_t row, bool yes) const;

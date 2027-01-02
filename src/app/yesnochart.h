@@ -72,6 +72,9 @@ private:
     double heightOf(size_t row) const { return row == 0 ? m_mainHeight : m_rowHeight; }
     double bottom() const; // of the last row
     void paintGroup(QPainter *painter, const Block &block, int mix) const;
+    // The size for the share and its days in one line, if that fits wherever a group is not at its
+    // narrowest, so that the wide ones all look the same. Otherwise 0.
+    int lineSize(const QFont &font, const std::vector<Block> &blocks) const;
     void paintHeading(QPainter *painter, const Block &block, const basset::Mix &mix) const;
     void paintNames(QPainter *painter, const Block &block, const basset::Mix &mix) const;
     void paintByDate(QPainter *painter) const;

@@ -65,7 +65,9 @@ private slots:
         const QVariantMap group = view.mixList()[0].toMap();
         QVERIFY(of(group, "name").toString().startsWith(QStringLiteral("More sleep, ")));
         QCOMPARE(of(group, "percent").toString(), QStringLiteral("80% good"));
-        QCOMPARE(of(group, "days").toString(), QStringLiteral("15 days"));
+        QCOMPARE(of(group, "days").toString(), QStringLiteral("only 15 days"));
+        QCOMPARE(of(group, "text").toString(), QStringLiteral("80% of 15 days were good, few days"));
+        QCOMPARE(YesNoModel::daysText(197), QStringLiteral("197 days"));
         view.pickDay(view.againstList()[0].toMap()[QStringLiteral("day")].toInt());
         QVERIFY(view.pickedText().contains(QStringLiteral("went against")));
         QVERIFY(view.pickedText().contains(QStringLiteral("Sleep: 8.5")));
