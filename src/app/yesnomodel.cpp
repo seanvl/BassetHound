@@ -9,7 +9,6 @@
 
 #include "convert.h"
 #include "layertext.h"
-#include "link.h"
 #include "text.h"
 #include "yesnotext.h"
 
@@ -86,6 +85,7 @@ YesNoModel::Row YesNoModel::rowFor(const Project &project, const ChartItem &item
             row.layer.form = ChartLayer::Form::YesNo;
             row.reading->kind = Kind::YesNo;
             if (row.rule.yes.empty()) {
+                row.isTaken = true;
                 row.rule.yes = tr("%1 taken").arg(row.layer.name).toStdString();
                 row.rule.no = tr("%1 not taken").arg(row.layer.name).toStdString();
                 row.reading->yes = row.rule;
@@ -195,35 +195,71 @@ QVariantList YesNoModel::rowList() const
     QVariantList list;
     for (const Row &row : m_rows) {
         list.append(QVariantMap{{QStringLiteral("key"), toQt(itemKey(row.item))},
+                                {QStringLiteral("name"), row.layer.name},
                                 {QStringLiteral("yes"), textOf(row).name(true)},
                                 {QStringLiteral("no"), textOf(row).name(false)},
-                                {QStringLiteral("rule"), textOf(row).rule()}});
+                                {QStringLiteral("rule"), textOf(row).rule()},
+                                {QStringLiteral("shortRule"), textOf(row).shortRule()}});
+    }
+    return list;
+}
+
+// Each row is compared on all of its own days, so that a row with many gaps does not
+// change what the others say.
+std::vector<YesNoModel::Found> YesNoModel::findEach() const
+{
+    std::vector<Found> found;
+    if (m_rows.empty() || m_rows[0].days.empty())
+        return found;
+    const DailyValues first = asNumbers(m_rows[0].days);
+    for (size_t i = 1; i < m_rows.size(); ++i) {
+        const Matched matched = match(first, asNumbers(m_rows[i].days), m_from, m_to);
+        found.push_back({&m_rows[i], halves(matched.pairs, 0.5), basset::answer(matched.pairs)});
+    }
+    return found;
+}
+
+QString YesNoModel::comparisonsTitle() const
+{
+    return m_rows.size() < 2 ? QString() : tr("%1, one thing at a time").arg(textOf(m_rows[0]).name(true));
+}
+
+QVariantList YesNoModel::comparisons() const
+{
+    QVariantList list;
+    for (const Found &one : findEach()) {
+        const auto side = [&](bool yes) {
+            const Group &group = one.groups[yes ? 1 : 0];
+            // The name of the row is above both, so they don't repeat it where the app named them.
+            const bool isPlain = one.row->layer.form == ChartLayer::Form::YesNo && one.row->rule.yes.empty() && one.row->rule.no.empty();
+            const QString name = one.row->isTaken ? (yes ? tr("Taken") : tr("Not taken"))
+                : isPlain ? (yes ? tr("Yes") : tr("No")) : textOf(*one.row).name(yes);
+            return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("share"), group.average},
+                               {QStringLiteral("percent"), group.days ? percent(group.average) : QString()},
+                               {QStringLiteral("hasDays"), group.days > 0},
+                               {QStringLiteral("days"), group.days == 0 ? tr("No days")
+                                    : group.days == 1 ? tr("1 day") : tr("%1 days").arg(group.days)}};
+        };
+        const Verdict verdict = one.answer.verdict;
+        list.append(QVariantMap{{QStringLiteral("name"), one.row->layer.name},
+                                {QStringLiteral("note"), verdict == Verdict::StrongLink ? tr("Strong link")
+                                     : verdict == Verdict::Link ? tr("Link")
+                                     : verdict == Verdict::MayBeChance ? tr("Could be chance")
+                                     : verdict == Verdict::NoClearLink ? tr("No clear link") : tr("Not enough data")},
+                                {QStringLiteral("sides"), QVariantList{side(true), side(false)}}});
     }
     return list;
 }
 
 QVariantMap YesNoModel::answer() const
 {
-    if (m_rows.size() < 2 || m_rows[0].days.empty())
+    const std::vector<Found> found = findEach();
+    if (found.empty())
         return {};
     const YesNoText main = textOf(m_rows[0]);
-    const DailyValues first = asNumbers(m_rows[0].days);
-    // Each row is compared on all of its own days, so that a row with many gaps does not
-    // change what the others say.
-    struct Found
-    {
-        const Row *row;
-        std::vector<Group> groups;
-        Answer answer;
-    };
-    std::vector<Found> found;
-    int moreNeeded = 0;
-    for (size_t i = 1; i < m_rows.size(); ++i) {
-        const Matched matched = match(first, asNumbers(m_rows[i].days), m_from, m_to);
-        found.push_back({&m_rows[i], halves(matched.pairs, 0.5), basset::answer(matched.pairs)});
-        const int needed = found.back().answer.moreNeeded;
-        moreNeeded = i == 1 ? needed : std::min(moreNeeded, needed);
-    }
+    int moreNeeded = found[0].answer.moreNeeded;
+    for (const Found &one : found)
+        moreNeeded = std::min(moreNeeded, one.answer.moreNeeded);
     const auto isLink = [](const Found &one) {
         return one.answer.verdict == Verdict::Link || one.answer.verdict == Verdict::StrongLink;
     };
@@ -306,7 +342,10 @@ QVariantList YesNoModel::mixList() const
 {
     QVariantList list;
     for (const Mix &mix : m_mixes.mixes) {
-        list.append(QVariantMap{{QStringLiteral("name"), mixName(mix)}, {QStringLiteral("percent"), shareOf(mix, true)},
+        QVariantList sides;
+        for (size_t i = 0; i < mix.answers.size(); ++i)
+            sides.append(QVariantMap{{QStringLiteral("name"), sideName(i + 1, mix.answers[i])}, {QStringLiteral("yes"), bool(mix.answers[i])}});
+        list.append(QVariantMap{{QStringLiteral("name"), mixName(mix)}, {QStringLiteral("sides"), sides}, {QStringLiteral("percent"), shareOf(mix, true)},
                                 {QStringLiteral("share"), mix.share()},
                                 {QStringLiteral("days"), mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days())}});
     }
@@ -341,23 +380,28 @@ QVariantList YesNoModel::againstList() const
 
 QString YesNoModel::note() const
 {
+    if (m_mixes.mixes.empty())
+        return {};
+    const QString pattern = tr("A pattern needs %1 or more alike days, with at least %2 in 10 the same.")
+                                .arg(PatternDays).arg(int(std::lround(PatternShare * 10)));
+    if (!m_grouped)
+        return tr("A gap is a day with nothing recorded.") + u' ' + pattern;
+    return tr("Each group holds days that are alike in every row but the first. On top is the share of them %1.")
+               .arg((textOf(m_rows[0]).namesDays() ? tr("that are %1") : tr("with %1"))
+                        .arg(YesNoText::inSentence(sideName(0, true))))
+        + u' ' + pattern;
+}
+
+QString YesNoModel::missing() const
+{
     if (m_rows.empty() || m_rows[0].days.empty())
         return {};
     QStringList parts;
     if (m_mixes.mixes.empty()) {
         parts.append(tr("No day has a record for every row, so there is nothing to group. Switch off the row with "
                         "the most gaps, or choose a longer time range."));
-    } else {
-        if (m_grouped)
-            parts.append(tr("Each group holds days that are alike in every row but the first. On top is the share of them %1.")
-                             .arg((textOf(m_rows[0]).namesDays() ? tr("that are %1") : tr("with %1"))
-                                      .arg(YesNoText::inSentence(sideName(0, true)))));
-        else
-            parts.append(tr("A gap is a day with nothing recorded."));
-        parts.append(tr("A pattern needs %1 or more alike days, with at least %2 in 10 the same.")
-                         .arg(PatternDays).arg(int(std::lround(PatternShare * 10))));
-        if (m_mixes.leftOut)
-            parts.append((m_mixes.leftOut == 1 ? tr("%1 day has something missing, and is in no group.")
+    } else if (m_mixes.leftOut) {
+        parts.append((m_mixes.leftOut == 1 ? tr("%1 day has something missing, and is in no group.")
                                                : tr("%1 days have something missing, and are in no group."))
                              .arg(m_mixes.leftOut));
     }
@@ -397,7 +441,7 @@ QString YesNoModel::pickedTitle() const
 {
     if (m_day)
         return date(*m_day, QStringLiteral("dddd, MMM d, yyyy"));
-    return m_mix >= 0 ? mixName(m_mixes.mixes[size_t(m_mix)]) : tr("Tap any day");
+    return m_mix >= 0 ? mixName(m_mixes.mixes[size_t(m_mix)]) : (m_grouped ? tr("Tap a group") : tr("Tap any day"));
 }
 
 QString YesNoModel::pickedText() const
@@ -408,6 +452,32 @@ QString YesNoModel::pickedText() const
     return m_mix >= 0 ? tr("%1: %2 of these %3 days.").arg(shareOf(m_mixes.mixes[size_t(m_mix)], true))
                             .arg(m_mixes.mixes[size_t(m_mix)].yes.size()).arg(m_mixes.mixes[size_t(m_mix)].days())
                       : tr("What was recorded shows up here.");
+}
+
+static constexpr size_t MostDays = 100; // a list of thousands would be slow, and nobody reads it
+
+QVariantList YesNoModel::pickedDays() const
+{
+    QVariantList list;
+    if (m_mix < 0)
+        return list;
+    const Mix &mix = m_mixes.mixes[size_t(m_mix)];
+    std::vector<Day> days = mix.yes;
+    days.insert(days.end(), mix.no.begin(), mix.no.end());
+    std::sort(days.rbegin(), days.rend());
+    for (size_t i = 0; i < std::min(days.size(), MostDays); ++i) {
+        list.append(QVariantMap{{QStringLiteral("day"), days[i].number()},
+                                {QStringLiteral("date"), date(days[i], QStringLiteral("ddd, MMM d, yyyy"))},
+                                {QStringLiteral("values"), valuesOn(days[i])},
+                                {QStringLiteral("against"), isAgainst(days[i])}});
+    }
+    return list;
+}
+
+QString YesNoModel::pickedDaysNote() const
+{
+    const int days = m_mix < 0 ? 0 : int(m_mixes.mixes[size_t(m_mix)].days());
+    return size_t(days) > MostDays ? tr("These are the newest %1 of %2 days.").arg(MostDays).arg(days) : QString();
 }
 
 const YesNoModel::Row *YesNoModel::edited() const

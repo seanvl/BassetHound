@@ -7,6 +7,7 @@
 #include "chartlayer.h"
 #include "cities.h"
 #include "groupsmodel.h"
+#include "chartsettings.h"
 #include "checkmodel.h"
 #include "healthreader.h"
 #include "healthsaver.h"
@@ -85,6 +86,8 @@ class AppModel : public QObject
     Q_PROPERTY(QVariantList layers READ layers NOTIFY measureChanged)
     // Whether the chart has a dot for each day of the measure, behind the line.
     Q_PROPERTY(bool showDots READ showDots WRITE setShowDots NOTIFY measureChanged)
+    // How this device draws charts, in every project.
+    Q_PROPERTY(ChartSettings *chartSettings READ chartSettings CONSTANT)
     Q_PROPERTY(QString cityName READ cityName NOTIFY measureChanged)
     Q_PROPERTY(bool weatherAllowed READ weatherAllowed NOTIFY measureChanged)
     // The rounded place that is sent to NASA, in words.
@@ -126,12 +129,13 @@ public:
     bool asGroups() const;
     void setAsGroups(bool groups); // saved with the project; needs groups first
     LayerList *layerList() { return &m_layerList; }
-    static QString layerListName() { return tr("Your data"); }
+    static QString layerListName() { return tr("Show on chart"); }
     QVariantMap problem() const { return m_problem; }
     QString measureName() const;
     QVariantList layers() const;
     bool showDots() const;
     void setShowDots(bool show); // saved with the project
+    ChartSettings *chartSettings() { return &m_chartSettings; }
     QString cityName() const;
     bool weatherAllowed() const;
     QString weatherPlace() const;
@@ -328,6 +332,7 @@ private:
     QString m_page = QStringLiteral("projects");
     QString m_notice;
     TidyModel m_tidy; // needs m_store
+    ChartSettings m_chartSettings;
     LayerList m_layerList;
     LogModel m_log;
     MemoryModel m_memory; // needs m_store

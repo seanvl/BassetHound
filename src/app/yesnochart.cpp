@@ -16,6 +16,8 @@
 
 using namespace basset;
 
+static constexpr double EnoughForNames = 104; // for "Less cloudy" in two lines
+
 // Dark or white, whichever stands out more.
 static QColor readableOn(const QColor &back)
 {
@@ -29,7 +31,11 @@ YesNoChart::YesNoChart(QQuickItem *parent)
 {
     setAntialiasing(true);
     setAcceptedMouseButtons(Qt::LeftButton);
-    connect(this, &YesNoChart::styleChanged, this, [this] { update(); });
+    connect(this, &YesNoChart::styleChanged, this, [this] {
+        emit arranged();
+        update();
+    });
+    connect(this, &QQuickItem::widthChanged, this, &YesNoChart::arranged);
 }
 
 void YesNoChart::setSource(YesNoModel *source)
@@ -51,114 +57,214 @@ void YesNoChart::setSource(YesNoModel *source)
     update();
 }
 
-double YesNoChart::bottom() const
+double YesNoChart::topOf(size_t row) const
 {
-    return firstRow() + double(m_source->rows().size()) * (rowHeight() + rowGap()) - rowGap();
+    return firstRow() + (row == 0 ? 0 : m_mainHeight + rowGap() + double(row - 1) * (m_rowHeight + rowGap()));
 }
 
-YesNoChart::Layout YesNoChart::layout() const
+double YesNoChart::bottom() const
 {
-    Layout layout;
-    if (!m_source || m_source->rows().empty() || m_source->rows()[0].days.empty())
-        return layout;
-    size_t count = 0;
-    if (m_source->isGrouped()) {
-        const auto &mixes = m_source->mixes().mixes;
+    const size_t last = m_source->rows().empty() ? 0 : m_source->rows().size() - 1;
+    return topOf(last) + heightOf(last);
+}
+
+double YesNoChart::neededHeight() const
+{
+    return m_source ? bottom() + (m_source->isGrouped() ? 6 : 34) : 0;
+}
+
+// Wider with more days, but never so narrow that the names don't fit, if there is room.
+std::vector<YesNoChart::Block> YesNoChart::blocks() const
+{
+    std::vector<Block> blocks;
+    if (!m_source || m_source->mixes().mixes.empty())
+        return blocks;
+    const auto &mixes = m_source->mixes().mixes;
+    const double gap = mixes.size() > 8 ? 4 : 12;
+    const double room = std::max(0.0, width() - gap * double(mixes.size() - 1));
+    const double least = std::min(EnoughForNames, room / double(mixes.size()));
+    // What is left after every narrow one got the least is shared by the others.
+    std::vector<bool> isNarrow(mixes.size());
+    double shared = room;
+    double days = 0;
+    for (const Mix &mix : mixes)
+        days += double(mix.days());
+    for (bool again = true; again;) {
+        again = false;
         for (size_t i = 0; i < mixes.size(); ++i) {
-            Block block{0, int(i), mixes[i].yes};
-            block.days.insert(block.days.end(), mixes[i].no.begin(), mixes[i].no.end());
-            count += block.days.size();
-            layout.blocks.push_back(std::move(block));
+            if (!isNarrow[i] && days > 0 && shared * double(mixes[i].days()) / days < least) {
+                isNarrow[i] = again = true;
+                shared -= least;
+                days -= double(mixes[i].days());
+            }
         }
-    } else {
-        Block block;
-        for (int day = m_source->from().number(); day <= m_source->to().number(); ++day)
-            block.days.emplace_back(day);
-        count = block.days.size();
-        layout.blocks.push_back(std::move(block));
     }
-    if (count == 0)
-        return layout;
-    const double gap = layout.blocks.size() > 8 ? 4 : width() < 400 ? 6 : 12;
-    layout.dayWidth = std::max(0.0, width() - gap * double(layout.blocks.size() - 1)) / double(count);
     double left = 0;
-    for (Block &block : layout.blocks) {
-        block.left = left;
-        left += double(block.days.size()) * layout.dayWidth + gap;
+    for (size_t i = 0; i < mixes.size(); ++i) {
+        const double wide = isNarrow[i] ? least : shared * double(mixes[i].days()) / days;
+        blocks.push_back({left, wide});
+        left += wide + gap;
     }
-    return layout;
+    return blocks;
+}
+
+bool YesNoChart::isCrowded() const
+{
+    const auto blocks = this->blocks();
+    return std::any_of(blocks.begin(), blocks.end(), [](const Block &block) { return block.width < EnoughForNames - 1; });
+}
+
+double YesNoChart::dayWidth() const
+{
+    return width() / double(m_source->to().number() - m_source->from().number() + 1);
 }
 
 void YesNoChart::paint(QPainter *painter)
 {
-    const Layout layout = this->layout();
+    if (!m_source || m_source->rows().empty())
+        return;
     QFont font;
     font.setPixelSize(13);
     painter->setFont(font);
-    if (layout.blocks.empty()) {
+    if (m_source->rows()[0].days.empty() || (m_source->isGrouped() && m_source->mixes().mixes.empty())) {
         painter->setPen(m_muted);
         painter->drawText(boundingRect(), Qt::AlignCenter | Qt::TextWordWrap, tr("No day has everything recorded"));
         return;
     }
-    for (const Block &block : layout.blocks)
-        paintBlock(painter, block, layout.dayWidth);
-    if (!m_source->isGrouped())
-        paintDates(painter, layout.blocks[0], layout.dayWidth);
+    if (m_source->isGrouped()) {
+        const auto blocks = this->blocks();
+        for (size_t i = 0; i < blocks.size(); ++i)
+            paintGroup(painter, blocks[i], int(i));
+        return;
+    }
+    paintByDate(painter);
+    paintDates(painter);
 }
 
-void YesNoChart::paintBlock(QPainter *painter, const Block &block, double dayWidth) const
+void YesNoChart::paintGroup(QPainter *painter, const Block &block, int index) const
 {
-    const double wide = dayWidth * double(block.days.size());
-    const auto &rows = m_source->rows();
+    const Mix &mix = m_source->mixes().mixes[size_t(index)];
     painter->setPen(Qt::NoPen);
-    if (block.mix >= 0 && block.mix == m_source->pickedMix()) {
+    if (index == m_source->pickedMix()) {
         painter->setBrush(m_pickedBack);
-        painter->drawRoundedRect(QRectF(block.left - 3, 0, wide + 6, bottom() + 14), 7, 7);
+        painter->drawRoundedRect(QRectF(block.left - 4, 0, block.width + 8, bottom() + 5), 8, 8);
     }
-    if (block.mix >= 0)
-        paintHeading(painter, block, wide);
+    paintHeading(painter, block, mix);
+    painter->setPen(Qt::NoPen);
 
+    const auto fill = [&](double left, double wide, size_t row, const QColor &color) {
+        const double round = std::min(6.0, wide / 3);
+        painter->setBrush(color);
+        painter->drawRoundedRect(QRectF(block.left + left, topOf(row), wide, heightOf(row)), round, round);
+    };
+    const double apart = mix.yes.empty() || mix.no.empty() ? 0 : 2;
+    const double yes = (block.width - apart) * mix.share();
+    if (!mix.yes.empty())
+        fill(0, yes, 0, m_mainColor);
+    if (!mix.no.empty())
+        fill(yes + apart, block.width - apart - yes, 0, m_mainNoColor);
+    for (size_t i = 0; i < mix.answers.size(); ++i)
+        fill(0, block.width, i + 1, mix.answers[i] ? m_layerColor : m_layerNoColor);
+    paintNames(painter, block, mix);
+}
+
+void YesNoChart::paintHeading(QPainter *painter, const Block &block, const Mix &mix) const
+{
+    const auto draw = [&](const QStringList &texts, QFont::Weight weight, int size, const QColor &color, double y) {
+        QFont font = painter->font();
+        font.setWeight(weight);
+        font.setPixelSize(size);
+        painter->setFont(font);
+        painter->setPen(color);
+        for (const QString &text : texts) {
+            if (painter->fontMetrics().horizontalAdvance(text) <= block.width + 2) {
+                painter->drawText(QRectF(block.left - 4, y, block.width + 8, 24), Qt::AlignCenter, text);
+                return true;
+            }
+        }
+        return false;
+    };
+    const QString days = mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days());
+    painter->save();
+    if (draw({m_source->shareOf(mix, true)}, QFont::Bold, 18, m_ink, 1)
+        || draw({m_source->shareOf(mix, true), m_source->shareOf(mix, false)}, QFont::Bold, 15, m_ink, 1))
+        draw({days, QString::number(mix.days())}, QFont::Normal, 14, m_muted, 22);
+    painter->restore();
+}
+
+void YesNoChart::paintNames(QPainter *painter, const Block &block, const Mix &mix) const
+{
+    painter->save();
+    QFont font = painter->font();
+    font.setWeight(QFont::DemiBold);
+    for (size_t i = 0; i < mix.answers.size(); ++i) {
+        const QRectF box(block.left + 6, topOf(i + 1), block.width - 12, heightOf(i + 1));
+        const QString name = m_source->sideName(i + 1, mix.answers[i]);
+        const int how = Qt::AlignCenter | Qt::TextWordWrap;
+        painter->setPen(readableOn(mix.answers[i] ? m_layerColor : m_layerNoColor));
+        bool isThere = false;
+        for (const int size : {16, 14, 13}) {
+            font.setPixelSize(size);
+            painter->setFont(font);
+            const QRectF needed = painter->fontMetrics().boundingRect(QRect(0, 0, int(box.width()), 1000), how, name);
+            if (box.width() < 20 || needed.width() > box.width() || needed.height() > box.height() - 4)
+                continue;
+            painter->drawText(box, how, name);
+            isThere = true;
+            break;
+        }
+        // The start of a name says more than an empty box. The list below has all of it.
+        if (!isThere && box.width() >= 60)
+            painter->drawText(box, Qt::AlignCenter, painter->fontMetrics().elidedText(name, Qt::ElideRight, int(box.width())));
+    }
+    painter->restore();
+}
+
+void YesNoChart::paintByDate(QPainter *painter) const
+{
+    const double dayWidth = this->dayWidth();
+    const auto &rows = m_source->rows();
+    const int first = m_source->from().number();
+    const int count = m_source->to().number() - first + 1;
+    painter->setPen(Qt::NoPen);
     // Wide days are squares of their own. Narrow ones with the same answer run together.
     const bool apart = dayWidth >= 9;
     for (size_t r = 0; r < rows.size(); ++r) {
-        const double y = firstRow() + double(r) * (rowHeight() + rowGap());
-        const auto answerOn = [&](size_t place) {
-            const auto it = rows[r].days.find(block.days[place]);
+        const double y = topOf(r);
+        const double high = heightOf(r);
+        const auto answerOn = [&](int place) {
+            const auto it = rows[r].days.find(Day(first + place));
             return it == rows[r].days.end() ? -1 : int(it->second);
         };
-        for (size_t first = 0; first < block.days.size();) {
-            const int answer = answerOn(first);
-            size_t end = first + 1;
-            while (!apart && end < block.days.size() && answerOn(end) == answer)
+        for (int from = 0; from < count;) {
+            const int answer = answerOn(from);
+            int end = from + 1;
+            while (!apart && end < count && answerOn(end) == answer)
                 ++end;
-            const double left = block.left + double(first) * dayWidth;
-            const double size = double(end - first) * dayWidth - (apart ? 2 : 0);
+            const double left = from * dayWidth;
+            const double size = (end - from) * dayWidth - (apart ? 2 : 0);
             if (answer >= 0) {
                 painter->setBrush(r == 0 ? (answer ? m_mainColor : m_mainNoColor) : answer ? m_layerColor : m_layerNoColor);
                 const double round = std::min(3.0, size / 3);
-                painter->drawRoundedRect(QRectF(left, y, size, rowHeight()), round, round);
-            } else if (dayWidth >= 4 || end - first > 3) {
+                painter->drawRoundedRect(QRectF(left, y, size, high), round, round);
+            } else if (dayWidth >= 4 || end - from > 3) {
                 painter->setBrush(m_muted); // a small mark where nothing was recorded
-                painter->drawRect(QRectF(left + size / 2 - 1, y + rowHeight() / 2 - 1, 2, 2));
+                painter->drawRect(QRectF(left + size / 2 - 1, y + high / 2 - 1, 2, 2));
             }
-            first = end;
+            from = end;
         }
     }
-
-    if (block.mix >= 0)
-        paintNames(painter, block, wide);
-    painter->setPen(Qt::NoPen);
-
     const double half = std::clamp(dayWidth * 0.42, 2.2, 6.0);
-    for (size_t i = 0; i < block.days.size(); ++i) {
-        const double middle = block.left + (double(i) + 0.5) * dayWidth;
-        if (m_source->isAgainst(block.days[i])) {
+    for (int i = 0; i < count; ++i) {
+        const Day day(first + i);
+        const double middle = (i + 0.5) * dayWidth;
+        if (m_source->isAgainst(day)) {
             QPainterPath mark(QPointF(middle, bottom() + 3));
             mark.lineTo(middle + half, bottom() + 12);
             mark.lineTo(middle - half, bottom() + 12);
             painter->fillPath(mark, m_ink);
         }
-        if (m_source->pickedDay() && *m_source->pickedDay() == block.days[i]) {
+        if (m_source->pickedDay() && *m_source->pickedDay() == day) {
             const double size = std::max(dayWidth, 5.0);
             painter->setPen(QPen(m_pickColor, 2.5));
             painter->setBrush(Qt::NoBrush);
@@ -168,69 +274,25 @@ void YesNoChart::paintBlock(QPainter *painter, const Block &block, double dayWid
     }
 }
 
-// How many of its days are a yes, and how many days it has. Only what fits.
-void YesNoChart::paintHeading(QPainter *painter, const Block &block, double wide) const
-{
-    const Mix &mix = m_source->mixes().mixes[size_t(block.mix)];
-    const auto draw = [&](const QStringList &texts, QFont::Weight weight, int size, const QColor &color, double y) {
-        QFont font = painter->font();
-        font.setWeight(weight);
-        font.setPixelSize(size);
-        painter->setFont(font);
-        painter->setPen(color);
-        for (const QString &text : texts) {
-            if (painter->fontMetrics().horizontalAdvance(text) <= wide + 2) {
-                painter->drawText(QRectF(block.left - 4, y, wide + 8, 20), Qt::AlignCenter, text);
-                return true;
-            }
-        }
-        return false;
-    };
-    painter->save();
-    if (draw({m_source->shareOf(mix, true), m_source->shareOf(mix, false)}, QFont::Bold, 15, m_ink, 1))
-        draw({mix.days() == 1 ? tr("1 day") : tr("%1 days").arg(mix.days())}, QFont::Normal, 13, m_muted, 20);
-    painter->restore();
-}
-
-// What the days of a group have in common, on the blocks themselves.
-void YesNoChart::paintNames(QPainter *painter, const Block &block, double wide) const
-{
-    const Mix &mix = m_source->mixes().mixes[size_t(block.mix)];
-    painter->save();
-    QFont font = painter->font();
-    font.setWeight(QFont::DemiBold);
-    painter->setFont(font);
-    for (size_t i = 0; i < mix.answers.size(); ++i) {
-        const QColor back = mix.answers[i] ? m_layerColor : m_layerNoColor;
-        const QRectF box(block.left + 6, firstRow() + double(i + 1) * (rowHeight() + rowGap()), wide - 12, rowHeight());
-        const QString name = m_source->sideName(i + 1, mix.answers[i]);
-        const int how = Qt::AlignCenter | Qt::TextWordWrap;
-        const QRectF needed = painter->fontMetrics().boundingRect(QRect(0, 0, int(box.width()), 1000), how, name);
-        if (box.width() < 20 || needed.width() > box.width() || needed.height() > box.height() - 6)
-            continue;
-        painter->setPen(readableOn(back));
-        painter->drawText(box, how, name);
-    }
-    painter->restore();
-}
-
-void YesNoChart::paintDates(QPainter *painter, const Block &block, double dayWidth) const
+void YesNoChart::paintDates(QPainter *painter) const
 {
     painter->setPen(m_muted);
     const QFontMetricsF metrics(painter->font());
-    const auto count = block.days.size();
+    const double dayWidth = this->dayWidth();
+    const int first = m_source->from().number();
+    const int count = m_source->to().number() - first + 1;
     const bool byDay = count <= 62;
     const bool byYear = count > 1100;
-    const size_t step = std::max<size_t>(1, count / 5);
+    const int step = std::max(1, count / 5);
     double freeFrom = 0;
-    for (size_t i = 0; i < count; ++i) {
-        const QDate date = toQt(block.days[i]);
+    for (int i = 0; i < count; ++i) {
+        const QDate date = toQt(Day(first + i));
         if (byDay ? i % step != 0 : date.day() != 1 || (byYear && date.month() != 1))
             continue;
         const QString name = byDay ? QLocale().toString(date, QStringLiteral("MMM d"))
             : date.month() == 1    ? QString::number(date.year())
                                    : QLocale().toString(date, QStringLiteral("MMM"));
-        const double left = block.left + double(i) * dayWidth;
+        const double left = i * dayWidth;
         const double wide = metrics.horizontalAdvance(name);
         if (left < freeFrom || left + wide > width())
             continue;
@@ -239,49 +301,56 @@ void YesNoChart::paintDates(QPainter *painter, const Block &block, double dayWid
     }
 }
 
-void YesNoChart::pickAt(double x)
+// A tap on a group shows its days, and another one hides them. By date, it is the day itself.
+void YesNoChart::pickAt(double x, bool isNew)
 {
-    const Layout layout = this->layout();
-    double nearest = -1;
-    int day = 0;
-    for (const Block &block : layout.blocks) {
-        const auto last = double(block.days.size()) - 1;
-        const double place = std::clamp(std::floor((x - block.left) / std::max(layout.dayWidth, 1e-6)), 0.0, last);
-        const double away = std::abs(block.left + (place + 0.5) * layout.dayWidth - x);
-        if (nearest < 0 || away < nearest) {
-            nearest = away;
-            day = block.days[size_t(place)].number();
+    if (!m_source || m_source->rows().empty() || m_source->rows()[0].days.empty())
+        return;
+    if (!m_source->isGrouped()) {
+        const int last = m_source->to().number();
+        const int first = m_source->from().number();
+        m_source->pickDay(std::clamp(first + int(std::floor(x / std::max(dayWidth(), 1e-6))), first, last));
+        return;
+    }
+    if (!isNew)
+        return;
+    const auto blocks = this->blocks();
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        if (x >= blocks[i].left - 6 && x <= blocks[i].left + blocks[i].width + 6) {
+            m_source->pickMix(int(i));
+            return;
         }
     }
-    if (nearest >= 0)
-        m_source->pickDay(day);
 }
 
 void YesNoChart::mousePressEvent(QMouseEvent *event)
 {
     forceActiveFocus(Qt::MouseFocusReason);
-    pickAt(event->position().x());
+    pickAt(event->position().x(), true);
 }
 
 void YesNoChart::mouseMoveEvent(QMouseEvent *event)
 {
-    pickAt(event->position().x());
+    pickAt(event->position().x(), false);
 }
 
 void YesNoChart::keyPressEvent(QKeyEvent *event)
 {
-    std::vector<Day> days; // from left to right
-    for (const Block &block : layout().blocks)
-        days.insert(days.end(), block.days.begin(), block.days.end());
     const bool back = event->key() == Qt::Key_Left;
-    if (days.empty() || (!back && event->key() != Qt::Key_Right)) {
+    if (!m_source || m_source->rows().empty() || m_source->rows()[0].days.empty() || (!back && event->key() != Qt::Key_Right)) {
         event->ignore();
         return;
     }
+    if (m_source->isGrouped()) {
+        const int last = int(m_source->mixes().mixes.size()) - 1;
+        const int now = m_source->pickedMix();
+        const int next = now < 0 ? (back ? last : 0) : std::clamp(now + (back ? -1 : 1), 0, last);
+        if (next != now)
+            m_source->pickMix(next);
+        return;
+    }
+    const int first = m_source->from().number();
+    const int last = m_source->to().number();
     const auto picked = m_source->pickedDay();
-    const auto it = picked ? std::find(days.begin(), days.end(), *picked) : days.end();
-    if (it == days.end())
-        m_source->pickDay((back ? days.back() : days.front()).number());
-    else if (back ? it != days.begin() : it + 1 != days.end())
-        m_source->pickDay((back ? it - 1 : it + 1)->number());
+    m_source->pickDay(!picked ? (back ? last : first) : std::clamp(picked->number() + (back ? -1 : 1), first, last));
 }

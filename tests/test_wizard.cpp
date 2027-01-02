@@ -249,8 +249,12 @@ private slots:
         app.wizard()->choose(option(app, QStringLiteral("What goes with my mood"))[QStringLiteral("key")].toString());
         app.nextQuestion();
         QCOMPARE(app.measureName(), QStringLiteral("Mood"));
-        app.wizard()->dismiss();
-        QVERIFY(app.wizard()->summary().isEmpty());
+        // Closing the line about it keeps the answers, for changing them later.
+        QVERIFY(app.wizard()->isNews());
+        app.wizard()->closeNews();
+        QVERIFY(!app.wizard()->isNews());
+        QVERIFY(!app.wizard()->summary().isEmpty());
+        QCOMPARE(answer(app, QStringLiteral("goal")), QStringLiteral("What goes with my mood"));
     }
 
     // The questions about mood are only there for a chart about mood.

@@ -452,6 +452,7 @@ void WizardModel::imported(int things)
     }
     m_summary = things == 1 ? tr("1 thing came in from %1.").arg(m_tidy.fileName())
                             : tr("%1 things came in from %2.").arg(things).arg(m_tidy.fileName());
+    m_isNews = true;
     m_mode = Answered;
     m_step.clear();
     m_grouped.clear();
@@ -559,9 +560,10 @@ void WizardModel::stopChanging()
     emit changed();
 }
 
-void WizardModel::dismiss()
+void WizardModel::closeNews()
 {
-    clear();
+    m_isNews = false;
+    emit changed();
 }
 
 void WizardModel::clear()

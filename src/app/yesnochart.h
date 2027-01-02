@@ -28,17 +28,24 @@ class YesNoChart : public QQuickPaintedItem
     Q_PROPERTY(QColor pickedBack MEMBER m_pickedBack NOTIFY styleChanged)
     // Where the rows are, so that their names can be put next to them.
     Q_PROPERTY(double firstRow READ firstRow NOTIFY arranged)
-    Q_PROPERTY(double rowHeight READ rowHeight CONSTANT)
     Q_PROPERTY(double rowGap READ rowGap CONSTANT)
+    // The first row can be higher than the others.
+    Q_PROPERTY(double mainHeight MEMBER m_mainHeight NOTIFY styleChanged)
+    Q_PROPERTY(double rowHeight MEMBER m_rowHeight NOTIFY styleChanged)
+    // Where the last row ends, and how much height the chart needs.
+    Q_PROPERTY(double neededHeight READ neededHeight NOTIFY arranged)
+    // Whether the groups are too narrow for the names of their sides.
+    Q_PROPERTY(bool isCrowded READ isCrowded NOTIFY arranged)
 
 public:
     explicit YesNoChart(QQuickItem *parent = nullptr);
 
     YesNoModel *source() const { return m_source; }
     void setSource(YesNoModel *source);
-    double firstRow() const { return m_source && m_source->isGrouped() ? 44 : 6; }
-    static double rowHeight() { return 62; }
-    static double rowGap() { return 4; }
+    double firstRow() const { return m_source && m_source->isGrouped() ? 48 : 4; }
+    static double rowGap() { return 6; }
+    double neededHeight() const;
+    bool isCrowded() const;
 
     void paint(QPainter *painter) override;
 
@@ -53,27 +60,27 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    // Days next to each other: one mix, or all of them in order of date.
+    // The days of one mix.
     struct Block
     {
         double left = 0;
-        int mix = -1;
-        std::vector<basset::Day> days;
+        double width = 0;
     };
-    struct Layout
-    {
-        double dayWidth = 0;
-        std::vector<Block> blocks;
-    };
-    Layout layout() const;
+    std::vector<Block> blocks() const; // one for each mix
+    double dayWidth() const; // by date
+    double topOf(size_t row) const;
+    double heightOf(size_t row) const { return row == 0 ? m_mainHeight : m_rowHeight; }
     double bottom() const; // of the last row
-    void paintBlock(QPainter *painter, const Block &block, double dayWidth) const;
-    void paintHeading(QPainter *painter, const Block &block, double wide) const;
-    void paintNames(QPainter *painter, const Block &block, double wide) const;
-    void paintDates(QPainter *painter, const Block &block, double dayWidth) const;
-    void pickAt(double x);
+    void paintGroup(QPainter *painter, const Block &block, int mix) const;
+    void paintHeading(QPainter *painter, const Block &block, const basset::Mix &mix) const;
+    void paintNames(QPainter *painter, const Block &block, const basset::Mix &mix) const;
+    void paintByDate(QPainter *painter) const;
+    void paintDates(QPainter *painter) const;
+    void pickAt(double x, bool isNew);
 
     YesNoModel *m_source = nullptr;
+    double m_mainHeight = 64;
+    double m_rowHeight = 52;
     QColor m_ink = Qt::black;
     QColor m_muted = Qt::darkGray;
     QColor m_mainColor = Qt::red;

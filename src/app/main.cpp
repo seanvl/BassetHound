@@ -60,6 +60,14 @@ int main(int argc, char *argv[])
         QStringLiteral("With --import or --then, carry on to <screen>: choose or chart."), QStringLiteral("screen"));
     const QCommandLineOption showList(QStringLiteral("list"),
         QStringLiteral("Open the list of what can go on the chart."));
+    const QCommandLineOption compact(QStringLiteral("compact"),
+        QStringLiteral("Squeeze the levels of mood that no day on the chart has."));
+    const QCommandLineOption unfold(QStringLiteral("unfold"),
+        QStringLiteral("Open every part of the answer on the chart: all, or also help or answers."), QStringLiteral("what"));
+    const QCommandLineOption pick(QStringLiteral("pick"),
+        QStringLiteral("Tap this group of alike days, from 1."), QStringLiteral("number"));
+    const QCommandLineOption days(QStringLiteral("days"),
+        QStringLiteral("Show this many days. 0 shows all."), QStringLiteral("number"));
     const QCommandLineOption edit(QStringLiteral("edit"),
         QStringLiteral("With --sample, show how the data is read."));
     const QCommandLineOption yesNo(QStringLiteral("yes-no"),
@@ -112,7 +120,7 @@ int main(int argc, char *argv[])
         QStringLiteral("step"));
     const QCommandLineOption search(QStringLiteral("search"),
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
-    parser.addOptions({ask, bringIn, memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
+    parser.addOptions({compact, unfold, pick, days, ask, bringIn, memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, yesNo, overTime, groups, newProject, logs, logInto,
                        entries});
     parser.process(app);
@@ -206,6 +214,10 @@ int main(int argc, char *argv[])
     }
     if (parser.isSet(dots))
         model.setShowDots(true);
+    if (parser.isSet(compact))
+        model.chartSettings()->setCompact(true);
+    if (parser.isSet(days))
+        model.memory()->setDays(parser.value(days).toInt());
     if (parser.isSet(search))
         model.list()->setSearch(parser.value(search));
     if (parser.isSet(check))
@@ -331,6 +343,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("theme"), parser.value(theme)},
                                  {QStringLiteral("showList"), parser.isSet(showList)},
+                                 {QStringLiteral("unfold"), parser.value(unfold)},
                                  {QStringLiteral("showGuide"), parser.value(recipes) == QStringLiteral("guide")},
                                  {QStringLiteral("showGroups"), parser.value(groups) == QStringLiteral("edit")}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/BassetHound/Main.qml")));
@@ -352,6 +365,9 @@ int main(int argc, char *argv[])
         }
         window->resize(wanted);
     }
+
+    if (parser.isSet(pick))
+        QTimer::singleShot(300, window, [&] { model.yesNo()->pickMix(parser.value(pick).toInt() - 1); }); // once all is read
 
     if (parser.isSet(screenshot)) {
         QTimer::singleShot(500, window, [&] {

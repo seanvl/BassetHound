@@ -6,6 +6,7 @@ add_library(app_models STATIC
     ${app}/answertext.cpp ${app}/answertext.h
     ${app}/appmodel.cpp ${app}/appmodel.h
     ${app}/chartlayer.cpp ${app}/chartlayer.h
+    ${app}/chartsettings.cpp ${app}/chartsettings.h
     ${app}/checkmodel.cpp ${app}/checkmodel.h
     ${app}/columnsmodel.cpp ${app}/columnsmodel.h
     ${app}/groupsmodel.cpp ${app}/groupsmodel.h
@@ -38,7 +39,7 @@ target_include_directories(app_models PUBLIC ${PROJECT_SOURCE_DIR}/src/engine/te
 target_link_libraries(app_models PUBLIC basset_engine basset_store Qt6::Network Qt6::Qml)
 # Only for opening a folder. The tests need no screen.
 target_link_libraries(app_models PRIVATE Qt6::Gui)
-foreach(name mydata projects import recipes layers log medication memory yesno groups wizard)
+foreach(name chartsettings mydata projects import recipes layers log medication memory yesno groups wizard)
     qt_add_executable(test_${name} test_${name}.cpp helpers.h)
     target_link_libraries(test_${name} PRIVATE app_models Qt6::Test)
     qt_add_resources(test_${name} cities
@@ -119,6 +120,22 @@ add_screen_test(yes_no_dates ${rows} --yes-no dates --size 1200x900 --theme dark
 add_screen_test(yes_no_rule --sample --layers daylight --yes-no daylight --size 1200x900)
 add_screen_test(yes_no_mood_phone --sample --layers daylight --yes-no main --size 390x1400)
 add_screen_test(yes_no_alone --sample --yes-no alike --size 390x1100)
+# The sizes of an iPad and an iPhone, with what a tap opens.
+set(alike --sample ${weather} --layers daylight,cloud --yes-no alike)
+add_screen_test(yes_no_ipad ${alike} --size 1210x834 --theme dark)
+add_screen_test(yes_no_ipad_days ${alike} --pick 1 --size 1210x834)
+add_screen_test(yes_no_upright ${alike} --size 834x1210 --theme dark)
+add_screen_test(yes_no_iphone ${alike} --size 390x844 --theme dark)
+add_screen_test(yes_no_iphone_days ${alike} --pick 2 --size 390x1900)
+add_screen_test(yes_no_small ${alike} --size 320x568)
+add_screen_test(yes_no_dates_phone --sample ${weather} --layers daylight,cloud --yes-no dates --size 390x1300)
+add_screen_test(yes_no_help ${alike} --unfold help --size 390x844)
+add_screen_test(chart_full --sample ${weather} --layers rain --days 30 --size 1210x834 --theme dark)
+add_screen_test(chart_compact --sample ${weather} --layers rain --days 30 --compact --size 1210x834)
+add_screen_test(chart_compact_phone --sample --days 7 --compact --size 390x844 --theme dark)
+add_screen_test(chart_compact_small --sample --days 7 --compact --size 320x568)
+add_screen_test(chart_help --sample --unfold help --size 1210x834)
+add_screen_test(weather_failed_ipad --sample --weather ${samples}/house-log.csv --layers temperature --size 1210x834)
 # Moods in the user's own groups.
 add_screen_test(groups --sample --layers daylight --groups chart --size 1200x900)
 add_screen_test(groups_phone --sample --groups chart --size 390x844)
@@ -141,6 +158,8 @@ add_screen_test(goal_phone ${doses} --size 390x2600)
 add_screen_test(doses_taken ${doses} --accept --size 1200x1500)
 add_screen_test(doses_each ${doses} --goal 2 --accept --doses each --size 1200x1700)
 add_screen_test(doses_together_phone ${doses} --goal 5 --accept --doses together --size 390x2200 --theme dark)
+add_screen_test(doses_open ${doses} --accept --unfold all --size 1210x1700)
+add_screen_test(doses_open_phone ${doses} --accept --unfold all --compact --size 390x2400)
 add_screen_test(doses_yes_no ${doses} --accept --yes-no alike --size 1200x1100)
 set(after --import ${samples}/mood-after-dose.csv --accept)
 add_screen_test(doses_after ${after} --size 1200x2000)
@@ -169,6 +188,7 @@ add_screen_test(ask_good ${everything} --ask usual --size 1210x834)
 add_screen_test(ask_groups_phone ${everything} --ask usual,=groups --size 390x1900 --theme dark)
 add_screen_test(ask_kinds_phone ${everything} --ask usual,usual --size 390x844)
 add_screen_test(ask_done ${everything} --ask usual,usual,usual --until chart --size 1210x834)
+add_screen_test(ask_done_answers ${everything} --ask usual,usual,usual --until chart --unfold answers --size 390x844)
 add_screen_test(ask_done_phone ${everything} --ask usual,groups,daily --until chart --size 390x1400)
 add_screen_test(ask_date_phone --import ${samples}/two-dates.csv --ask= --size 390x844)
 add_screen_test(ask_many_phone --import ${samples}/home-sensors.csv --ask= --size 390x844)

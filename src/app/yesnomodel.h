@@ -5,6 +5,7 @@
 #pragma once
 
 #include "chartlayer.h"
+#include "link.h"
 #include "yesno.h"
 
 #include <QObject>
@@ -29,16 +30,25 @@ class YesNoModel : public QObject
     Q_PROPERTY(bool grouped READ isGrouped WRITE setGrouped NOTIFY changed)
     // How many rows fit under the main measure. It depends on the size of the window.
     Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY changed)
-    Q_PROPERTY(QVariantList rows READ rowList NOTIFY changed) // key, title and rule
+    // key, name, the names of both sides, rule and shortRule
+    Q_PROPERTY(QVariantList rows READ rowList NOTIFY changed)
     Q_PROPERTY(QVariantMap answer READ answer NOTIFY changed) // verdict, sentence, more and rest
+    // One row at a time against the first one, whatever the other rows say: name, note and
+    // sides, which are the names and shares of both.
+    Q_PROPERTY(QString comparisonsTitle READ comparisonsTitle NOTIFY changed)
+    Q_PROPERTY(QVariantList comparisons READ comparisons NOTIFY changed)
     Q_PROPERTY(QString mixesTitle READ mixesTitle NOTIFY changed)
-    Q_PROPERTY(QVariantList mixes READ mixList NOTIFY changed) // name, count and share
+    Q_PROPERTY(QVariantList mixes READ mixList NOTIFY changed) // name, sides, count and share
     Q_PROPERTY(QVariantList against READ againstList NOTIFY changed) // day, date and values
-    Q_PROPERTY(QString note READ note NOTIFY changed) // how to read it, and what is not in it
+    Q_PROPERTY(QString note READ note NOTIFY changed) // how to read it
+    Q_PROPERTY(QString missing READ missing NOTIFY changed) // what is not in it, if anything
     // What the user tapped: a day, or a whole mix.
     Q_PROPERTY(int pickedMix READ pickedMix NOTIFY picked)
     Q_PROPERTY(QString pickedTitle READ pickedTitle NOTIFY picked)
     Q_PROPERTY(QString pickedText READ pickedText NOTIFY picked)
+    // The days of the picked mix, the newest first: day, date, values and against.
+    Q_PROPERTY(QVariantList pickedDays READ pickedDays NOTIFY picked)
+    Q_PROPERTY(QString pickedDaysNote READ pickedDaysNote NOTIFY picked) // when those are not all
     // The row whose rule is being changed, and what there is to change.
     Q_PROPERTY(QString editing READ editing WRITE setEditing NOTIFY changed)
     Q_PROPERTY(QVariantMap editor READ editor NOTIFY changed)
@@ -51,6 +61,7 @@ public:
         std::optional<basset::Reading> reading; // nothing for what the app looks up
         basset::YesRule rule; // complete, in the units that the layer is shown in
         basset::YesDays days;
+        bool isTaken = false; // a medication whose sides the user gave no names
     };
 
     // `project` gives the open project, or null, and `save` keeps a changed one.
@@ -65,14 +76,19 @@ public:
     void setLimit(int limit);
     QVariantList rowList() const;
     QVariantMap answer() const;
+    QString comparisonsTitle() const;
+    QVariantList comparisons() const;
     QString mixesTitle() const;
     QVariantList mixList() const;
     QVariantList againstList() const;
     QString note() const;
+    QString missing() const;
     int pickedMix() const { return m_mix; }
     std::optional<basset::Day> pickedDay() const { return m_day; }
     QString pickedTitle() const;
     QString pickedText() const;
+    QVariantList pickedDays() const;
+    QString pickedDaysNote() const;
     QString editing() const { return m_editing; }
     void setEditing(const QString &key);
     QVariantMap editor() const;
@@ -108,6 +124,14 @@ signals:
     void picked();
 
 private:
+    // How one row goes with the first one.
+    struct Found
+    {
+        const Row *row;
+        std::vector<basset::Group> groups; // no, then yes
+        basset::Answer answer;
+    };
+    std::vector<Found> findEach() const;
     Row rowFor(const basset::Project &project, const basset::ChartItem &item) const;
     void read();
     void compare();

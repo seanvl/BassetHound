@@ -165,7 +165,69 @@ private slots:
         for (const auto &[day, yes] : row.days)
             QCOMPARE(yes, row.layer.values.at(day) >= 15);
         view.setLimit(0);
-        QVERIFY(view.note().contains(QStringLiteral("Daylight"))); // says what it leaves out
+        QVERIFY(view.missing().contains(QStringLiteral("Daylight"))); // says what it leaves out
+        QVERIFY(!view.note().isEmpty());
+    }
+
+    // One thing at a time, whatever the other rows say.
+    void comparesEachRowAlone()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        app.createProject(QStringLiteral("Me"));
+        QVERIFY(app.yesNo()->comparisons().isEmpty()); // nothing to compare yet
+        QVERIFY(app.yesNo()->pickedDays().isEmpty());
+        app.importFile(write(madeUp()));
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        app.setAsYesNo(true);
+        YesNoModel &view = *app.yesNo();
+        QCOMPARE(view.comparisonsTitle(), QStringLiteral("Good days, one thing at a time"));
+        QCOMPARE(view.comparisons().size(), 3);
+        const auto named = [&](const QString &name) {
+            for (const QVariant &one : view.comparisons()) {
+                if (of(one.toMap(), "name") == name)
+                    return one.toMap();
+            }
+            return QVariantMap();
+        };
+        const QVariantMap sleep = named(QStringLiteral("Sleep"));
+        QCOMPARE(of(sleep, "note").toString(), QStringLiteral("Strong link"));
+        const QVariantList sides = of(sleep, "sides").toList();
+        QCOMPARE(of(sides[0].toMap(), "name").toString(), QStringLiteral("More sleep"));
+        QCOMPARE(of(sides[0].toMap(), "percent").toString(), QStringLiteral("80%"));
+        QCOMPARE(of(sides[0].toMap(), "days").toString(), QStringLiteral("30 days"));
+        QCOMPARE(of(sides[1].toMap(), "percent").toString(), QStringLiteral("0%"));
+        const QVariantMap coffee = named(QStringLiteral("Coffee"));
+        QCOMPARE(of(coffee, "note").toString(), QStringLiteral("No clear link"));
+        QCOMPARE(of(of(coffee, "sides").toList()[1].toMap(), "name").toString(), QStringLiteral("No"));
+
+        // A range with too little in it says so, and a side without days has no share.
+        view.setDays(1);
+        const QVariantList few = of(named(QStringLiteral("Sleep")), "sides").toList();
+        QCOMPARE(of(named(QStringLiteral("Sleep")), "note").toString(), QStringLiteral("Not enough data"));
+        QCOMPARE(of(few[0].toMap(), "hasDays").toBool(), !of(few[1].toMap(), "hasDays").toBool());
+        const QVariantMap empty = (of(few[0].toMap(), "hasDays").toBool() ? few[1] : few[0]).toMap();
+        QCOMPARE(of(empty, "days").toString(), QStringLiteral("No days"));
+        QVERIFY(of(empty, "percent").toString().isEmpty());
+    }
+
+    void aGroupShowsItsDays()
+    {
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        open(app);
+        YesNoModel &view = *app.yesNo();
+        QVERIFY(view.pickedDays().isEmpty());
+        view.pickMix(0);
+        const QVariantList days = view.pickedDays();
+        QCOMPARE(days.size(), int(view.mixes().mixes[0].days()));
+        for (int i = 1; i < days.size(); ++i) // the newest first
+            QVERIFY(of(days[i - 1].toMap(), "day").toInt() > of(days[i].toMap(), "day").toInt());
+        QCOMPARE(of(view.mixList()[0].toMap(), "sides").toList().size(), 3);
+        QVERIFY(view.pickedDaysNote().isEmpty());
+        view.pickMix(99); // there is none
+        QVERIFY(view.pickedDays().isEmpty());
     }
 
     void yesNoCanBeTheMainMeasure()
