@@ -54,9 +54,19 @@ struct Course
     int usualGap = 1; // days from one dose to the next: 1 for a daily one, 7 for a weekly one
     int late = 0; // days the next one may be late without a gap
     int lasts = 1; // days a dose counts: until the next one is due, or the one after that
+    // Taken only when it was needed, so a dose counts for its own day, and none is ever missing.
+    bool asNeeded = false;
+    std::vector<Day> due; // the planned days, if the source says them
 
-    bool isDaily() const { return usualGap == 1; }
+    bool isDaily() const { return usualGap == 1 && !asNeeded; }
     bool lastsThroughOneMissed() const { return lasts > usualGap; }
+    // Whether a dose was due on that day. Without a plan, every day of a daily one is.
+    bool isDue(Day day) const;
+    // When the next one was due after the dose of that day. A late dose, or an early one, is
+    // for the planned day closest to it, and does not move the days after that.
+    Day nextDue(Day dose) const;
+    // The first day when a dose doesn't count anymore, unless the next one came a little late.
+    Day countsUntil(Day dose) const;
     // The place in `doses` of the dose on that day. Nothing before the first dose, after
     // the last one, and in a long break.
     std::optional<std::size_t> doseOn(Day day) const;
@@ -65,6 +75,12 @@ struct Course
     std::optional<int> sinceSkipped(Day day) const;
 };
 
+// The planned days that `now` has take the place of the old ones, from its first day on. What the
+// source no longer has of the time before that stays.
+// Without `isKnown`, the source did not say when it was due, and only the archiving changes.
+void update(DosePlan &plan, const DosePlan &now, bool isKnown = true);
+
+// Goes by the planned days if there are any, and otherwise by the usual time between the doses.
 // With `reading.medication.unmarked`, the user can say what the days without a record were.
 Course courseOf(const std::vector<Record> &records, const Reading &reading);
 

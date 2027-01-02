@@ -6,6 +6,7 @@
 
 #include "convert.h"
 #include "helpers.h"
+#include "medication.h"
 
 #include <QTest>
 
@@ -214,6 +215,84 @@ private slots:
         QVERIFY(!app.problem().isEmpty());
         QCOMPARE(app.page(), QStringLiteral("chart"));
         QCOMPARE(app.mainMeasure()->records.size(), size_t(4));
+    }
+
+    // When doses were due, and what is archived, is kept without a question, in every project.
+    void healthSaysWhenDosesWereDue()
+    {
+        struct MadeUp : HealthReader
+        {
+            void start(Kinds) override {}
+        };
+        QTemporaryDir folder;
+        AppModel app(folder.path());
+        auto made = std::make_unique<MadeUp>();
+        MadeUp *health = made.get();
+        app.setHealth(std::move(made));
+        app.createProject(QStringLiteral("Mine"));
+        // As it is in the file, so this is also what is there after a restart.
+        const auto set = [&folder] { return ProjectStore(folder.path()).projects()[0].dataSets[0]; };
+        const auto plan = [&set] { return set().reading.medication.plan; };
+        const auto at = [](int day) { return HealthRecords::Moment{day * 86'400'000LL + 1000, 0}; };
+        const std::string name = "Example 20 MG Oral Tablet";
+
+        // As an earlier version read them: nothing about when they were due.
+        HealthRecords records;
+        records.today = Day(20050);
+        for (const int day : {20000, 20014, 20031})
+            records.doses.push_back({at(day), name});
+        records.plansKnown = false;
+        app.importHealth(false, false, false, true);
+        emit health->finished(records, {});
+        QVERIFY(app.problem()[QStringLiteral("title")].toString().contains(QStringLiteral("when doses were due")));
+        app.closeProblem();
+        QVERIFY(app.finishTidy());
+        app.finishChoosing();
+        QVERIFY(plan() == DosePlan());
+        QCOMPARE(set().records.size(), size_t(3));
+
+        // Now Health says it. There is nothing new to add, and still it is saved.
+        records.plansKnown = true;
+        records.medications = {{name, true}};
+        const int due[] = {20000, 20014, 20028};
+        for (size_t i = 0; i < records.doses.size(); ++i)
+            records.doses[i].due = at(due[i]);
+        records.planned = {{at(20042), name}};
+        const DosePlan known{{Day(20000), Day(20014), Day(20028), Day(20042)}, false, true};
+        app.showChart();
+        app.checkHealth();
+        emit health->finished(records, {});
+        QCOMPARE(app.page(), QStringLiteral("check"));
+        QVERIFY(app.check()->nothingNew());
+        QVERIFY(app.problem().isEmpty());
+        QVERIFY(plan() == known);
+        const DataSet saved = set();
+        QCOMPARE(courseOf(saved.records, saved.reading).nextDue(Day(20031)).number(), 20042);
+
+        // Without an answer, or when Health can't be read at all, everything stays.
+        records.doses[1].due.reset();
+        records.plansKnown = false;
+        app.showChart();
+        app.checkHealth();
+        emit health->finished(records, {});
+        QVERIFY(!app.problem().isEmpty());
+        QVERIFY(plan() == known);
+        app.closeProblem();
+        app.showChart();
+        app.checkHealth();
+        emit health->finished({}, QStringLiteral("No answer"));
+        QVERIFY(plan() == known);
+
+        // Importing the same medication again brings it up to date too.
+        app.closeProblem();
+        records.plansKnown = true;
+        records.medications[0].archived = false;
+        app.showImport();
+        app.importHealth(false, false, false, true);
+        emit health->finished(records, {});
+        QVERIFY(app.finishTidy());
+        QVERIFY(!plan().archived);
+        QCOMPARE(ProjectStore(folder.path()).projects()[0].dataSets.size(), size_t(1));
     }
 
     // A project with a recipe of its own works out its days from the same data in another way.

@@ -506,6 +506,9 @@ QVariantMap YesNoModel::editor() const
         map[QStringLiteral("why")] = row->layer.course.lastsThroughOneMissed()
             ? tr("This is taken about once a week, so one skipped, missed or late dose still counts as taken. Days before "
                  "the first dose, and from the second missed dose in a row, count as not taken.")
+            : row->layer.course.asNeeded
+            ? tr("Apple Health has this as taken when needed, so a dose counts for its own day. A day without one is "
+                 "not taken, and never missed.")
             : !row->layer.course.days.empty()
             ? tr("A dose counts until the next one is due. Days before the first dose, and after a skipped or missed one, "
                  "count as not taken.")

@@ -298,8 +298,194 @@ static void saving()
     CHECK(kept->dataSets[0].reading.kind == Kind::Medication);
 }
 
+static std::vector<Day> daysAt(const std::vector<int> &numbers)
+{
+    return std::vector<Day>(numbers.begin(), numbers.end());
+}
+
+static std::vector<Day> every(int apart, int from, int to)
+{
+    std::vector<Day> due;
+    for (int day = from; day <= to; day += apart)
+        due.push_back(Day(day));
+    return due;
+}
+
+static std::vector<Record> takenOn(const std::vector<int> &days)
+{
+    std::vector<Record> list;
+    for (const int day : days)
+        list.push_back({{Day(day), When::WholeDay}, "5 mg"});
+    return list;
+}
+
+// T for taken, - for not taken, and ? for a day that nobody knows about.
+static std::string strip(const Course &course, int from, int to)
+{
+    const DailyValues taken = takenDays(course, Day(from), Day(to));
+    std::string text;
+    for (int day = from; day <= to; ++day) {
+        const auto it = taken.find(Day(day));
+        text += it == taken.end() ? '?' : it->second > 0 ? 'T' : '-';
+    }
+    return text;
+}
+
+static void plans()
+{
+    Reading reading = medication();
+    DosePlan &plan = reading.medication.plan;
+    DoseRules &rules = reading.medication.doses;
+
+    // Every two weeks. A dose that was 3 days late doesn't move the next due day, 28, and the one
+    // due then was missed.
+    plan.due = every(14, 0, 56);
+    Course course = courseOf(takenOn({0, 17, 42, 56}), reading);
+    SAME(course.usualGap, 14);
+    CHECK(course.nextDue(Day(17)) == Day(28));
+    SAME(strip(course, 0, 45), std::string(28, 'T') + std::string(14, '-') + "TTTT");
+    plan.due.clear(); // without the plan, the late one seemed to last for longer
+    SAME(strip(courseOf(takenOn({0, 17, 42, 56}), reading), 26, 32), "TTTTTTT");
+
+    // Daily from Monday to Friday: a weekend is no gap, and a weekday without a record is unknown,
+    // and so is the weekend after it. 4 is the first Monday of 1970.
+    for (int week = 0; week < 4; ++week) {
+        for (int day = 0; day < 5; ++day)
+            plan.due.push_back(Day(4 + week * 7 + day));
+    }
+    course = courseOf(takenOn({4, 5, 6, 7, 8, 11, 13, 14, 18, 19, 20, 21, 22}), reading);
+    CHECK(course.isDaily());
+    SAME(strip(course, 4, 22), "TTTTTTTT?TT???TTTTT");
+    SAME(course.unmarked.size(), 2u);
+    reading.medication.unmarked = Unmarked::Skipped; // only the days when it was due
+    SAME(strip(courseOf(takenOn({4, 5, 6, 7, 8, 11, 13, 14, 18, 19}), reading), 4, 19), "TTTTTTTT-TT---TT");
+    reading.medication.unmarked = Unmarked::Unknown;
+    // One planned day is missing at the source. It is still a day without a record.
+    plan.due = every(1, 0, 20);
+    plan.due.erase(plan.due.begin() + 3);
+    SAME(strip(courseOf(takenOn({0, 1, 2, 4, 5, 6, 7, 8}), reading), 0, 8), "TTT?TTTTT");
+
+    // A few doses of a weekly one look like something else, but the plan knows better. The rule
+    // about one missed or late dose stays, and a late one counts no shorter than before.
+    plan.due = every(7, 0, 70);
+    course = courseOf(takenOn({0, 16, 28}), reading);
+    SAME(course.usualGap, 7);
+    CHECK(course.lastsThroughOneMissed());
+    SAME(strip(course, 0, 45), std::string(42, 'T') + "----");
+    SAME(strip(courseOf(takenOn({0, 7, 10}), reading), 20, 26), "TTTT---"); // 10 was late, and lasts for 14 days
+    SAME(strip(courseOf(takenOn({0, 7, 12}), reading), 24, 30), "TTTT---"); // 12 was for 14, so until 28
+    rules.weeklyLastsThroughOneMissed = false;
+    SAME(strip(courseOf(takenOn({0, 9}), reading), 5, 16), std::string(9, 'T') + "---");
+    rules = {};
+
+    // A pause in the plan is no long dose, and a plan that ended goes on as usual.
+    plan.due = daysAt({0, 14, 28, 84, 98});
+    SAME(strip(courseOf(takenOn({0, 14, 28, 84}), reading), 40, 44), "TT---");
+    plan.due = every(14, 0, 28);
+    SAME(strip(courseOf(takenOn({0, 14, 28, 42}), reading), 40, 57), std::string(16, 'T') + "--");
+    // The recipe of the user counts for more than the plan, and one planned day says nothing.
+    rules.gap = 3;
+    SAME(courseOf(takenOn({0, 14}), reading).usualGap, 3);
+    CHECK(courseOf(takenOn({0, 14}), reading).due.empty());
+    rules = {};
+    plan.due = daysAt({0});
+    SAME(courseOf(takenOn({0, 5, 10}), reading).usualGap, 5);
+
+    // As needed: each dose is for its own day, and no day is missing.
+    plan = {{}, true, false};
+    course = courseOf(takenOn({0, 1, 5, 6, 15, 17}), reading);
+    CHECK(course.asNeeded && !course.isDaily());
+    SAME(course.unmarked.size(), 0u);
+    SAME(strip(course, 0, 17), "TT---TT--------T-T");
+    SAME(shape(course), "0-1 5 mg; 5-6 5 mg; 15-15 5 mg; 17-17 5 mg; ");
+    // Many take a weekly one without reminders, and that is as needed too in the health app.
+    course = courseOf(takenOn({0, 7, 15, 21}), reading);
+    CHECK(!course.asNeeded && course.lastsThroughOneMissed());
+    SAME(strip(course, 0, 36), std::string(35, 'T') + "--");
+    // First as needed, and then every day: what is missing counts from the plan on.
+    plan.due = every(1, 10, 20);
+    course = courseOf(takenOn({0, 4, 10, 11, 13}), reading);
+    SAME(strip(course, 0, 13), "T---T-----TT?T");
+    CHECK(courseOf({}, reading).days.empty());
+
+    // Another look at the source: old planned days stay, newer ones give way.
+    DosePlan old{daysAt({0, 7, 14, 21}), false, false};
+    update(old, {daysAt({15, 22}), true, true});
+    CHECK(old == (DosePlan{daysAt({0, 7, 14, 15, 22}), true, true}));
+    update(old, {{}, false, false}, false); // it did not say
+    CHECK(old == (DosePlan{daysAt({0, 7, 14, 15, 22}), true, false}));
+}
+
+static void plansFromHealth()
+{
+    HealthRecords records;
+    records.today = Day(30);
+    const auto at = [](int day) { return HealthRecords::Moment{(day * 24LL + 8) * 3600 * 1000, 0}; };
+    const auto add = [&](int day, const std::string &name, std::optional<int> due, bool skipped = false) {
+        records.doses.push_back({at(day), name, 1, skipped, due ? std::optional(at(*due)) : std::nullopt, !due});
+    };
+    add(1, "Weekly 5 mg Tablet", 0);
+    add(7, "Weekly 5 mg Tablet", 7);
+    add(21, "Weekly 10 mg Tablet", 21, true);
+    add(9, "Rarely 5 mg Tablet", {});
+    records.planned = {{at(14), "Weekly 5 mg Tablet"}, {at(17), "Weekly 5 mg Tablet"}, // after the last one of 5 mg
+                       {at(28), "Weekly 10 mg Tablet"}, {at(30), "Weekly 10 mg Tablet"}, // that is today
+                       {at(3), "Never 5 mg Tablet"}};
+    records.medications = {{"Weekly 5 mg Tablet", true}, {"Weekly 10 mg Tablet", false}, {"Rarely 5 mg Tablet", true}};
+    FileError error;
+    auto sets = readHealth(records, healthRecipe(), error).dataSets();
+    SAME(sets.size(), 2u);
+    CHECK(sets[0].reading.medication.plan == (DosePlan{{}, true, true}));
+    CHECK(sets[1].reading.medication.plan == (DosePlan{daysAt({0, 7, 21, 28}), false, false}));
+    SAME(sets[1].records.size(), 3u); // a planned dose is no record
+    records.medications[1].archived = true; // now all strengths are
+    CHECK(readHealth(records, healthRecipe(), error).dataSets()[1].reading.medication.plan.archived);
+
+    // Without an answer about the plans, half of them must not look like all.
+    records.plansKnown = false;
+    const auto draft = readHealth(records, healthRecipe(), error);
+    SAME(error.title, "");
+    CHECK(!draft.plansKnown);
+    sets = draft.dataSets();
+    CHECK(sets[1].reading.medication.plan == (DosePlan{{}, false, true}));
+    SAME(sets[1].records.size(), 3u);
+}
+
+static void savingPlans()
+{
+    DataSet set;
+    set.reading = medication();
+    const std::string before = factsOf(set).write();
+    for (const char *name : {"planned", "asNeeded", "archived"})
+        CHECK(before.find(name) == std::string::npos); // nothing changes for other data
+    DosePlan plan{every(7, 20000, 20070), true, true};
+    plan.due.push_back(Day(20071));
+    plan.due.push_back(Day(20090));
+    set.reading.medication.plan = plan;
+    const Json facts = factsOf(set);
+    SAME(facts["planned"].items().size(), 2u);
+    DataSet again;
+    CHECK(readFacts(again, facts));
+    CHECK(again.reading.medication.plan == plan);
+    SAME(factsOf(again).write(), facts.write());
+
+    // What this app can't read is kept as it is.
+    for (const char *odd : {R"("soon")", R"([["2026-01-05","2026-01-01",7]])", R"([["2026-01-05","2026-03-30",0]])",
+                            R"([["2026-01-05","2026-03-30",0.5]])", R"([["2026-01-05"]])", R"([["x","2026-03-30",7]])",
+                            R"([["2026-01-05","2026-01-12",7],["2026-01-01","2026-01-02",1]])"}) {
+        const Json json = *Json::read(std::string(R"({"kind":"medication","combine":"last","planned":)") + odd + "}");
+        DataSet kept;
+        CHECK(readFacts(kept, json));
+        CHECK(kept.reading.medication.plan.due.empty());
+        SAME(factsOf(kept)["planned"].write(), json["planned"].write());
+    }
+}
+
 int main()
 {
+    plans();
+    plansFromHealth();
+    savingPlans();
     reading();
     spans();
     kindsOfDays();

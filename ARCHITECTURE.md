@@ -188,6 +188,8 @@ they came, so it can be made a medication again.
    `healthreader` always gives everything Health has, so nothing about the last check is saved.
 2. `refresh` compares that with the project. New records are added. What was changed or
    deleted there, or logged here as well, is a question.
+   When doses were due and what is archived is saved right away, because it changes no record
+   (`applyPlans()`). If Health doesn't answer about that, the rest still comes in and the app says so.
 3. The user's answers are not saved either. A value they turned down is in `replaced`, and one
    they kept is marked as `here`, and that is how the next check knows.
 
@@ -251,6 +253,12 @@ back, never changes a record.
    until the next one is due. One that is taken about once a week (every 6 to 8 days) also counts
    through one skipped or missed dose, and stops when the second in a row is due. The skip itself
    stays in the records and on the chart. `weeklyLastsThroughOneMissed` in a recipe turns that off.
+   When a dose was due comes from the source, if it says so: `plan` under `medication` in the
+   reading. Apple Health has a record for every planned dose, also for one that nobody marked.
+   `nextDue()` goes by those days, so a late dose doesn't move the next one. Without a plan, the
+   usual time between the doses counts. A medication that is only taken when needed has no due
+   days: a dose counts for its own day and nothing is missed, unless it is taken like clockwork.
+   `archived` in the plan says that the user put it away in Health. No screen shows that yet.
 4. Whether the chart shows each dose apart is `byDose`, under `medication` in the reading.
    Until the user chooses, it shows taken or not. `unmarked` there is what the user said about
    days without a record.
@@ -292,7 +300,7 @@ of a data set is in two parts, and `project` writes and reads both as JSON:
 
 | Part | What is in it | Who it counts for |
 | --- | --- | --- |
-| Facts (`factsOf`) | Name, unit, kind, scale, where it came from, what a day without a record means | Every project |
+| Facts (`factsOf`) | Name, unit, kind, scale, where it came from, what a day without a record means, when a medication was due | Every project |
 | Use (`useOf`) | How a day's values are combined, what counts as yes, groups, whether doses are apart, whether it is left out | One project |
 
 1. Each open project has its data sets whole, facts, use and records, so the screens and the

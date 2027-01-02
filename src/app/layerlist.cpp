@@ -269,7 +269,7 @@ QString LayerList::hint(const ChartItem &item) const
             if (!amounts.empty())
                 doses.append(toQt(inWords(amounts)));
         }
-        const QString often = course.isDaily() ? tr("Daily medication") : course.usualGap == 7 ? tr("Weekly medication") : tr("Medication");
+        const QString often = course.asNeeded ? tr("Medication, as needed") : course.isDaily() ? tr("Daily medication") : course.usualGap == 7 ? tr("Weekly medication") : tr("Medication");
         return doses.isEmpty() || doses.size() > 4 ? often : tr("%1: %2").arg(often, doses.join(QStringLiteral(", ")));
     }
     default:

@@ -891,6 +891,11 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
     m_pieces = piecesOf(records);
     m_piecesUntil = records.today;
     if (m_isCheck && error.isEmpty() && !all.isEmpty() && m_check.read(records, missing)) {
+        if (!all.plansKnown)
+            reportNoPlans();
+        // When a medication was due is no news to decide about, so it is saved right away.
+        if (const auto project = m_check.withPlans())
+            keep(*project);
         keepPieces();
         if (!current()->recipes.empty())
             allChanged(); // its days can be others now
@@ -898,8 +903,20 @@ void AppModel::takeHealth(const HealthRecords &all, const QString &error)
         return;
     }
     // Why there is nothing to read is the same for both.
-    if (m_tidy.read(records, error))
+    if (m_tidy.read(records, error)) {
+        if (!all.plansKnown)
+            reportNoPlans();
         showDraft();
+    }
+}
+
+void AppModel::reportNoPlans()
+{
+    m_problem = {{QStringLiteral("title"), tr("Apple Health did not say when doses were due")},
+                 {QStringLiteral("text"), tr("The doses themselves were read. Until Apple Health answers, the app goes by "
+                                             "what it knew before, or by the usual time between your doses. Nothing you "
+                                             "have was changed. Check Apple Health for new data again later.")}};
+    emit problemChanged();
 }
 
 void AppModel::keepPieces()

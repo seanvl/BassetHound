@@ -298,7 +298,7 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
     }
 
     // The days between doses, when there are any.
-    if (!course.isDaily()) {
+    if (!course.isDaily() && !course.asNeeded) {
         const Kinds since = sorted(values, byDaysSince(course, from, to), from, to);
         const Answer found = compared(since);
         answers.push_back(found);
@@ -381,11 +381,16 @@ QVariantMap MedicationText::of(const Project &project, const DataSet &set, const
     how.append(tr("Each day with a record of %1 is put in a group, and the bars are the averages of the groups.").arg(name));
     how.append(course.isDaily()
                    ? tr("Days before the first dose, with a skipped dose or in a long break count as not taken.")
+                   : course.asNeeded
+                   ? tr("Apple Health has this as taken when needed, so a dose counts for its own day. Days without one count "
+                        "as not taken, and never as missed.")
                    : course.lastsThroughOneMissed()
                    ? tr("This is taken about once a week, so one skipped, missed or late dose still counts as taken. Days "
                         "before the first dose, and from the second missed dose in a row, count as not taken.")
                    : tr("A dose counts until the next one is due, or a little longer if that one was late. Days before the "
                         "first dose, and after a skipped or missed one, count as not taken."));
+    if (!course.due.empty())
+        how.append(tr("When a dose was due comes from the schedule in Apple Health."));
     how.append(tr("Several doses in one day are one daily total. A skipped dose is never counted as a smaller one."));
     if (hasSkips)
         how.append(tr("The day of a skipped dose and the two days after it are compared with all other days."));

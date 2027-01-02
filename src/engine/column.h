@@ -73,6 +73,19 @@ struct AfterChoices
     static bool isMorningUntil(double hour) { return hour > MorningFrom && hour <= 23 && hour == static_cast<int>(hour); }
 };
 
+// What the source says about when a medication is due. Empty for one that never said.
+struct DosePlan
+{
+    std::vector<Day> due = {}; // with a planned dose, in order, whether or not it was marked
+    bool asNeeded = false; // some doses were taken without a plan, because they were needed
+    bool archived = false; // put away in the source. Its records stay.
+
+    bool operator==(const DosePlan &other) const
+    {
+        return due == other.due && asNeeded == other.asNeeded && archived == other.archived;
+    }
+};
+
 // How a medication is shown.
 struct MedicationChoices
 {
@@ -82,6 +95,7 @@ struct MedicationChoices
     Unmarked unmarked = Unmarked::Unknown;
     AfterChoices after = {};
     DoseRules doses = {}; // from the recipe of its source, and not saved with the data
+    DosePlan plan = {}; // a fact about the data, not a choice. It is the same in every project.
 };
 
 // Moods that the user puts together under a name of their own. It starts at one of the

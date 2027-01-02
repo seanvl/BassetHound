@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,19 @@ struct HealthRecords
         std::string medication; // its name, usually with the strength in it
         double quantity = 1; // such as 2 tablets
         bool skipped = false;
+        std::optional<Moment> due = {}; // the planned time, if it was for one
+        bool asNeeded = false; // taken without a plan
+    };
+    // A dose that was planned and never marked. It only says when the medication was due.
+    struct Planned
+    {
+        Moment due;
+        std::string medication;
+    };
+    struct Medication
+    {
+        std::string name;
+        bool archived = false; // the user put it away there
     };
 
     std::vector<Mood> moods;
@@ -69,6 +83,10 @@ struct HealthRecords
     std::vector<Steps> steps; // one for each day
     std::vector<StepHour> stepHours = {};
     std::vector<Dose> doses = {};
+    std::vector<Planned> planned = {};
+    std::vector<Medication> medications = {};
+    // False if the health app did not give the planned doses. Everything else is still right.
+    bool plansKnown = true;
     Day today; // not over yet, so its sleep and steps are usually left out
 
     bool isEmpty() const { return moods.empty() && sleep.empty() && steps.empty() && doses.empty(); }

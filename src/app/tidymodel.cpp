@@ -114,6 +114,8 @@ bool TidyModel::take(const QString &name, ImportDraft draft, const FileError &er
         if (reading.kind == Kind::LeaveOut)
             continue;
         reading.name = m_draft->readings[i].name;
+        if (const auto it = m_draft->plans.find(i); it != m_draft->plans.end())
+            update(reading.medication.plan, it->second, m_draft->plansKnown);
         m_draft->readings[i] = reading;
     }
     auto problems = m_draft->check();
@@ -269,6 +271,8 @@ std::optional<Project> TidyModel::finished()
             addTo(set, m_draft->records(i, set.reading), columns[int(i)].reading, columns[int(i)].join);
             if (const auto it = m_draft->aboutDay.find(i); it != m_draft->aboutDay.end())
                 addAboutDay(set, it->second);
+            if (const auto it = m_draft->plans.find(i); it != m_draft->plans.end())
+                update(set.reading.medication.plan, it->second, m_draft->plansKnown);
             m_savedKeys.insert(columns[int(i)].key, toQt(set.id));
             if (columns[int(i)].key == about)
                 m_goalLayer = toQt(itemKey(set.id));

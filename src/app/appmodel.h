@@ -304,6 +304,7 @@ private:
     void takeWeather(const WeatherLookup::Result &result);
     void showDraft(); // what was just read for an import
     void readHealth(HealthReader::Kinds kinds);
+    void reportNoPlans();
     void takeHealth(const basset::HealthRecords &records, const QString &error);
 
     ProjectStore m_store;

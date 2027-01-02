@@ -35,7 +35,7 @@ const std::vector<std::string_view> ProjectNames{"description", "main", "created
                                                  "mayAskNasa", "weather", "showDots", "view", "yesRules",
                                                  "recipes"};
 const std::vector<std::string_view> FactNames{"unit", "kind", "combine", "low", "high", "decimalComma",
-                                              "entry", "column", "unmarked"};
+                                              "entry", "column", "unmarked", "planned", "asNeeded", "archived"};
 const std::vector<std::string_view> UseNames{"combine", "asYesNo", "yes", "groups", "byDose", "leftOut",
                                              "hoursAfterDose", "morningUntil"};
 const std::vector<std::string_view> GroupNames{"name", "from"};
@@ -156,6 +156,49 @@ Json toJson(const Weather &weather)
     return json;
 }
 
+// Planned days as stretches: the first one, the last one, and how many days apart they are. That
+// is much shorter than naming each day.
+Json plannedJson(const std::vector<Day> &due)
+{
+    Json list = Json::list();
+    for (std::size_t i = 0; i < due.size();) {
+        const int apart = i + 1 < due.size() ? due[i + 1].number() - due[i].number() : 1;
+        std::size_t last = i;
+        while (last + 1 < due.size() && due[last + 1].number() - due[last].number() == apart)
+            ++last;
+        Json stretch = Json::list();
+        stretch.add(due[i].toString());
+        stretch.add(due[last].toString());
+        stretch.add(apart);
+        list.add(std::move(stretch));
+        i = last + 1;
+    }
+    return list;
+}
+
+// Nothing if there is anything in it that this app can't read.
+std::optional<std::vector<Day>> plannedFrom(const Json &json)
+{
+    constexpr int Longest = 100 * 366; // days, so that a damaged file can't fill the memory
+    std::vector<Day> due;
+    if (json.type() != Json::List)
+        return std::nullopt;
+    for (const Json &stretch : json.items()) {
+        if (stretch.type() != Json::List || stretch.items().size() != 3)
+            return std::nullopt;
+        const auto first = readWhen(stretch.at(0).toText(), DateOrder::MonthFirst);
+        const auto last = readWhen(stretch.at(1).toText(), DateOrder::MonthFirst);
+        const double apart = stretch.at(2).toNumber();
+        if (first.result != WhenReading::Read || last.result != WhenReading::Read || last.when.day < first.when.day
+            || (!due.empty() && !(due.back() < first.when.day)) || !(apart >= 1 && apart <= Longest)
+            || apart != static_cast<int>(apart) || last.when.day.number() - first.when.day.number() > Longest)
+            return std::nullopt;
+        for (int day = first.when.day.number(); day <= last.when.day.number(); day += static_cast<int>(apart))
+            due.push_back(Day(day));
+    }
+    return due;
+}
+
 // Nothing if there is something in it that this app has no way to keep.
 std::optional<Weather> weatherFrom(const Json &json)
 {
@@ -223,6 +266,13 @@ Json factsOf(const DataSet &set, const Json &before)
         json.set("column", set.column);
     if (reading.medication.unmarked != Unmarked::Unknown)
         json.set("unmarked", word(UnmarkedWords, reading.medication.unmarked));
+    const DosePlan &plan = reading.medication.plan;
+    if (!plan.due.empty())
+        json.set("planned", plannedJson(plan.due));
+    if (plan.asNeeded)
+        json.set("asNeeded", true);
+    if (plan.archived)
+        json.set("archived", true);
     json.addMissing(set.others);
     return json;
 }
@@ -250,6 +300,11 @@ bool readFacts(DataSet &set, const Json &facts)
     reading.medication.unmarked = static_cast<Unmarked>(std::max(unmarked, 0));
     if (unmarked < 0)
         keepUnknown(set.others, facts, "unmarked");
+    reading.medication.plan = {{}, facts["asNeeded"].toBool(), facts["archived"].toBool()};
+    if (auto due = plannedFrom(facts["planned"]))
+        reading.medication.plan.due = std::move(*due);
+    else
+        keepUnknown(set.others, facts, "planned");
     return true;
 }
 
