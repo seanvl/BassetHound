@@ -126,7 +126,7 @@ Popup {
         // How the chart is drawn, so it stays in view below what is on it.
         SwitchRow {
             id: dots
-            anchors { bottom: parent.bottom; bottomMargin: panel.bottomEdge + 4 }
+            anchors { bottom: parent.bottom; bottomMargin: (Keyboard.covers > 0 ? 0 : panel.bottomEdge) + 4 }
             x: panel.space
             width: parent.width - 2 * x
             text: qsTr("Dots for exact values")

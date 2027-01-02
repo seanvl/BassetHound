@@ -96,7 +96,7 @@ Page {
             id: yesNoRows
             visible: !page.showsCards
             width: parent.width
-            isTall: page.height > 1000
+            isTall: page.fullHeight > 1000
             onEdit: key => {
                 App.yesNo.editing = App.yesNo.editing === key ? "" : key
                 if (App.yesNo.editing !== "" && page.isNarrow)
@@ -186,7 +186,7 @@ Page {
             id: chart
             width: parent.width
             height: neededHeight
-            levelHeight: page.isNarrow ? 36 : page.height > 1000 ? 56 : 40
+            levelHeight: page.isNarrow ? 36 : page.fullHeight > 1000 ? 56 : 40
             compact: App.chartSettings.compact
             source: App
             days: App.memory.days
@@ -302,12 +302,12 @@ Page {
         id: list
         parent: page
         isBeside: page.width >= 1090
-        isBelow: page.isNarrow || !isBeside && page.height > page.width
+        isBelow: page.isNarrow || !isBeside && page.fullHeight > page.width
         bottomEdge: page.bottomEdge
         x: page.width - width
-        y: page.isNarrow ? Math.min(130, page.height * 0.2) : isBelow ? page.height * 0.45 : 0
+        y: !isBelow ? 0 : page.isNarrow || Keyboard.covers > 0 ? Math.min(130, page.height * 0.2) : page.height * 0.45
         width: isBelow ? page.width : 390
-        height: page.height - y
+        height: page.height - y - Keyboard.covers
         onWanted: row => {
             if (row.on)
                 App.removeLayer(row.key)

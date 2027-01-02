@@ -8,7 +8,7 @@ import QtQuick.Templates as T
 import BassetHound
 
 // A window over the page. Its title and its buttons stay in sight, and what is between them
-// scrolls if it has to.
+// scrolls if it has to. With a keyboard on the screen it moves into the space above that.
 Popup {
     id: sheet
 
@@ -23,11 +23,23 @@ Popup {
     readonly property real topHeight: top.visible ? top.height + 14 : 0
     readonly property real footHeight: buttons.height > 0 ? buttons.height + 16 : 0
 
+    property real covered: Keyboard.covers
+    Behavior on covered {
+        enabled: sheet.opened
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
+    readonly property WindowEdges edges: WindowEdges { window: sheet.parent ? sheet.parent.Window.window : null }
+    readonly property real free: parent ? parent.height - covered - edges.top : 600
+    // A phone on its side has room for little more than one field and the buttons.
+    readonly property bool isTight: covered > 0 && free < 300
+
     parent: T.Overlay.overlay
-    anchors.centerIn: parent
+    x: parent ? (parent.width - width) / 2 : 0
+    y: parent ? Math.max(edges.top + 8, (parent.height - covered - height) / 2) : 0
     width: Math.min(560, parent ? parent.width - 24 : 560)
-    height: Math.min(topHeight + column.height + footHeight + 2 * padding, parent ? parent.height - (parent.height > 700 ? 130 : 48) : 600)
-    padding: width < 450 ? 18 : 22
+    height: Math.min(topHeight + column.height + footHeight + 2 * padding,
+        parent ? Math.min(parent.height - (parent.height > 700 ? 130 : 48), free - 16) : 600)
+    padding: isTight ? 10 : width < 450 ? 18 : 22
     modal: true
     focus: true
     closePolicy: closeText !== "" ? Popup.CloseOnEscape | Popup.CloseOnPressOutside : Popup.CloseOnEscape
@@ -40,7 +52,7 @@ Popup {
     contentItem: Item {
         Item {
             id: top
-            visible: sheet.title !== ""
+            visible: sheet.title !== "" && (!sheet.isTight || sheet.closeText !== "")
             width: sheet.inside
             height: Math.max(sheet.closeText !== "" ? 44 : 0, name.height)
             Words {

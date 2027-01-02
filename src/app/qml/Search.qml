@@ -10,6 +10,9 @@ import BassetHound
 TextField {
     id: search
 
+    // What is found shows below it, so a keyboard moves it to the top of the page.
+    readonly property bool findsBelow: true
+
     height: 46
     leftPadding: 16
     rightPadding: clear.visible ? 48 : 16

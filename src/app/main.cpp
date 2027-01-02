@@ -4,12 +4,14 @@
 
 #include "appmodel.h"
 #include "healthfile.h"
+#include "keyboard.h"
 #include "trackpad.h"
 
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -26,6 +28,22 @@ static QQuickItem *findButton(QQuickItem *parent, const QString &text)
         if (QQuickItem *found = findButton(*child, text))
             return found;
         if ((*child)->property("text").toString().startsWith(text) && (*child)->metaObject()->indexOfSignal("clicked()") >= 0)
+            return *child;
+    }
+    return nullptr;
+}
+
+// The box to type in with this label, also if it has to be scrolled to.
+static QQuickItem *findField(QQuickItem *parent, const QString &label)
+{
+    const QList<QQuickItem *> children = parent->childItems();
+    for (auto child = children.rbegin(); child != children.rend(); ++child) {
+        if (!(*child)->isVisible())
+            continue;
+        if (QQuickItem *found = findField(*child, label))
+            return found;
+        if ((*child)->property("cursorRectangle").isValid() && ((*child)->property("placeholderText").toString().startsWith(label)
+                || (*child)->parentItem()->property("label").toString().startsWith(label)))
             return *child;
     }
     return nullptr;
@@ -109,6 +127,11 @@ int main(int argc, char *argv[])
                        "Trip,2025-12-01,2025-12-08 logs a span."), QStringLiteral("thing"));
     const QCommandLineOption press(QStringLiteral("press"),
         QStringLiteral("Press the button whose text starts like this, and then the next one with | between them."), QStringLiteral("buttons"));
+    const QCommandLineOption type(QStringLiteral("type"),
+        QStringLiteral("Start typing in the box whose label starts like this, after --press."), QStringLiteral("label"));
+    const QCommandLineOption keyboard(QStringLiteral("keyboard"),
+        QStringLiteral("Draw a gray keyboard at <place>, such as 0,508,390,336, and make room for it as on a phone. "
+                       "With +close it goes away again."), QStringLiteral("place"));
     const QCommandLineOption entries(QStringLiteral("entries"),
         QStringLiteral("Show the entries of the main measure."));
     const QCommandLineOption health(QStringLiteral("health"),
@@ -146,7 +169,7 @@ int main(int argc, char *argv[])
         QStringLiteral("Show only the projects that match <words>."), QStringLiteral("words"));
     parser.addOptions({compact, unfold, pick, days, ask, bringIn, memory, memoryStep, myData, deleteData, search, open, importPage, health, saveHealth, check, recipe, recipes, recipesFolder, screenshot, size, theme, folder, sample, layers, weather,
                        import, accept, goal, doses, then, until, dots, showList, edit, thing, turn, several, yesNo, overTime, groups, newProject, logs, logInto,
-                       press, entries});
+                       press, type, keyboard, entries});
     parser.process(app);
 
     QString recipesPath = parser.value(recipesFolder);
@@ -427,9 +450,41 @@ int main(int argc, char *argv[])
         });
     }
 
+    int ready = 200 * int(pressed.size());
+    QRectF typingAt;
+    if (parser.isSet(type) || parser.isSet(keyboard)) {
+        ready += 200;
+        QTimer::singleShot(ready, window, [&, window] {
+            if (parser.isSet(type)) {
+                if (QQuickItem *field = findField(window->contentItem(), parser.value(type)))
+                    field->forceActiveFocus();
+                else
+                    qCritical("There is no box %s", qPrintable(parser.value(type)));
+            }
+            const QStringList place = parser.value(keyboard).section(u'+', 0, 0).split(u',');
+            auto *room = engine.singletonInstance<Keyboard *>(qmlTypeId("BassetHound", 1, 0, "Keyboard"));
+            if (!room || place.size() != 4)
+                return;
+            typingAt = QRectF(place[0].toDouble(), place[1].toDouble(), place[2].toDouble(), place[3].toDouble());
+            room->place(typingAt, window->size());
+            if (parser.value(keyboard).endsWith(QStringLiteral("+close"))) {
+                QTimer::singleShot(400, window, [&, window, room] {
+                    typingAt = {};
+                    room->place({}, window->size());
+                });
+            }
+        });
+        ready += 800;
+    }
+
     if (parser.isSet(screenshot)) {
-        QTimer::singleShot(500 + 200 * int(pressed.size()), window, [&] {
-            const bool saved = window->grabWindow().save(parser.value(screenshot));
+        QTimer::singleShot(500 + ready, window, [&] {
+            QImage picture = window->grabWindow();
+            if (!typingAt.isEmpty()) {
+                const qreal scale = picture.width() / qreal(window->width());
+                QPainter(&picture).fillRect(QRectF(typingAt.topLeft() * scale, typingAt.size() * scale), QColor(150, 150, 160));
+            }
+            const bool saved = picture.save(parser.value(screenshot));
             if (!saved)
                 qCritical("Could not save the screenshot");
             QCoreApplication::exit(saved ? 0 : 1);

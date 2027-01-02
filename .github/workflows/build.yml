@@ -137,12 +137,17 @@ jobs:
       - name: Start the app on a simulated iPhone
         run: |
           app=$(find build/ios -name bassethound.app -path '*iphonesimulator*' | head -1)
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcrun simctl boot "iPhone 17"
           xcrun simctl bootstatus "iPhone 17"
           xcrun simctl install "iPhone 17" "$app"
           xcrun simctl launch "iPhone 17" io.github.seanvl.bassethound
           sleep 20
           xcrun simctl io "iPhone 17" screenshot iphone-start.png
+          # A window to type in, with the system's own keyboard. Only for looking at.
+          xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --press "New project"
+          sleep 10
+          xcrun simctl io "iPhone 17" screenshot iphone-keyboard.png
           xcrun simctl launch --terminate-running-process "iPhone 17" io.github.seanvl.bassethound --sample
           sleep 10
           xcrun simctl io "iPhone 17" screenshot iphone-chart.png
@@ -154,6 +159,10 @@ jobs:
             sips -s format bmp "$name.png" --out "$name.bmp"
           done
           python3 tools/check_edges.py iphone-start.bmp iphone-chart.bmp
+      - name: Check that the keyboard covers no button
+        run: |
+          sips -s format bmp iphone-keyboard.png --out iphone-keyboard.bmp
+          python3 tools/check_keyboard.py iphone-keyboard.bmp
       - uses: actions/upload-artifact@v7
         if: always()
         with:

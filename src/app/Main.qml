@@ -54,10 +54,27 @@ Window {
         window: window
     }
 
+    // A window over the page makes its own room for the keyboard.
+    readonly property bool isTypingOnPage: {
+        let item = activeFocusItem
+        if (!item || item.cursorRectangle === undefined)
+            return false
+        while (item && item !== pages)
+            item = item.parent
+        return item === pages
+    }
+    Binding {
+        target: Keyboard
+        property: "window"
+        value: window
+    }
+
     Loader {
+        id: pages
         anchors {
             fill: parent
             topMargin: edges.top
+            bottomMargin: window.isTypingOnPage ? Keyboard.covers : 0
             leftMargin: edges.left
             rightMargin: edges.right
         }
@@ -76,7 +93,7 @@ Window {
             : "qml/ProjectsPage.qml"
         // Pages scroll, so only their last line has to stay clear of the bottom.
         onLoaded: {
-            item.bottomEdge = Qt.binding(() => edges.bottom)
+            item.bottomEdge = Qt.binding(() => window.isTypingOnPage && Keyboard.covers > 0 ? 0 : edges.bottom)
             if (window.showList && App.page === "chart")
                 item.openList()
             if (window.showGroups && App.page === "chart")

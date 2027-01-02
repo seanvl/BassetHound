@@ -125,6 +125,7 @@ qt_add_qml_module(bassethound
         importfile.cpp importfile.h
         importtext.cpp importtext.h
         layerlist.cpp layerlist.h
+        keyboard.cpp keyboard.h
         layertext.cpp layertext.h
         entrylist.cpp entrylist.h
         loglist.cpp loglist.h
@@ -180,9 +181,9 @@ target_link_libraries(bassethound PRIVATE basset_engine basset_store Qt6::Gui Qt
 # The health app of the device, where there is one the app can read.
 if(IOS)
     enable_language(OBJCXX)
-    target_sources(bassethound PRIVATE ios/healthreader.mm ios/healthwriter.mm)
-    set_source_files_properties(ios/healthreader.mm ios/healthwriter.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-    target_link_libraries(bassethound PRIVATE "-framework HealthKit")
+    target_sources(bassethound PRIVATE ios/healthreader.mm ios/healthwriter.mm ios/keyboardwatch.mm)
+    set_source_files_properties(ios/healthreader.mm ios/healthwriter.mm ios/keyboardwatch.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(bassethound PRIVATE "-framework HealthKit" "-framework UIKit")
 else()
     target_sources(bassethound PRIVATE healthreader_none.cpp)
 endif()
