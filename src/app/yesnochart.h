@@ -46,6 +46,8 @@ public:
     static double rowGap() { return 6; }
     double neededHeight() const;
     bool isCrowded() const;
+    // The same for another width, before the chart has it.
+    Q_INVOKABLE bool isCrowdedAt(double width) const;
 
     void paint(QPainter *painter) override;
 

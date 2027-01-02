@@ -16,7 +16,7 @@
 
 using namespace basset;
 
-static constexpr double EnoughForNames = 104; // for "Less cloudy" in two lines
+static constexpr double EnoughForNames = 88; // for "Less cloudy" in two lines
 
 // Dark or white, whichever stands out more.
 static QColor readableOn(const QColor &back)
@@ -73,6 +73,11 @@ double YesNoChart::neededHeight() const
     return m_source ? bottom() + (m_source->isGrouped() ? 6 : 34) : 0;
 }
 
+static double gapFor(size_t count)
+{
+    return count > 8 ? 4 : 12;
+}
+
 // Wider with more days, but never so narrow that the names don't fit, if there is room.
 std::vector<YesNoChart::Block> YesNoChart::blocks() const
 {
@@ -80,7 +85,7 @@ std::vector<YesNoChart::Block> YesNoChart::blocks() const
     if (!m_source || m_source->mixes().mixes.empty())
         return blocks;
     const auto &mixes = m_source->mixes().mixes;
-    const double gap = mixes.size() > 8 ? 4 : 12;
+    const double gap = gapFor(mixes.size());
     const double room = std::max(0.0, width() - gap * double(mixes.size() - 1));
     const double least = std::min(EnoughForNames, room / double(mixes.size()));
     // What is left after every narrow one got the least is shared by the others.
@@ -112,6 +117,12 @@ bool YesNoChart::isCrowded() const
 {
     const auto blocks = this->blocks();
     return std::any_of(blocks.begin(), blocks.end(), [](const Block &block) { return block.width < EnoughForNames - 1; });
+}
+
+bool YesNoChart::isCrowdedAt(double width) const
+{
+    const size_t count = m_source ? m_source->mixes().mixes.size() : 0;
+    return count > 0 && (width - gapFor(count) * double(count - 1)) / double(count) < EnoughForNames - 1;
 }
 
 double YesNoChart::dayWidth() const
