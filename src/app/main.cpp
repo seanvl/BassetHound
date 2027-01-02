@@ -73,7 +73,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption thing(QStringLiteral("thing"),
         QStringLiteral("With --edit, pick the one with this name."), QStringLiteral("name"));
     const QCommandLineOption turn(QStringLiteral("turn"),
-        QStringLiteral("With --edit, open or close these groups, such as archived,archived/A to C."), QStringLiteral("groups"));
+        QStringLiteral("With --edit or --my-data, open or close these groups, such as archived,archived/A to C."), QStringLiteral("groups"));
     const QCommandLineOption several(QStringLiteral("several"),
         QStringLiteral("With --edit, tick several: the groups with these names, such as current,measures."), QStringLiteral("groups"));
     const QCommandLineOption yesNo(QStringLiteral("yes-no"),
@@ -247,8 +247,16 @@ int main(int argc, char *argv[])
     }
     if (parser.isSet(newProject))
         model.createProject(QStringLiteral("My days"));
-    if (parser.isSet(myData))
+    if (parser.isSet(myData)) {
         model.showMyData();
+        for (const QVariant &item : model.myData()->items()) {
+            if (parser.isSet(thing) && item.toMap()[QStringLiteral("name")] == parser.value(thing))
+                model.myDataList()->pick(item.toMap()[QStringLiteral("key")].toString());
+        }
+        for (const QString &group : parser.value(turn).split(u',', Qt::SkipEmptyParts))
+            model.myDataList()->toggle(group);
+        model.myDataList()->setSearch(parser.value(search));
+    }
     for (const QVariant &item : model.myData()->items()) {
         if (parser.isSet(deleteData) && item.toMap()[QStringLiteral("name")] == parser.value(deleteData))
             model.askToDelete(item.toMap()[QStringLiteral("key")].toString());

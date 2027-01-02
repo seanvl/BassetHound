@@ -20,6 +20,7 @@ AbstractButton {
     property bool ticks: false // with a box to tick instead of an arrow
     property bool switches: false // or with a switch at the end
     property bool isTicked: false // or switched on
+    property real aside: 0 // room for what a table shows after the name
     readonly property bool isHeading: group !== ""
     readonly property real indent: level * 14
 
@@ -69,7 +70,7 @@ AbstractButton {
         Column {
             anchors {
                 left: parent.left; leftMargin: row.indent + (arrow.visible ? 22 : box.visible ? 38 : 0)
-                right: number.left; rightMargin: 10; verticalCenter: parent.verticalCenter
+                right: number.left; rightMargin: 10 + (row.isHeading ? 0 : row.aside); verticalCenter: parent.verticalCenter
             }
             Words {
                 text: row.text

@@ -23,6 +23,8 @@ class MyDataModel : public QObject
 
     // Each has key, name, about, used and onlyIn. `about` is where it came from, how much
     // there is and from when. `onlyIn` is the name of the one project that may use it, or empty.
+    // For a list of them there are also kind, charted, archived, records, from, when and last, the
+    // number of its last day.
     // Those of the open project also have `others`, the other projects that use it.
     Q_PROPERTY(QVariantList items READ items NOTIFY changed)
     // What the open project does not use yet.

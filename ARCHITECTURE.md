@@ -157,13 +157,14 @@ can go on the chart, for the question after an import (`layerlist`). `App.chartL
 for the panel beside the chart (`chartlist`, `ChartPanel.qml`): what is on, and what is not. `App.log` is logging by hand
 (`logmodel`), `App.yesNo` is the chart as yes or no (`yesnomodel`), and `App.groups` is
 where the user groups their moods (`groupsmodel`). `App.myData` is everything in My data
-(`mydatamodel`), and what of it a project can still add. `App.memory` is what
+(`mydatamodel`), and what of it a project can still add. `App.myDataList` is the list on its
+screen (`mydatalist`, `MyDataPage.qml`). `App.memory` is what
 the user remembers and did not record (`memorymodel`). `App.healthSaver` is described above.
 
 **Managing data**
 
 `datalist` (`App.dataList`) is the list on that screen (`ManagePage.qml`): what the project
-holds. It also knows which one is picked. Like `chartlist` it is a `longlist`, which has the
+holds. It also knows which one is picked. Like `chartlist` and `mydatalist` it is a `longlist`, which has the
 groups that open and close, the search, and the rest that keeps a long list short. `ManageDetails.qml` shows that one, from its column in `columnsmodel`. A
 change goes there first, and `AppModel::saveData()` saves it right away. A name that can't
 be used is marked and not saved. If a file can't be written, the app says so, and tries the
@@ -398,6 +399,7 @@ keep all of these without using them.
 | The groups of medications, and when a long list is cut short or split by letter | `src/app/longlist.cpp` |
 | The groups in the list on Manage data | `src/app/datalist.cpp` |
 | The groups in "Show on chart" | `src/app/chartlist.cpp` |
+| The groups and the order in My data | `src/app/mydatalist.cpp` |
 | What can go on the chart, what comes ticked after an import | `src/app/layerlist.cpp` |
 | How the values of a layer are shown | `src/app/chartlayer.cpp` |
 | Asking NASA for weather | `src/app/weatherlookup.cpp`, and `src/engine/weather.cpp` for reading the reply |

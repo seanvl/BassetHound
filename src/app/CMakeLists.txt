@@ -124,6 +124,7 @@ qt_add_qml_module(bassethound
         medicationtext.cpp medicationtext.h
         memorymodel.cpp memorymodel.h
         memorytext.cpp memorytext.h
+        mydatalist.cpp mydatalist.h
         mydatamodel.cpp mydatamodel.h
         projectlist.cpp projectlist.h
         projectstore.cpp projectstore.h

@@ -792,6 +792,8 @@ ProjectStore::Held ProjectStore::heldFrom(const StoredData &data) const
 {
     Held held{toQt(data.id), toQt(data.name), toQt(data.source), m_store->summary(data.id).value_or(Summary()),
               {}, {}, toQt(data.onlyIn), readMemory(data.id)};
+    if (DataSet set; !held.memory && readFacts(set, data.facts))
+        held.reading = set.reading;
     for (const StoredProject &project : m_store->usedBy(data.id).value_or(std::vector<StoredProject>()))
         (project.deleted.empty() ? held.projects : held.deletedProjects).append(toQt(project.name));
     return held;
