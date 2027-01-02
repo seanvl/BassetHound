@@ -59,7 +59,7 @@ QHash<int, QByteArray> ColumnsModel::roleNames() const
             {LowRole, "low"}, {HighRole, "high"}, {WhyRole, "why"}, {KindsRole, "kinds"},
             {NameErrorRole, "nameError"}, {ScaleErrorRole, "scaleError"}, {KeyRole, "key"},
             {MatchRole, "match"}, {JoinRole, "join"}, {AboutRole, "about"}, {IsMoodRole, "aboutMood"},
-            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}, {AsYesNoRole, "asYesNo"},
+            {DosesRole, "doses"}, {ByDoseRole, "byDose"}, {UnmarkedRole, "unmarked"}, {EmptyDaysRole, "emptyDays"}, {AsYesNoRole, "asYesNo"},
             {WasMedicationRole, "wasMedication"}, {IsSpanRole, "isSpan"}};
 }
 
@@ -126,6 +126,8 @@ QVariant ColumnsModel::data(const QModelIndex &index, int role) const
         return column.wasMedication;
     case IsSpanRole:
         return column.reading.entry == Entry::Span;
+    case EmptyDaysRole:
+        return column.reading.canBeNone() ? column.emptyDays : 0;
     case UnmarkedRole:
         return int(column.reading.medication.unmarked);
     }

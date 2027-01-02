@@ -39,6 +39,7 @@ public:
         QVariantMap match = {};
         // For what may be a medication: text, doses, and unmarked, the days without a record.
         QVariantMap doses = {};
+        int emptyDays = 0; // without a record, between the first and the last one
         bool wasMedication = false; // counted, because the user said it is something else
         // When importing: how many times of the file have more than one value.
         int several = 0;
@@ -55,7 +56,7 @@ public:
 
     enum Role { NameRole = Qt::UserRole, UnitRole, KindRole, CombineRole, CombinesRole, SeveralRole, LowRole, HighRole,
                 WhyRole, KindsRole, NameErrorRole, ScaleErrorRole, KeyRole, MatchRole, JoinRole, AboutRole, IsMoodRole,
-                DosesRole, ByDoseRole, UnmarkedRole, AsYesNoRole,
+                DosesRole, ByDoseRole, UnmarkedRole, EmptyDaysRole, AsYesNoRole,
                 // Doses that are counted, and spans of dates. How they are read is settled.
                 WasMedicationRole, IsSpanRole };
 

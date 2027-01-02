@@ -45,7 +45,8 @@ struct YesRule
     bool allows(double value) const { return below ? value <= *from : value >= *from; }
 };
 
-// What the days without a record were, for a medication that is taken every day.
+// What the days without a record were, for a medication that is taken every day. For something
+// that is counted or a yes or no, Skipped says that there was none.
 enum class Unmarked { Unknown, Taken, Skipped };
 
 // How long a dose counts, which is until the next one is due.
@@ -135,6 +136,14 @@ struct Reading
     // Whether the chart can open on it when the user did not choose. The one with the lowest
     // rank comes first.
     bool canBeMain() const { return canBeCharted() || (kind == Kind::YesNo && entry != Entry::Span); }
+    // Whether the user can say that it did not happen on days without a record. Nobody weighs
+    // nothing, so that is for what is counted and for a yes or no.
+    bool canBeNone() const
+    {
+        const bool isCount = entry == Entry::Count;
+        return (kind == Kind::Number && isCount)
+            || (kind == Kind::YesNo && entry != Entry::Span && (!detail || (detail == Kind::Number && isCount)));
+    }
     int mainRank() const { return kind == Kind::Mood ? 0 : kind == Kind::Number ? 1 : canBeMain() ? 2 : 3; }
     // Whether the user can choose it for that. Everything that says something about a day fits.
     bool canBeChosen() const { return kind != Kind::Note && kind != Kind::LeaveOut; }
@@ -224,7 +233,7 @@ struct Record
 };
 
 // One value for each day that has any. A day without a record is not in it, and
-// is never treated as zero.
+// is never treated as zero, unless the user said so. See Reading::canBeNone().
 using DailyValues = std::map<Day, double>;
 
 // Several values on one day, in order of time, as one.

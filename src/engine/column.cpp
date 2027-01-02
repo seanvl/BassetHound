@@ -378,10 +378,22 @@ static DailyValues dailyAnswers(const std::vector<Record> &records, const Readin
     return result;
 }
 
+// Where the user said so, the days between the first and the last record that have none are
+// zero, or a no. Nobody knows what was before and after that.
+static DailyValues withNone(DailyValues days, const Reading &reading)
+{
+    if (days.empty() || !reading.canBeNone() || reading.medication.unmarked != Unmarked::Skipped)
+        return days;
+    const Day last = days.rbegin()->first;
+    for (int number = days.begin()->first.number(); number < last.number(); ++number)
+        days.emplace(Day(number), 0);
+    return days;
+}
+
 DailyValues daily(const std::vector<Record> &records, const Reading &reading)
 {
     if (reading.kind == Kind::YesNo)
-        return dailyAnswers(records, reading);
+        return withNone(dailyAnswers(records, reading), reading);
     std::map<Day, std::vector<double>> days;
     for (const Record &record : records) {
         if (const auto value = reading.value(record.text))
@@ -390,7 +402,7 @@ DailyValues daily(const std::vector<Record> &records, const Reading &reading)
     DailyValues result;
     for (const auto &[day, values] : days)
         result[day] = combined(values, combineOf(reading));
-    return result;
+    return withNone(std::move(result), reading);
 }
 
 DailyValues dailyWords(const std::vector<Record> &records, std::vector<std::string> &words)

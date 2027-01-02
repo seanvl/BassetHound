@@ -284,7 +284,9 @@ QVariantList LayerList::shape(const ChartItem &item) const
     const DataSet *set = id ? m_project()->find(*id) : nullptr;
     if (!set || !set->reading.canBeCharted())
         return {};
-    const DailyValues days = daily(someOf(set->shown()), set->reading);
+    Reading reading = set->reading;
+    reading.medication.unmarked = Unmarked::Unknown; // what was left out here has records
+    const DailyValues days = daily(someOf(set->shown()), reading);
     if (days.size() < 3)
         return {};
     const int first = days.begin()->first.number();
