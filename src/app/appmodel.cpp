@@ -58,6 +58,8 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     , m_tidy(m_store, [this] { return current(); })
     , m_chartSettings(folder)
     , m_layerList([this] { return current(); })
+    , m_chartList([this] { return current(); }, [this] { return m_layerList.limit(); },
+                  [this](const ChartItem &item) { return m_layerList.isNew(item); })
     , m_log([this] { return current(); }, [this](const Project &project) { return keep(project); },
             [this]() -> const Library & { return m_list.library(); },
             [this](const Library &library) {
@@ -102,6 +104,7 @@ AppModel::AppModel(const QString &folder, const QString &recipes, QObject *paren
     connect(this, &AppModel::projectsChanged, &m_myData, &MyDataModel::refresh);
     connect(this, &AppModel::projectChanged, &m_myData, &MyDataModel::refresh);
     connect(this, &AppModel::measureChanged, &m_layerList, &LayerList::refresh);
+    connect(&m_layerList, &LayerList::changed, &m_chartList, &ChartList::refresh);
     connect(this, &AppModel::measureChanged, &m_yesNo, &YesNoModel::refresh);
     connect(this, &AppModel::measureChanged, &m_groups, &GroupsModel::refresh);
     connect(this, &AppModel::measureChanged, &m_wizard, &WizardModel::changed); // the answers
@@ -592,6 +595,7 @@ QString AppModel::createProject(const QString &name, const QString &folder,
     m_current.clear();
     m_memory.startOver();
     m_layerList.clear();
+    m_chartList.startOver();
     m_wizard.clear();
     Project project;
     project.id = newId();
@@ -630,6 +634,7 @@ void AppModel::openProject(const QString &id)
     m_current = id;
     m_memory.startOver();
     m_layerList.clear();
+    m_chartList.startOver();
     m_wizard.clear();
     m_list.opened(id);
     emit projectChanged();

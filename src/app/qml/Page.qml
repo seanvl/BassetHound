@@ -14,6 +14,7 @@ Flickable {
     property real widest: 760
     property real bottomEdge: 0
     property real covered: 0 // how much a bar at the bottom covers
+    property real aside: 0 // and a panel on the right
     readonly property real margin: Math.max(16, Math.min(32, width * 0.03))
 
     contentHeight: column.height + 2 * margin + bottomEdge + covered
@@ -24,8 +25,8 @@ Flickable {
 
     Column {
         id: column
-        width: Math.min(page.widest, page.width - 2 * page.margin)
-        x: (page.width - width) / 2
+        width: Math.min(page.widest, page.width - page.aside - 2 * page.margin)
+        x: (page.width - page.aside - width) / 2
         y: page.margin
         spacing: 14
     }

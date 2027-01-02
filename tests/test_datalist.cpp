@@ -18,10 +18,10 @@ class TestDataList : public QObject
     Q_OBJECT
 
     // The rows as the screen shows them, with two spaces for each level.
-    static QStringList rows(AppModel &app)
+    static QStringList rows(AppModel &app) { return rows(app.dataList()); }
+    static QStringList rows(const LongList *data)
     {
         QStringList list;
-        const DataList *data = app.dataList();
         for (int i = 0; i < data->rowCount(); ++i) {
             const QModelIndex row = data->index(i);
             const QString fold = row.data(DataList::FoldRole).toString();
@@ -423,6 +423,80 @@ private slots:
         QVERIFY(value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
         app.undoSeveral();
         QVERIFY(!value(app, QStringLiteral("Often"), ColumnsModel::ByDoseRole).toBool());
+    }
+
+    void whatIsOnTheChartComesFirst()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Rare"), 2}, {QStringLiteral("Often"), 6}, {QStringLiteral("old"), 1}});
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        ChartList *list = app.chartList();
+        QCOMPARE(list->total(), 3 + 6); // with daylight and weather, and without the mood itself
+        const QStringList none{
+            QStringLiteral("- Not on the chart: 9"),
+            QStringLiteral("  - Medications: 3"),
+            QStringLiteral("    - Current: 2, most used first"), QStringLiteral("      Often: 6"), QStringLiteral("      Rare: 2"),
+            QStringLiteral("    + Archived in Apple Health: 1"),
+            QStringLiteral("  + Weather and daylight: 6")};
+        QCOMPARE(rows(list), none);
+
+        const QString rare = QStringLiteral("data:id-Rare");
+        QCOMPARE(list->facts(rare)[QStringLiteral("on")].toBool(), false);
+        QCOMPARE(list->facts(QStringLiteral("rain"))[QStringLiteral("weather")].toBool(), true);
+        QCOMPARE(list->facts(QStringLiteral("daylight"))[QStringLiteral("weather")].toBool(), false);
+        QCOMPARE(list->facts(QStringLiteral("daylight"))[QStringLiteral("lookedUp")].toBool(), true);
+        QCOMPARE(list->facts(QStringLiteral("nothing"))[QStringLiteral("on")].toBool(), false);
+        app.addLayer(rare);
+        QCOMPARE(rows(list).mid(0, 3), QStringList({QStringLiteral("- On the chart: 1, at most 5"),
+            QStringLiteral("  Rare: 2 entries"), QStringLiteral("- Not on the chart: 8")}));
+        QCOMPARE(list->index(1).data(ChartList::TickedRole).toBool(), true);
+        QCOMPARE(list->facts(rare)[QStringLiteral("on")].toBool(), true);
+
+        // A search looks in closed groups too, and shows where each is.
+        list->toggle(QStringLiteral("off"));
+        QCOMPARE(rows(list).last(), QStringLiteral("+ Not on the chart: 8"));
+        list->setSearch(QStringLiteral("r"));
+        QVERIFY(rows(list).contains(QStringLiteral("  Rain")));
+        QVERIFY(rows(list).contains(QStringLiteral("  Rare: 2 entries")));
+        list->setSearch(QStringLiteral("nowhere"));
+        QCOMPARE(list->rowCount(), 0);
+        QCOMPARE(list->found(), 0);
+        list->setSearch({});
+        list->toggle(QStringLiteral("off"));
+
+        // The number that fits is another one on a small screen.
+        app.layerList()->setLimit(3);
+        QCOMPARE(rows(list).first(), QStringLiteral("- On the chart: 1, at most 3"));
+        app.removeLayer(rare);
+        QCOMPARE(rows(list), none);
+    }
+
+    void aSwitchStaysWhenItCantBeSaved()
+    {
+        QTemporaryDir folder;
+        make(folder, {{QStringLiteral("Often"), 6}, {QStringLiteral("Rare"), 2}});
+        AppModel app(folder.path());
+        app.openProject(QStringLiteral("one"));
+        app.addLayer(QStringLiteral("data:id-Often"));
+        const QStringList before = rows(app.chartList());
+        Store::Problem problem;
+        const auto other = Store::open((folder.path() + QStringLiteral("/my-data/my-data.db")).toStdString(), problem);
+        QVERIFY(bool(other));
+        for (const bool on : {true, false}) {
+            other->change([&] { // nobody else can write in the meantime
+                if (on)
+                    app.addLayer(QStringLiteral("data:id-Rare"));
+                else
+                    app.removeLayer(QStringLiteral("data:id-Often"));
+                return true;
+            });
+            QVERIFY(!app.problem().isEmpty());
+            app.closeProblem();
+            QCOMPARE(rows(app.chartList()), before);
+        }
+        app.addLayer(QStringLiteral("data:id-Rare")); // and then it works
+        QCOMPARE(app.layers().size(), 2);
     }
 };
 

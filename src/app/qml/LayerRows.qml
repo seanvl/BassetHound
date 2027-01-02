@@ -9,8 +9,6 @@ import BassetHound
 Column {
     id: list
 
-    // Tick boxes with some detail, or switches in a small space.
-    property bool ticks: false
     // The user wants this row on or off.
     signal wanted(var row)
 
@@ -80,12 +78,11 @@ Column {
             LayerRow {
                 visible: !entry.headingOnly
                 width: parent.width
-                ticks: list.ticks
                 name: entry.name
-                hint: list.ticks ? entry.hint : ""
+                hint: entry.hint
                 isNew: entry.isNew
                 on: entry.on
-                shape: list.ticks ? entry.shape : []
+                shape: entry.shape
                 onClicked: list.wanted({key: entry.key, on: entry.on, lookedUp: entry.lookedUp, weather: entry.weather})
             }
             PushButton {

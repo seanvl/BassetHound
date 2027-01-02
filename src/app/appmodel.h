@@ -6,6 +6,7 @@
 
 #include "chartlayer.h"
 #include "cities.h"
+#include "chartlist.h"
 #include "datalist.h"
 #include "groupsmodel.h"
 #include "chartsettings.h"
@@ -79,6 +80,7 @@ class AppModel : public QObject
     Q_PROPERTY(bool asGroups READ asGroups WRITE setAsGroups NOTIFY measureChanged)
     // What can go on the chart, for the user to choose from.
     Q_PROPERTY(LayerList *layerList READ layerList CONSTANT)
+    Q_PROPERTY(ChartList *chartList READ chartList CONSTANT)
     Q_PROPERTY(DataList *dataList READ dataList CONSTANT)
     // What was just done to several data sets, in words, while it can be undone.
     Q_PROPERTY(QString severalDone READ severalDone NOTIFY severalChanged)
@@ -133,6 +135,7 @@ public:
     bool asGroups() const;
     void setAsGroups(bool groups); // saved with the project; needs groups first
     LayerList *layerList() { return &m_layerList; }
+    ChartList *chartList() { return &m_chartList; }
     DataList *dataList() { return &m_dataList; }
     QString severalDone() const { return m_severalDone; }
     static QString layerListName() { return tr("Show on chart"); }
@@ -355,6 +358,7 @@ private:
     TidyModel m_tidy; // needs m_store
     ChartSettings m_chartSettings;
     LayerList m_layerList;
+    ChartList m_chartList; // needs m_layerList
     LogModel m_log;
     MemoryModel m_memory; // needs m_store
     std::optional<basset::Project> m_beforeSeveral;

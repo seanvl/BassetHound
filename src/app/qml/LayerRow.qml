@@ -6,22 +6,20 @@ import QtQuick
 import QtQuick.Controls.Basic
 import BassetHound
 
-// One thing that can go on the chart, with a tick box or a switch.
+// One thing that can go on the chart, with a tick box.
 AbstractButton {
     id: row
 
-    property bool ticks: false
     property string name
     property string hint
     property bool isNew: false
     property bool on: false
     property var shape: []
 
-    height: ticks || hint !== "" ? 54 : 46
-    Accessible.role: ticks ? Accessible.CheckBox : Accessible.Button
+    height: 54
+    Accessible.role: Accessible.CheckBox
     Accessible.name: name + (isNew ? ", " + qsTr("new") : "") + (hint !== "" ? ", " + hint : "")
-                     + (ticks ? "" : ", " + (on ? qsTr("on the chart") : qsTr("not on the chart")))
-    Accessible.checkable: ticks
+    Accessible.checkable: true
     Accessible.checked: on
     Accessible.onPressAction: clicked()
     Keys.onReturnPressed: clicked()
@@ -37,14 +35,12 @@ AbstractButton {
     contentItem: Item {
         TickBox {
             id: box
-            visible: row.ticks
-            width: visible ? 26 : 0
             anchors.verticalCenter: parent.verticalCenter
             on: row.on
         }
         Column {
             anchors {
-                left: box.right; leftMargin: row.ticks ? 12 : 0
+                left: box.right; leftMargin: 12
                 right: sketch.left; rightMargin: 10
                 verticalCenter: parent.verticalCenter
             }
@@ -77,19 +73,12 @@ AbstractButton {
         }
         Sketch {
             id: sketch
-            visible: row.ticks && row.shape.length > 1
+            visible: row.shape.length > 1
             width: visible ? 64 : 0
             height: 24
             values: row.shape
             ink: Theme.muted
-            anchors { right: knob.left; verticalCenter: parent.verticalCenter }
-        }
-        Knob {
-            id: knob
-            visible: !row.ticks
-            width: visible ? 44 : 0
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            on: row.on
         }
     }
 }

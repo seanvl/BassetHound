@@ -19,6 +19,7 @@ qt_add_qml_module(bassethound
         qml/ChartHeader.qml
         qml/ChartHelp.qml
         qml/ChartPage.qml
+        qml/ChartPanel.qml
         qml/Chevron.qml
         qml/Choice.qml
         qml/ChoosePage.qml
@@ -46,7 +47,6 @@ qt_add_qml_module(bassethound
         qml/ImportPage.qml
         qml/Knob.qml
         qml/LayerDialog.qml
-        qml/LayerPopup.qml
         qml/LayerRow.qml
         qml/LayerRows.qml
         qml/LogPage.qml
@@ -107,6 +107,7 @@ qt_add_qml_module(bassethound
         checkmodel.cpp checkmodel.h
         columnsmodel.cpp columnsmodel.h
         convert.h
+        chartlist.cpp chartlist.h
         datalist.cpp datalist.h
         groupsmodel.cpp groupsmodel.h
         healthfile.cpp healthfile.h
@@ -118,6 +119,7 @@ qt_add_qml_module(bassethound
         layerlist.cpp layerlist.h
         layertext.cpp layertext.h
         logmodel.cpp logmodel.h
+        longlist.cpp longlist.h
         measurechart.cpp measurechart.h
         medicationtext.cpp medicationtext.h
         memorymodel.cpp memorymodel.h
