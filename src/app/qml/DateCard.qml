@@ -47,7 +47,7 @@ Card {
         Words {
             width: parent.width - calendar.width - parent.spacing
             text: qsTr("When it happened")
-            font { pixelSize: 21; weight: Font.ExtraBold }
+            font { pixelSize: 18; weight: Font.Bold }
         }
     }
 

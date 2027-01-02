@@ -9,14 +9,25 @@ import BassetHound
 Page {
     id: page
 
-    PushButton {
-        look: "link"
-        text: "\u2039 " + qsTr("Import data")
-        onClicked: App.showImport()
+    readonly property bool isNarrow: width < 700
+
+    widest: 1340
+    covered: bar.visible ? 74 : 0
+
+    BottomBar {
+        id: bar
+        page: page
+        visible: !App.check.nothingNew
+        action: App.check.unanswered > 0 ? (isNarrow ? qsTr("Add the rest") : qsTr("Add the rest, decide later")) : qsTr("Save")
+        onAgreed: App.finishCheck()
+        onCancelled: App.showImport()
     }
-    Title {
-        text: App.check.nothingNew ? qsTr("Nothing new") : qsTr("New in Apple Health")
-        topPadding: 12
+
+    PageTop {
+        title: App.check.nothingNew ? qsTr("Nothing new") : qsTr("New in Apple Health")
+        isNarrow: page.isNarrow
+        back: qsTr("Import data")
+        onBackClicked: App.showImport()
     }
     Words { text: App.check.text }
     Words {
@@ -26,34 +37,40 @@ Page {
                                                 : qsTr("%1 things need your answer.").arg(App.check.questions.length))
             + " " + qsTr("What gives way is kept in the project's file.")
     }
-    Repeater {
-        model: App.check.questions
-        Card {
-            id: question
-            required property var modelData
-            required property int index
-            Words {
-                text: question.modelData.title
-                font { pixelSize: 19; weight: Font.ExtraBold }
-            }
-            Words {
-                quiet: true
-                text: question.modelData.text
-            }
-            Flow {
-                width: parent.width
-                spacing: 10
-                PushButton {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: question.modelData.yes
-                    chosen: question.modelData.answer === 1
-                    onClicked: App.check.answer(question.index, true)
+    Flow {
+        id: questions
+        width: parent.width
+        spacing: 14
+        Repeater {
+            model: App.check.questions
+            Card {
+                id: question
+                width: page.width >= 1000 && App.check.questions.length > 1 ? (questions.width - 14) / 2 : questions.width
+                required property var modelData
+                required property int index
+                Words {
+                    text: question.modelData.title
+                    font { pixelSize: 18; weight: Font.Bold }
                 }
-                PushButton {
-                    width: Math.min(implicitWidth, parent.width)
-                    text: question.modelData.no
-                    chosen: question.modelData.answer === 0
-                    onClicked: App.check.answer(question.index, false)
+                Words {
+                    quiet: true
+                    text: question.modelData.text
+                }
+                Flow {
+                    width: parent.width
+                    spacing: 10
+                    PushButton {
+                        width: Math.min(implicitWidth, parent.width)
+                        text: question.modelData.yes
+                        chosen: question.modelData.answer === 1
+                        onClicked: App.check.answer(question.index, true)
+                    }
+                    PushButton {
+                        width: Math.min(implicitWidth, parent.width)
+                        text: question.modelData.no
+                        chosen: question.modelData.answer === 0
+                        onClicked: App.check.answer(question.index, false)
+                    }
                 }
             }
         }
@@ -64,9 +81,9 @@ Page {
         text: App.check.others
     }
     PushButton {
+        visible: App.check.nothingNew
         look: "main"
-        text: App.check.nothingNew ? qsTr("Back to the chart")
-            : App.check.unanswered > 0 ? qsTr("Add the rest, decide later") : qsTr("Save")
-        onClicked: App.check.nothingNew ? App.showChart() : App.finishCheck()
+        text: qsTr("Back to the chart")
+        onClicked: App.showChart()
     }
 }
