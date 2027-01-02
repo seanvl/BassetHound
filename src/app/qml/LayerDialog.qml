@@ -9,6 +9,7 @@ import BassetHound
 // up. This asks for whatever is missing.
 Sheet {
     id: dialog
+    title: dialog.step === "city" ? qsTr("Which city are you in?") : qsTr("Look up the weather?")
 
     property string step: "city" // or "weather"
     property var wanted: null // what the user wants on the chart, or null when only the city changes
@@ -55,10 +56,6 @@ Sheet {
             city.input.forceActiveFocus()
     }
 
-    Words {
-        text: dialog.step === "city" ? qsTr("Which city are you in?") : qsTr("Look up the weather?")
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
 
     Words {
         visible: dialog.step === "city"
@@ -105,25 +102,31 @@ Sheet {
                  + "address. The app asks again when there are new days to fill in, or when you change "
                  + "the city. It stops when you remove the weather from the chart.")
     }
-    PushButton {
-        visible: dialog.step === "weather"
-        look: "main"
-        text: qsTr("Look it up")
-        onClicked: {
-            App.allowWeather()
-            dialog.carryOn()
-        }
-    }
 
-    PushButton {
-        look: "link"
-        text: qsTr("Cancel")
-        onClicked: dialog.close()
-    }
     Words {
         visible: dialog.step === "city"
         quiet: true
         font.pixelSize: 13
         text: qsTr("Cities from GeoNames.org, CC BY 4.0")
     }
+
+    footer: [
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            visible: dialog.step === "weather"
+            look: "main"
+            height: 46
+            font.pixelSize: 16
+            text: qsTr("Look it up")
+            onClicked: {
+                App.allowWeather()
+                dialog.carryOn()
+            }
+        },
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            text: qsTr("Cancel")
+            onClicked: dialog.close()
+        }
+    ]
 }

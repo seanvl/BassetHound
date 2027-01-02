@@ -8,6 +8,8 @@ import BassetHound
 // Says what went wrong, where, and how to fix it.
 Sheet {
     id: dialog
+    title: dialog.problem.title ?? ""
+    closeText: qsTr("Close")
 
     readonly property var problem: App.problem
     property bool all: false
@@ -19,10 +21,6 @@ Sheet {
             App.closeProblem()
     }
 
-    Words {
-        text: dialog.problem.title ?? ""
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
     Words {
         visible: text !== ""
         text: dialog.problem.count ?? ""
@@ -65,17 +63,13 @@ Sheet {
             }
         }
     }
-    PushButton {
-        visible: dialog.problem.canAdjust === true
-        text: qsTr("Change how a column is read")
-        width: parent.width
-        onClicked: App.adjustColumns()
-    }
-    PushButton {
-        text: qsTr("Close")
-        chosen: true
-        focus: true
-        width: parent.width
-        onClicked: App.closeProblem()
-    }
+
+    footer: [
+        PushButton {
+            visible: dialog.problem.canAdjust === true
+            text: qsTr("Change how a column is read")
+            width: Math.min(implicitWidth, parent.width)
+            onClicked: App.adjustColumns()
+        }
+    ]
 }

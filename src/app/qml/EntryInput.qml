@@ -156,7 +156,7 @@ Column {
         spacing: 8
         Field {
             id: field
-            width: Math.min(320, parent.width - (log.visible ? log.width + 8 : 0))
+            width: entry.typedOnly ? parent.width : Math.min(320, parent.width - (log.visible ? log.width + 8 : 0))
             label: entry.way === "words" ? qsTr("Something else")
                 : entry.unit !== "" ? qsTr("In %1").arg(entry.unit) : qsTr("Number")
             hints: entry.way === "number" ? Qt.ImhFormattedNumbersOnly : Qt.ImhNone

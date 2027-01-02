@@ -490,35 +490,24 @@ Page {
 
     Sheet {
         id: whenSheet
-        Words {
-            text: qsTr("When was it?")
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
+        title: qsTr("When was it?")
+        closeText: qsTr("Done")
         LogWhen { width: parent.width }
         Words {
             visible: !App.log.isNow
             quiet: true
             text: qsTr("It stays for everything you log until you leave this screen.")
         }
-        PushButton {
-            width: parent.width
-            look: "main"
-            text: qsTr("Done")
-            onClicked: whenSheet.close()
-        }
     }
 
     Sheet {
         id: conflict
+        title: (conflict.adds ? qsTr("Add it to what is there?") : qsTr("%1 already has an entry for that time")
+                                                                         .arg(conflict.found.name ?? ""))
         readonly property var found: App.log.conflict
         readonly property bool adds: found.adds ?? false
         visible: found.name !== undefined
         onClosed: App.log.settle(false)
-        Words {
-            text: (conflict.adds ? qsTr("Add it to what is there?") : qsTr("%1 already has an entry for that time")
-                                                                         .arg(conflict.found.name ?? ""))
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
         Words {
             text: (conflict.adds ? qsTr("%1 already has %2 for %3. Is %4 on top of that, or instead of it?")
                                        .arg(conflict.found.name ?? "").arg(conflict.found.old ?? "")
@@ -526,36 +515,41 @@ Page {
                                  : qsTr("For %1 it says %2. Which one do you want to keep?")
                                        .arg(conflict.found.when ?? "").arg(conflict.found.old ?? ""))
         }
-        PushButton {
-            visible: conflict.adds
-            look: "main"
-            width: parent.width
-            text: qsTr("Add it, which makes %1").arg(conflict.found.together ?? "")
-            onClicked: App.log.addToDay()
-        }
-        PushButton {
-            visible: conflict.adds
-            width: parent.width
-            text: qsTr("Replace it with %1").arg(conflict.found.new ?? "")
-            onClicked: App.log.settle(true)
-        }
-        PushButton {
-            visible: conflict.adds
-            width: parent.width
-            text: qsTr("Don't save %1").arg(conflict.found.new ?? "")
-            onClicked: App.log.settle(false)
-        }
-        PushButton {
-            visible: !conflict.adds
-            width: parent.width
-            text: qsTr("Keep %1").arg(conflict.found.old ?? "")
-            onClicked: App.log.settle(false)
-        }
-        PushButton {
-            visible: !conflict.adds
-            width: parent.width
-            text: qsTr("Change it to %1").arg(conflict.found.new ?? "")
-            onClicked: App.log.settle(true)
-        }
+
+        footer: [
+            PushButton {
+                visible: conflict.adds
+                look: "main"
+                height: 46
+                font.pixelSize: 16
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Add it, which makes %1").arg(conflict.found.together ?? "")
+                onClicked: App.log.addToDay()
+            },
+            PushButton {
+                visible: conflict.adds
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Replace it with %1").arg(conflict.found.new ?? "")
+                onClicked: App.log.settle(true)
+            },
+            PushButton {
+                visible: conflict.adds
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Don't save %1").arg(conflict.found.new ?? "")
+                onClicked: App.log.settle(false)
+            },
+            PushButton {
+                visible: !conflict.adds
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Keep %1").arg(conflict.found.old ?? "")
+                onClicked: App.log.settle(false)
+            },
+            PushButton {
+                visible: !conflict.adds
+                width: Math.min(implicitWidth, parent.width)
+                text: qsTr("Change it to %1").arg(conflict.found.new ?? "")
+                onClicked: App.log.settle(true)
+            }
+        ]
     }
 }

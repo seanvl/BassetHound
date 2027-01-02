@@ -11,6 +11,7 @@ AbstractButton {
     id: row
 
     property string name
+    text: name
     property string hint
     property bool isNew: false
     property bool on: false

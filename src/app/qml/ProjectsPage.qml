@@ -245,10 +245,8 @@ Item {
     }
     Sheet {
         id: dates
-        Words {
-            text: qsTr("Filter by date")
-            font { pixelSize: 24; weight: Font.ExtraBold }
-        }
+        title: qsTr("Filter by date")
+        closeText: qsTr("Close")
         Choice {
             width: parent.width
             label: qsTr("Last opened")
@@ -262,12 +260,6 @@ Item {
             options: page.periods
             current: App.list.createdFilter
             onChosen: index => App.list.createdFilter = index
-        }
-        PushButton {
-            width: parent.width
-            chosen: true
-            text: qsTr("Close")
-            onClicked: dates.close()
         }
     }
     AskDialog {
@@ -289,14 +281,12 @@ Item {
     }
     Sheet {
         id: deleted
+        title: qsTr("Deleted projects")
+        closeText: qsTr("Close")
         readonly property var projects: App.myData.deletedProjects
         onProjectsChanged: {
             if (projects.length === 0)
                 close()
-        }
-        Words {
-            text: qsTr("Deleted projects")
-            font { pixelSize: 24; weight: Font.ExtraBold }
         }
         Words {
             quiet: true
@@ -311,12 +301,6 @@ Item {
                 hint: modelData.when
                 onClicked: App.bringBackProject(modelData.id)
             }
-        }
-        PushButton {
-            width: parent.width
-            chosen: true
-            text: qsTr("Close")
-            onClicked: deleted.close()
         }
     }
 }

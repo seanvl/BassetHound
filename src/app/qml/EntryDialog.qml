@@ -8,6 +8,7 @@ import BassetHound
 // Corrects or deletes one entry.
 Sheet {
     id: dialog
+    title: dialog.sure ? qsTr("Delete this entry?") : qsTr("Correct this entry")
 
     property int place: -1
     property var entry: ({})
@@ -26,10 +27,6 @@ Sheet {
         open()
     }
 
-    Words {
-        text: dialog.sure ? qsTr("Delete this entry?") : qsTr("Correct this entry")
-        font { pixelSize: 24; weight: Font.ExtraBold }
-    }
     Words {
         visible: dialog.sure
         text: qsTr("%1 leaves the chart and the results. The app keeps a copy in the project's file, so it is not lost, "
@@ -73,33 +70,38 @@ Sheet {
             error: dialog.errors.time ?? ""
         }
     }
-    PushButton {
-        visible: !dialog.sure
-        look: "main"
-        width: parent.width
-        text: qsTr("Save")
-        onClicked: {
-            dialog.errors = App.log.correct(dialog.place, date.text, time.text, value.value)
-            if (Object.keys(dialog.errors).length === 0)
-                dialog.close()
-        }
-    }
-    PushButton {
-        width: parent.width
-        text: dialog.sure ? qsTr("Keep it") : qsTr("Cancel")
-        onClicked: dialog.sure ? dialog.sure = false : dialog.close()
-    }
-    PushButton {
-        width: parent.width
-        look: dialog.sure ? "plain" : "link"
-        text: dialog.sure ? qsTr("Delete it") : qsTr("Delete this entry")
-        onClicked: {
-            if (!dialog.sure) {
-                dialog.sure = true
-                return
+
+    footer: [
+        PushButton {
+            visible: !dialog.sure
+            look: "main"
+            height: 46
+            font.pixelSize: 16
+            width: Math.min(implicitWidth, parent.width)
+            text: qsTr("Save")
+            onClicked: {
+                dialog.errors = App.log.correct(dialog.place, date.text, time.text, value.value)
+                if (Object.keys(dialog.errors).length === 0)
+                    dialog.close()
             }
-            dialog.close()
-            App.log.remove(dialog.place)
+        },
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            text: dialog.sure ? qsTr("Keep it") : qsTr("Cancel")
+            onClicked: dialog.sure ? dialog.sure = false : dialog.close()
+        },
+        PushButton {
+            width: Math.min(implicitWidth, parent.width)
+            look: dialog.sure ? "plain" : "link"
+            text: dialog.sure ? qsTr("Delete it") : qsTr("Delete this entry")
+            onClicked: {
+                if (!dialog.sure) {
+                    dialog.sure = true
+                    return
+                }
+                dialog.close()
+                App.log.remove(dialog.place)
+            }
         }
-    }
+    ]
 }
